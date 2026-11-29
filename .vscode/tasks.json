@@ -1,0 +1,36 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "clear-pi-bridge-log",
+      "type": "shell",
+      "command": "rm -rf \"$HOME\"/.local/state/VSCodium/*/window*/exthost/liu-qingxue.pi-bridge-vs/* \"$HOME\"/.config/VSCodium/logs/*/window*/exthost/liu-qingxue.pi-bridge-vs/* 2>/dev/null || true",
+      "presentation": {
+        "reveal": "silent",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "type": "npm",
+      "script": "compile",
+      "problemMatcher": "$tsc",
+      "options": {
+        "env": {
+          "PATH": "${env:PATH}:/home/qingyuxue/.local/bin"
+        }
+      },
+      "label": "npm: compile"
+    },
+    {
+      "label": "tasks",
+      "dependsOrder": "sequence",
+      "dependsOn": [    // 这个位置来添加task!
+        "npm: compile",
+        "clear-pi-bridge-log"
+      ],
+      "problemMatcher": []
+    }
+  ]
+}

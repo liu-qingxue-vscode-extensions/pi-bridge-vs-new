@@ -1,0 +1,98 @@
+{
+    "name": "pi-bridge-vs",
+    "displayName": "pi-bridge-vs",
+    "description": "让 VS Code 作为 Pi 的前端",
+    "version": "0.0.0",
+    "categories": [
+        "AI",
+        "Other"
+    ],
+    "keywords": [
+        "ai",
+        "coding agent",
+        "pi",
+        "liu-qingxue"
+    ],
+    "publisher": "liu-qingxue",
+    "license": "AGPL-3.0-only",
+    "author": {
+        "name": "liu-qingxue",
+        "email": "liu-qingxue@proton.me",
+        "url": "https://github.com/liu-qingxue"
+    },
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/liu-qingxue-vscode-extensions/pi-bridge-vs"
+    },
+    "capabilities": {
+        "untrustedWorkspaces": {
+            "supported": true
+        }
+    },
+    "main": "./dist/main.cjs",
+    "type": "module",
+    "contributes": {
+        "commands": [
+            {
+                "command": "pi-bridge.showDebug",
+                "title": "打开调试板",
+                "category": "pi-bridge"
+            }
+        ],
+        "viewsContainers": {
+            "activitybar": [
+                {
+                    "id": "pi-bridge-activitybar",
+                    "title": "pi-bridge-vs",
+                    "icon": "svg/pi.png"
+                }
+            ]
+        },
+        "views": {
+            "pi-bridge-activitybar": [
+                {
+                    "type": "webview",
+                    "id": "pi-bridge.chatView",
+                    "name": "Pi 会话",
+                    "icon": "svg/extension_face.svg"
+                }
+            ]
+        },
+        "configuration": []
+    },
+    "activationEvents": [],
+    "scripts": {
+        "compile": "node scripts/f5.mjs",
+        "watch": "tsc --watch -p ./",
+        "vscode:prepublish": "npm run compile",
+        "watch:webview": "node scripts/build-webview.mjs --watch",
+        "check:webview": "tsc -p tsconfig.webview.json --noEmit",
+        "check:in-pi": "tsc -p tsconfig.in-pi.json --noEmit",
+        "build:in-pi": "npx esbuild src/in-pi/index.ts --bundle --platform=node --format=esm --external:typebox --external:@earendil-works/* --sourcemap --outfile=dist/in-pi/index.mjs",
+        "pack": "bash scripts/pack.sh",
+        "dev:link": "bash scripts/dev-link.sh",
+        "sync": "bash scripts/sync.sh"
+    },
+    "engines": {
+        "vscode": "^1.135.0"
+    },
+    "devDependencies": {
+        "@earendil-works/pi-coding-agent": "^1.6.0",
+        "@truly-private/omdsh-llm-mock-server": "^0.1.0",
+        "@types/node": "^26.5.1",
+        "@types/vscode": "^1.135.0",
+        "esbuild": "^0.28.2",
+        "typedoc": "^0.28.20",
+        "typescript": "^5.9.3",
+        "typebox": "1.3.27"
+    },
+    "dependencies": {
+        "bash-parser": "^0.5.0",
+        "katex": "^0.18.10",
+        "marked": "^18.0.14",
+        "marked-footnote": "^1.4.0",
+        "marked-katex-extension": "^5.1.13",
+        "mermaid": "^12.1.0",
+        "shiki": "^4.5.0"
+    }
+}
