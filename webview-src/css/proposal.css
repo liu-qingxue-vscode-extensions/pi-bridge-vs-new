@@ -1,0 +1,175 @@
+/* ===== 提案操作面板 =====
+   铁悬浮在输入框上方,不进消息流。
+   为什么不进消息流?历史消息一渲染就把它盖掉/挤走,而且得翻上下文才能点。
+   diff 和讨论在编辑器里的 Comment 中看,这里只放状态/按钮/说明。 */
+
+/* 容器:跟着 #queue-bar / #ui-request 的模式,空的时候整块不占位 */
+#proposal-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 6px;
+    pointer-events: auto; /* input-area 里默认是 none,不恢复就点不到 */
+}
+
+#proposal-panel[data-empty="true"],
+#proposal-panel:empty {
+    display: none;
+}
+
+/*
+ * hidden 一定要显式处理。
+ *
+ * .pi-proposal 声明了 display:flex,而 [hidden] 的浏览器默认样式只是 display:none,
+ * 优先级低于显式声明 —— 不补这一条,root.hidden = true 完全无效,
+ * 没提案时面板也会跟着一直挂着。
+ */
+.pi-proposal[hidden] {
+    display: none;
+}
+
+.pi-proposal-box {
+    border: 1px solid var(--vscode-focusBorder, #7b68c9);
+    background: var(--vscode-editorWidget-background, #252526);
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 12px;
+    border-radius: 4px;
+}
+
+.pp-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.pp-title {
+    font-weight: 600;
+}
+
+.pp-count {
+    font-size: 11px;
+    opacity: 0.7;
+}
+
+.pp-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.pp-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 0;
+}
+
+.pp-file {
+    font-family: var(--vscode-editor-font-family, monospace);
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1 1 auto;
+}
+
+.pp-status {
+    font-size: 11px;
+    padding: 0 6px;
+    border-radius: 3px;
+    white-space: nowrap;
+}
+
+.pp-status.pending {
+    background: var(--vscode-inputValidation-warningBackground, #5a4a1f);
+    color: var(--vscode-foreground);
+}
+
+.pp-status.accepted {
+    background: var(--vscode-inputValidation-infoBackground, #1f4a3a);
+    color: var(--vscode-foreground);
+}
+
+.pp-status.rejected,
+.pp-status.invalid {
+    background: var(--vscode-inputValidation-errorBackground, #4a1f1f);
+    color: var(--vscode-foreground);
+}
+
+.pp-mini {
+    border: none;
+    border-radius: 3px;
+    padding: 1px 8px;
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.pp-mini.ok {
+    background: var(--vscode-button-background, #0e639c);
+    color: var(--vscode-button-foreground, #fff);
+}
+
+.pp-mini.no {
+    background: var(--vscode-button-secondaryBackground, #3a3d41);
+    color: var(--vscode-button-secondaryForeground, #fff);
+}
+
+.pp-bulk {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-top: 1px solid var(--vscode-panel-border, #3c3c3c);
+    padding-top: 8px;
+}
+
+/* 决策说明:放在按钮上方,和列表之间隔一条线 */
+.pp-note-wrap {
+    margin-top: 8px;
+}
+
+.pp-note {
+    width: 100%;
+    box-sizing: border-box;
+    resize: vertical;
+    min-height: 34px;
+    padding: 5px 7px;
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--vscode-input-foreground, #ccc);
+    background: var(--vscode-input-background, #3c3c3c);
+    border: 1px solid var(--vscode-input-border, #3c3c3c);
+    border-radius: 3px;
+}
+
+.pp-note:focus {
+    outline: 1px solid var(--vscode-focusBorder, #007fd4);
+    outline-offset: -1px;
+}
+
+.pp-bulk button {
+    border: none;
+    border-radius: 3px;
+    padding: 3px 10px;
+    font-size: 11px;
+    cursor: pointer;
+    background: var(--vscode-button-secondaryBackground, #3a3d41);
+    color: var(--vscode-button-secondaryForeground, #fff);
+}
+
+.pp-bulk button:hover {
+    background: var(--vscode-button-secondaryHoverBackground, #45494e);
+}
+
+.pp-auto {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    font-size: 11px;
+    cursor: pointer;
+    user-select: none;
+}

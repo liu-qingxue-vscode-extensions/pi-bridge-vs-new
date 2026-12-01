@@ -8,14 +8,14 @@
       "args": [
         "--disable-extensions",
         "--extensionDevelopmentPath=${workspaceFolder}",
-        "/home/liuqingxue/Projects/Rust/rustdoc-zh/",
+        "${userHome}/Projects/translate/",
         "--log",
         "liu-qingxue.pi-bridge-vs:trace",
       ],
       "outFiles": [
         "${workspaceFolder}/dist/**/*.js"
       ],
-      "preLaunchTask": "tasks"
+      "preLaunchTask": "tasks",
     }
   ]
 }

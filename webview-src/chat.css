@@ -1,40 +1,18 @@
-* {
-    box-sizing: border-box;
-}
-
-body {
-    margin: 0;
-    padding: 24px;
-    font-family: sans-serif;
-    color: var(--vscode-foreground);
-    background: var(--vscode-sideBar-background);
-}
-
-.container {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 16px;
-}
-
-h1 {
-    font-size: 20px;
-}
-
-.counter {
-    font-size: 36px;
-    font-weight: bold;
-}
-
-button {
-    padding: 8px 20px;
-    border: none;
-    border-radius: 4px;
-    color: var(--vscode-button-foreground);
-    background: var(--vscode-button-background);
-    cursor: pointer;
-}
-
-button:hover {
-    background: var(--vscode-button-hoverBackground);
-}
+/* =====================================================================
+   chat.css - [入口](这里不再直接写样式 )
+   各部分按职责拆在 media/css/ 下,用 @import 串起来
+   (CSP 的 style-src 允许同源加载 · 本地文件无网络开销 )
+   ===================================================================== */
+@import url("./css/base.css");
+@import url("./css/markdown.css");
+@import url("./css/topbar.css");
+@import url("./css/notices.css");
+@import url("./css/bubbles.css");
+@import url("./css/cmdrail.css");
+@import url("./css/tool.css");
+@import url("./css/input.css");
+@import url("./css/context-menu.css");
+@import url("./css/proposal.css");
+/* B35:settings.css 不在这里了
+   设置面板搬到编辑器区 样式跟着去了 media/settings.css
+   (它由 media/settings.html 自己加载 侧栏不再需要 )*/
