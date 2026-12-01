@@ -44,13 +44,13 @@ export function post(kind: string, payload?: unknown): void {
  *   log.warn  → 异常但可恢复(走回退分支 )
  *   log.error → 真错误(用户该知道的 )
  */
-function send(level: "debug" | "info" | "warn" | "error", text: string): void {
+function _log(level: "debug" | "info" | "warn" | "error", text: string): void {
     vscode.postMessage({ kind: "webviewLog", level, text });
 }
 
 export const log = {
-    debug: (text: string): void => send("debug", text),
-    info: (text: string): void => send("info", text),
-    warn: (text: string): void => send("warn", text),
-    error: (text: string): void => send("error", text),
+    debug: (text: string): void => _log("debug", text),
+    info: (text: string): void => _log("info", text),
+    warn: (text: string): void => _log("warn", text),
+    error: (text: string): void => _log("error", text),
 };
