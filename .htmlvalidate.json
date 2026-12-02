@@ -1,0 +1,9 @@
+{
+    "extends": [
+        "html-validate:recommended"
+    ],
+    "rules": {
+        "no-implicit-button-type": "off",
+        "text-content": "off"
+    }
+}

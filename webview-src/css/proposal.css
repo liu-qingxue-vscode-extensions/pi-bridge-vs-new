@@ -1,34 +1,8 @@
-/* ===== 提案操作面板 =====
-   铁悬浮在输入框上方,不进消息流。
-   为什么不进消息流?历史消息一渲染就把它盖掉/挤走,而且得翻上下文才能点。
-   diff 和讨论在编辑器里的 Comment 中看,这里只放状态/按钮/说明。 */
+/* ===== 提案调控面板 =====
+   它是聊天流里的一个气泡,只放状态,按钮,批量操作.
+   diff 和讨论在编辑器里的 Comment 中看,这里不重复渲染. */
 
-/* 容器:跟着 #queue-bar / #ui-request 的模式,空的时候整块不占位 */
-#proposal-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin-bottom: 6px;
-    pointer-events: auto; /* input-area 里默认是 none,不恢复就点不到 */
-}
-
-#proposal-panel[data-empty="true"],
-#proposal-panel:empty {
-    display: none;
-}
-
-/*
- * hidden 一定要显式处理。
- *
- * .pi-proposal 声明了 display:flex,而 [hidden] 的浏览器默认样式只是 display:none,
- * 优先级低于显式声明 —— 不补这一条,root.hidden = true 完全无效,
- * 没提案时面板也会跟着一直挂着。
- */
-.pi-proposal[hidden] {
-    display: none;
-}
-
-.pi-proposal-box {
+.bubble.proposal {
     border: 1px solid var(--vscode-focusBorder, #7b68c9);
     background: var(--vscode-editorWidget-background, #252526);
     padding: 8px 10px;
@@ -36,7 +10,6 @@
     flex-direction: column;
     gap: 8px;
     font-size: 12px;
-    border-radius: 4px;
 }
 
 .pp-head {
@@ -123,31 +96,6 @@
     gap: 8px;
     border-top: 1px solid var(--vscode-panel-border, #3c3c3c);
     padding-top: 8px;
-}
-
-/* 决策说明:放在按钮上方,和列表之间隔一条线 */
-.pp-note-wrap {
-    margin-top: 8px;
-}
-
-.pp-note {
-    width: 100%;
-    box-sizing: border-box;
-    resize: vertical;
-    min-height: 34px;
-    padding: 5px 7px;
-    font-family: inherit;
-    font-size: 12px;
-    line-height: 1.45;
-    color: var(--vscode-input-foreground, #ccc);
-    background: var(--vscode-input-background, #3c3c3c);
-    border: 1px solid var(--vscode-input-border, #3c3c3c);
-    border-radius: 3px;
-}
-
-.pp-note:focus {
-    outline: 1px solid var(--vscode-focusBorder, #007fd4);
-    outline-offset: -1px;
 }
 
 .pp-bulk button {

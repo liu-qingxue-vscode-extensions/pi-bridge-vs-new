@@ -77,7 +77,7 @@ export function loadWebviewHtml(
     return raw
         .replace(/\{\{nonce\}\}/g, getNonce())
         .replace(/\{\{cspSource\}\}/g, webview.cspSource)
-        .replace(/\{\{styleVars\}\}/g, extraCss)
+        .replace(/\/\*\s*\{\{styleVars\}\}\s*\*\//g, extraCss)
         .replace(/\{\{htmlClass\}\}/g, extraClasses)
         .replace(/\{\{css\}\}/g, mediaUri(`${base}.bundle.css`))
         .replace(/\{\{js\}\}/g, mediaUri(`${base}.js`))
