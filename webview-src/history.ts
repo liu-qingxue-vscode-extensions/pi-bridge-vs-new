@@ -16,11 +16,11 @@
  *   ⇒ 这是在"看档案"不是在"看 pi 的上下文"
  */
 import { replaySnapshot } from "./TS/chat/apply.js";
-import { log } from "./TS/chat/vscode-api.js";
+import { createLogger } from "./TS/log.js";
 import { applyStyleVars } from "./TS/chat/input.js";
 import { ui } from "./TS/chat/state.js";
 import { vscode } from "./TS/chat/vscode-api.js";
-
+const log = createLogger("chat/history")
 // 关键:标记"我是历史面板" ⇒ 默认折叠行为与聊天页不同(见 input.ts )
 //   必须在 applyStyleVars 之前设好(它读这个标志 )
 ui.historyMode = true;

@@ -10,11 +10,10 @@
             "node",
             "vscode"
         ],
-        "rootDir": "src",
-        "outDir": "dist",
+        "outDir": "./dist",
         "forceConsistentCasingInFileNames": true
     },
     "include": [
-        "src/**/*.ts"
+        "./**/*.ts"
     ],
 }

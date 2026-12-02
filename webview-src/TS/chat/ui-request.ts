@@ -17,9 +17,8 @@
  *   这里只保存"当前提示"(Esc 取消要用 id )
  */
 import { uiRequestEl } from "./dom.js";
-import { vscode } from "./vscode-api.js";
 import { syncPadding } from "./input.js";
-
+import { post, postK } from "../post.js";
 interface Hint {
     active: boolean;
     id?: string;
@@ -55,13 +54,13 @@ export function showInteractionHint(h: Hint): void {
     const go = document.createElement("button");
     go.className = "hint-btn";
     go.textContent = "前往";
-    go.addEventListener("click", () => vscode.postMessage({ kind: "interactionFocus" }));
+    go.addEventListener("click", () => postK("interactionFocus"));
 
     const cancel = document.createElement("button");
     cancel.className = "hint-btn danger";
     cancel.textContent = "取消";
     cancel.addEventListener("click", () => {
-        if (hint.id) vscode.postMessage({ kind: "uiResponse", id: hint.id, cancelled: true });
+        if (hint.id) post({ kind: "uiResponse", id: hint.id, cancelled: true });
     });
 
     box.append(tag, title, go, cancel);
@@ -78,6 +77,6 @@ export function setupUiRequest(): void {
         const t = e.target as HTMLElement | null;
         // 正在输入框/编辑框里打字 → 让给控件自己
         if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
-        vscode.postMessage({ kind: "uiResponse", id: hint.id, cancelled: true });
+        post({ kind: "uiResponse", id: hint.id, cancelled: true });
     });
 }

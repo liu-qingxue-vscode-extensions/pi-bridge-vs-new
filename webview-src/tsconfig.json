@@ -1,0 +1,20 @@
+{
+    "extends": "../src/tsconfig.json",
+    "compilerOptions": {
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "lib": [
+            "es2022",
+            "dom",
+            "DOM.Iterable"
+        ],
+        "types": [],
+        "outDir": null
+    },
+    "include": [
+        "./**/*.ts"
+    ],
+    // 必须覆盖父配置的 exclude(父配置把 src/webview 排除了 - 那是给扩展主体的 tsc 用的 )
+    "exclude": []
+}

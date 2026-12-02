@@ -16,6 +16,7 @@
  *   宿主 → 这里:commandDraft { draft, isNew }
  *   这里 → 宿主:commandSave { item } / commandCancel
  */
+import { post } from "./TS/post";
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
 const vscode = acquireVsCodeApi();
 
@@ -757,12 +758,12 @@ window.addEventListener("message", (e: MessageEvent) => {
         const parent =
             rawParent && typeof rawParent.id === "string"
                 ? {
-                      id: rawParent.id,
-                      label: typeof rawParent.label === "string" ? rawParent.label : "",
-                      command:
-                          typeof rawParent.command === "string" ? rawParent.command : undefined,
-                      lockCommand: rawParent.lockCommand === true,
-                  }
+                    id: rawParent.id,
+                    label: typeof rawParent.label === "string" ? rawParent.label : "",
+                    command:
+                        typeof rawParent.command === "string" ? rawParent.command : undefined,
+                    lockCommand: rawParent.lockCommand === true,
+                }
                 : undefined;
         draft = {
             id: typeof d.id === "string" ? d.id : undefined,

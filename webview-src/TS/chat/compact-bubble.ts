@@ -22,8 +22,9 @@ import { ui } from "./state.js";
 import { createHead, makeActions, scrollToBottom } from "./bubbles.js";
 import { appendMarkdown, finishMarkdown } from "./markdown.js";
 import { showContextMenu } from "./context-menu.js";
-import { vscode, log } from "./vscode-api.js";
-
+import { vscode, } from "./vscode-api.js";
+import { createLogger } from "../log.js";
+const log = createLogger("chat/compact-bubble")
 /** 填给压缩气泡的数据 */
 export interface CompactionData {
     summary: string;

@@ -19,9 +19,10 @@
  *   · 面板互斥协调器         - 面板不在侧栏里 不需要互斥
  *   · treeify / fmtTime / prettyPath / SessionInfo → src/sessions/session-util.ts
  */
-import { log, vscode } from "./vscode-api.js";
+import { postK } from "../post.js";
 import { btnNewSession, btnSessions, sessionTitle } from "./dom.js";
-
+import { createLogger } from "../log.js";
+const log = createLogger("chat/sessions")
 /**
  * 设置/刷新[顶栏的会话名](按钮行中间那个 )
  *
@@ -67,18 +68,18 @@ export function setupSessions(): void {
     //     宿主收到 openSessions → sessionPanel.show()
     btnSessions.addEventListener("click", () => {
         log.info("点了[会话]→ 请宿主打开独立面板");
-        vscode.postMessage({ kind: "openSessions" });
+        postK("openSessions");
     });
 
     // ② ＋ 新建 → 通知宿主新建会话
     //     那是"伪新建"发第一条消息才落盘
     btnNewSession.addEventListener("click", () => {
-        vscode.postMessage({ kind: "newSession" });
+        postK("newSession");
     });
 
     // ③ 点[标题区]→ 改名(改的是[当前]会话 不是列表里任意一条 )
     sessionTitle.addEventListener("click", () => {
         log.info("点了[会话名]→ 请宿主弹输入框改名");
-        vscode.postMessage({ kind: "renameSession" });
+        postK("renameSession");
     });
 }

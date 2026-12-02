@@ -18,9 +18,10 @@
  *   直接全量重建 DOM 简单可靠
  *   (真到几百个再说 那时也是"换实现"而不是"打补丁" )
  */
-import { post, log, vscode } from "./vscode-api.js";
+import { vscode } from "./vscode-api.js";
 import { showContextMenu } from "./context-menu.js";
-
+import { createLogger } from "../log.js";
+const log = createLogger("chat/cmdrail")
 /** 与宿主端 command-store.ts 的结构保持一致(见那个文件 )*/
 interface CmdField {
     id: string;
@@ -226,8 +227,8 @@ function makeBtn(item: CmdItem, group?: CmdItem): HTMLButtonElement {
             const who = item.label || item.command || "?";
             log.error(
                 `图标加载失败:${who}\n` +
-                    `  src = ${img.src.slice(0, 120)}\n` +
-                    `  (宿主没给出 data 兜底?看输出的 iconForWeb 日志 )`,
+                `  src = ${img.src.slice(0, 120)}\n` +
+                `  (宿主没给出 data 兜底?看输出的 iconForWeb 日志 )`,
             );
         });
         b.appendChild(img);

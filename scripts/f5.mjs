@@ -25,7 +25,7 @@ process.env.PATH = `${localBinPath}${path.delimiter}${fnmPath}${path.delimiter}$
 // 注意!!!这里的顺序要讲究
 const tasks = [
     // =================  Extension ==========================
-    { cmd: "tsc -p ./ --noEmit", desc: "TS 类型检查 (扩展端)" },
+    { cmd: "tsc -p ./src/ --noEmit", desc: "TS 类型检查 (扩展端)" },
     { cmd: "node scripts/f5/build-extension.mjs", desc: "构建扩展端代码" },
     // { cmd: "node scripts/f5/check-patch-reverse.mjs", desc: "检查补丁反转(防止代码被改坏)" },
     // ===== webview =====
@@ -37,7 +37,7 @@ const tasks = [
     { cmd: "node scripts/f5/bundle-css.mjs", desc: "打包 CSS" },
     // { cmd: "node scripts/f5/check-style-vars.mjs", desc: "检查 CSS 变量" },
     // webview-JS
-    { cmd: "tsc -p tsconfig.webview.json --noEmit", desc: "TS 类型检查 (Webview端)" },
+    { cmd: "tsc -p ./webview-src/ --noEmit", desc: "TS 类型检查 (Webview端)" },
     { cmd: "node scripts/f5/build-webview-ts.mjs", desc: "打包 Webview 的JS" },
     // ====================== Pi ===================================
     // { cmd: "node scripts/f5/check-pi-env.mjs", desc: "检查 Pi 环境" },

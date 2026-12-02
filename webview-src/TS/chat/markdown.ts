@@ -25,8 +25,8 @@
 import { messagesEl } from "./dom.js";
 import { escapeHtml, plainParser, richParser } from "./marked-setup.js";
 import { applyTheme, highlightBlock } from "./highlight.js";
-import { log } from "./vscode-api.js";
-
+import { createLogger } from "../log.js";
+const log = createLogger("chat/markdown")
 interface MdState {
     /** 累积的原文 */
     raw: string;

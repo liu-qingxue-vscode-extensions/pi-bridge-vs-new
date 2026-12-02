@@ -11,7 +11,6 @@
  *         不要重新赋值(元素本身不会换 )
  */
 import { vscode } from "./vscode-api.js";
-
 /**
  * 安全拿 DOM(找不到时不抛错,而是记一笔并返回一个占位元素 )
  *
@@ -26,12 +25,6 @@ import { vscode } from "./vscode-api.js";
 export function needEl(id: string): HTMLElement {
     const el = document.getElementById(id);
     if (el) return el;
-    // 找不到 → 报告给宿主(输出面板能看到 不用开 devtools )
-    //
-    // B25 临时加的“详细诊断”(DOM id 列表 / body 快照 / readyState)已删
-    //   那是为了排查“HTML 注释没闭合 → 后面的元素被吞掉”
-    //   → 现在这类错误由 scripts/check-html.mjs 在[编译期]拦住
-    //     运行时不再需要把整个 DOM 打出来
     vscode.postMessage({
         kind: "webviewLog",
         level: "error",

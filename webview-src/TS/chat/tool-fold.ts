@@ -7,8 +7,8 @@
  *
  * 顶栏那行是[唯一]的折叠按钮 内容区里没有折叠控件
  */
-import { log } from "./vscode-api.js";
-
+import { createLogger } from "../log.js";
+const log = createLogger("chat/tool-fold")
 /** 已经警告过的坏规则(防刷屏)*/
 const badRules = new Set<string>();
 
@@ -86,7 +86,7 @@ export function applyFold(container: HTMLElement, tool: string, collapsed: boole
     // B43 诊断:diff 折叠出问题时把它调成 debug(tool / 单元数 / 规则一次看全)
     log.debug(
         `[fold] tool=${tool} collapsed=${collapsed} segs=${segs.length} units=${units.length} ` +
-            `rules=${JSON.stringify(rules)}`,
+        `rules=${JSON.stringify(rules)}`,
     );
     if (!units.length) return;
 

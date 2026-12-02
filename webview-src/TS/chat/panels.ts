@@ -16,8 +16,8 @@
  * [注意:这不改变各面板自己的开关逻辑]
  *   它们仍然可以自开自关 只是"开的时候"顺便关掉别人
  */
-import { log } from "./vscode-api.js";
-
+import { createLogger } from "../log.js";
+const log = createLogger("chat/panels")
 /** panelId → 关闭函数 */
 const closers = new Map<string, () => void>();
 let active: string | null = null;

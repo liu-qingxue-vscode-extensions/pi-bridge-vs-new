@@ -17,8 +17,8 @@
  *   · 如果 railW 变量是空             → style-config 没注入
  *   · 如果 messages.left = rail.width → 那就对了 问题在别处
  */
-import { log } from "./vscode-api.js";
-
+import { createLogger } from "../log.js";
+const log = createLogger("chat/diag")
 const rect = (el: Element | null): string => {
     if (!el) return "(元素不存在 )";
     const r = el.getBoundingClientRect();
@@ -136,7 +136,7 @@ function imgInfo(): string[] {
         out.push(`  src = ${im.src.slice(0, 130)}`);
         out.push(
             `      complete=${im.complete} natural=${im.naturalWidth}x${im.naturalHeight}` +
-                (im.naturalWidth === 0 ? "   ← 加载失败 " : "   ← 正常"),
+            (im.naturalWidth === 0 ? "   ← 加载失败 " : "   ← 正常"),
         );
     }
     return out;

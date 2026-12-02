@@ -15,7 +15,8 @@
  */
 import { inputEl, messagesEl } from "./dom.js";
 import { ui } from "./state.js";
-import { log, vscode } from "./vscode-api.js";
+import { vscode } from "./vscode-api.js";
+import { createLogger } from "../log.js";
 import { createBubble, refreshForkButtons, removePending, showPending } from "./bubbles.js";
 import { setQueueing, showInserting } from "./inserting.js";
 import { appendSegment, endSegment } from "./segments.js";
@@ -43,6 +44,7 @@ import { setSessionTitle } from "./sessions.js";
 import { setRailCommands } from "./cmdrail.js";
 import { setFoldRules } from "./tool-fold.js";
 import { fitCodeBlocks } from "./code-fit.js";
+const log = createLogger("chat/apply")
 
 /**
  * 气泡快照的形状(对应插件端 Bubble )

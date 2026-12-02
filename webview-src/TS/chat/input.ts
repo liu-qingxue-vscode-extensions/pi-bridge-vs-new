@@ -6,12 +6,13 @@
  *   (转圈本身就表示"正在跑",点击它天然对应"中断" )
  */
 import { setCodeAutoFit } from "./code-fit.js";
-import { vscode, log } from "./vscode-api.js";
+import { vscode } from "./vscode-api.js";
 import { inputEl, sendBtn, messagesEl, inputAreaEl, footCwd, btnReload } from "./dom.js";
 import { ui } from "./state.js";
 import { cssNum, lineHeightOf, shortenPath } from "./format.js";
 import { slashMenuKey } from "./slash-menu.js";
-
+import { createLogger } from "../log.js";
+const log = createLogger("chat/input")
 function send(): void {
     const text = inputEl.value.trim();
     if (!text) return;
@@ -225,7 +226,7 @@ export function setupInput(): void {
                 const sel = document.getSelection()?.toString() ?? "";
                 log.info(
                     `[diag] ctrl+c 到达 target=${t?.tagName ?? "?"}#${t?.id ?? ""} ` +
-                        `defaultPrevented=${e.defaultPrevented} 选区=${sel.length}`,
+                    `defaultPrevented=${e.defaultPrevented} 选区=${sel.length}`,
                 );
             }
         },

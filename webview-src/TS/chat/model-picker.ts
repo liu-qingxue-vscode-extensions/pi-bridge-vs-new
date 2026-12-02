@@ -13,8 +13,9 @@
  *   · 思考深度:`思考:中等`
  */
 import { footModel, footThinking } from "./dom.js";
-import { log, vscode } from "./vscode-api.js";
-
+import { vscode } from "./vscode-api.js";
+import { createLogger } from "../log.js";
+const log = createLogger("chat/model-picker")
 /** 缓存最近一次的候选(避免每次点击都问宿主 )*/
 let cachedModels: { provider: string; id: string; name?: string }[] = [];
 let cachedLevels: string[] = [];

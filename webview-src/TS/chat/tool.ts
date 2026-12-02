@@ -19,8 +19,9 @@ import { LEVEL_COLOR, levelOf } from "./cmd-levels.js";
 // B41 新增:送去编辑器(fitCodeBlocks=代码缩放 / showContextMenu=右键菜单 / log,vscode=发消息)
 import { fitCodeBlocks } from "./code-fit.js";
 import { showContextMenu } from "./context-menu.js";
-import { log, vscode } from "./vscode-api.js";
-
+import { vscode } from "./vscode-api.js";
+import { createLogger } from "../log.js";
+const log = createLogger("chat/tool")
 /** B41:把工具块送去编辑器的按钮文字(用户定的:不用图标 - 图标的语义说不清)*/
 const TEXT_OPEN = "编辑器";
 
