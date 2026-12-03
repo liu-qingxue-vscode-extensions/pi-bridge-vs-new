@@ -18,7 +18,6 @@
  *   直接全量重建 DOM 简单可靠
  *   (真到几百个再说 那时也是"换实现"而不是"打补丁" )
  */
-import { vscode } from "./vscode-api.js";
 import { showContextMenu } from "./context-menu.js";
 import { createLogger } from "../log.js"
 import { post } from "../post.js";

@@ -18,7 +18,6 @@
  *   → webview 重建后自然消失 语义天然对齐
  */
 import { btnCompact, messagesEl } from "./dom.js";
-import { vscode } from "./vscode-api.js";
 import { ui } from "./state.js";
 import { scrollToBottom } from "./bubbles.js";
 import { post } from "../post.js";

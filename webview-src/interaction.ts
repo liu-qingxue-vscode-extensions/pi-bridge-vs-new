@@ -29,8 +29,6 @@ import { advanceToNextUnanswered, applyQueue, state } from "./TS/interaction/sta
 import type { UiReq, UiRes } from "./TS/interaction/types.js";
 import { render, type Handlers } from "./TS/interaction/views.js";
 import { post } from "./TS/post.js";
-declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
-const vscode = acquireVsCodeApi();
 
 const hostEl = document.getElementById("host")!;
 const listEl = document.getElementById("list")!;

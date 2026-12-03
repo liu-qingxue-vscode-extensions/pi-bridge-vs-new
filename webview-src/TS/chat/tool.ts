@@ -19,7 +19,6 @@ import { LEVEL_COLOR, levelOf } from "./cmd-levels.js";
 // B41 新增:送去编辑器(fitCodeBlocks=代码缩放 / showContextMenu=右键菜单 / log,vscode=发消息)
 import { fitCodeBlocks } from "./code-fit.js";
 import { showContextMenu } from "./context-menu.js";
-import { vscode } from "./vscode-api.js";
 import { createLogger } from "../log.js";
 import { post } from "../post.js";
 const log = createLogger("chat/tool")

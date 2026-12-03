@@ -19,8 +19,7 @@
 import { showContextMenu } from "./TS/chat/context-menu.js";
 import { fmtTime, prettyPath, treeify, type SessionInfo } from "./TS/sessions/session-util.js";
 import { post } from "./TS/post.js";
-declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
-const vscode = acquireVsCodeApi();
+
 
 const listEl = document.getElementById("list")!;
 const emptyEl = document.getElementById("empty")!;

@@ -17,8 +17,6 @@
  *   这里 → 宿主:commandSave { item } / commandCancel
  */
 import { post } from "./TS/post";
-declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
-const vscode = acquireVsCodeApi();
 
 const formEl = document.getElementById("form")!;
 const saveBtn = document.getElementById("save") as HTMLButtonElement;

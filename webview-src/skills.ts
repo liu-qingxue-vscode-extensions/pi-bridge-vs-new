@@ -16,8 +16,6 @@
  */
 import { showContextMenu } from "./TS/chat/context-menu.js";
 import { post } from "./TS/post.js";
-declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
-const vscode = acquireVsCodeApi();
 
 const listEl = document.getElementById("list")!;
 const countEl = document.getElementById("count")!;

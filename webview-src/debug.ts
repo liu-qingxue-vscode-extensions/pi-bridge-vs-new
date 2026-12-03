@@ -16,7 +16,6 @@
 import { post } from "./TS/post";
 import { BackendMessage } from "../pub-type/backend-msg";
 import { PiAllEvent } from "../pub-type/pi-type";
-const vscode = acquireVsCodeApi();
 const logEl = document.getElementById("log")!;
 const countEl = document.getElementById("count")!;
 let count = 0;

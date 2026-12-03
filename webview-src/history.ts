@@ -19,7 +19,6 @@ import { replaySnapshot } from "./TS/chat/apply.js";
 import { createLogger } from "./TS/log.js";
 import { applyStyleVars } from "./TS/chat/input.js";
 import { ui } from "./TS/chat/state.js";
-import { vscode } from "./TS/chat/vscode-api.js";
 import { post } from "./TS/post.js";
 const log = createLogger("chat/history")
 // 关键:标记"我是历史面板" ⇒ 默认折叠行为与聊天页不同(见 input.ts )

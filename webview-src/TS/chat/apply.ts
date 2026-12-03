@@ -15,7 +15,6 @@
  */
 import { inputEl, messagesEl } from "./dom.js";
 import { ui } from "./state.js";
-import { vscode } from "./vscode-api.js";
 import { createLogger } from "../log.js";
 import { createBubble, refreshForkButtons, removePending, showPending } from "./bubbles.js";
 import { setQueueing, showInserting } from "./inserting.js";

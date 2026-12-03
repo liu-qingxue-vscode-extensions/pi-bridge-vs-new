@@ -16,8 +16,7 @@
 // B35:独立面板[自己取 DOM]不再走 dom.js
 //   (dom.js 是[侧栏聊天页]的 DOM 表 这个面板是另一个页面 )
 import { post } from "./TS/post";
-declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
-const vscode = acquireVsCodeApi();
+
 
 const settingsBody = document.getElementById("settings-body")!;
 const settingsSave = document.getElementById("settings-save") as HTMLButtonElement;
