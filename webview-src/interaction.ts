@@ -29,9 +29,9 @@ import { advanceToNextUnanswered, applyQueue, state } from "./TS/interaction/sta
 import type { UiReq, UiRes } from "./TS/interaction/types.js";
 import { render, type Handlers } from "./TS/interaction/views.js";
 import { post } from "./TS/post.js";
-
-const hostEl = document.getElementById("host")!;
-const listEl = document.getElementById("list")!;
+import { needEl } from "./TS/get-dom.js";
+const hostEl = needEl("host");
+const listEl = needEl("list");
 
 /** 重绘(幂等 每次全量重建 简单可靠 )*/
 const redraw = (): void => {

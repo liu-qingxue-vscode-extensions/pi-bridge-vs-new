@@ -21,6 +21,7 @@
 import { showContextMenu } from "./context-menu.js";
 import { createLogger } from "../log.js"
 import { post } from "../post.js";
+import { needEl } from "../get-dom.js";
 const log = createLogger("chat/cmdrail")
 /** 与宿主端 command-store.ts 的结构保持一致(见那个文件 )*/
 interface CmdField {
@@ -50,7 +51,7 @@ interface CmdItem {
 //   用户拍了板:[直接用 data URI]所以整个降级机制不需要了
 //   (以后想切回“先试主路径”把 makeBtn 里的 useData 改回判断即可 )
 
-const railEl = document.getElementById("cmd-rail-list");
+const railEl = needEl("cmd-rail-list");
 
 /** 当前列表(宿主推来的 )*/
 let items: CmdItem[] = [];

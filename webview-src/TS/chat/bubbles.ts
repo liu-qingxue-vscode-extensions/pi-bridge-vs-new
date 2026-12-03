@@ -7,6 +7,7 @@
 import { messagesEl } from "./dom.js";
 import { ui } from "./state.js";
 import { post } from "../post.js"
+import { needEl } from "../get-dom.js";
 /** 滚到底(只在用户本来就在底部时才自动滚 ) */
 export function scrollToBottom(): void {
     // 否则 AI 流式输出会强行把他拉回去(抖动,且无法往上翻历史)
@@ -24,7 +25,7 @@ messagesEl.addEventListener("scroll", () => {
 });
 
 /** 回到底部按钮:跟 ui.autoScroll 反过来,不在底部时才浮出来 */
-const jumpBottomBtn = document.getElementById("jump-bottom");
+const jumpBottomBtn = needEl("jump-bottom");
 function syncJumpBtn(): void {
     if (jumpBottomBtn) jumpBottomBtn.dataset.show = String(!ui.autoScroll);
 }

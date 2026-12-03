@@ -1,36 +1,23 @@
 # === 依赖(别人 clone 后 npm install 即可，不进仓库）===
 node_modules/
-
 # === 编译产物(由 tsc 生成;F5 前会自动编译）===
 dist/
-
-# === 前端构建产物(B29 ✗ 由 scripts/ 生成 ✓）
-#   media/     = 【手写的源】:html / css ✓   ← 进 git ✓
-#   media/out/ = 【生成的东西】:js / katex.css / fonts ✓  ← 不进 ✓
-#   全部可用 `npm run compile` 重建 ✓(sync-katex 会从 node_modules 提取字体 ✓）
-media/out/
-
 # === 日志 ===
 logs/
 *.log
-
 # === 打包产物 ===
 *.vsix
-
 # === 系统 / 编辑器临时文件 ===
 .directory
-svg/pi.svg
-leaves-manifest.json
 /.vscode/mcp.json
-
 # === 本地文档 ===
 /typeDocs/
 /typedoc.json
-
+leaves-manifest.json
 # === My ===
 /myNote/
 test_date
-
+svg/pi.svg
 # === 另一个分支 ====
 /my/
 /ai-src/

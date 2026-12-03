@@ -16,12 +16,12 @@
 // B35:独立面板[自己取 DOM]不再走 dom.js
 //   (dom.js 是[侧栏聊天页]的 DOM 表 这个面板是另一个页面 )
 import { post } from "./TS/post";
+import { needEl } from "./TS/get-dom";
 
-
-const settingsBody = document.getElementById("settings-body")!;
-const settingsSave = document.getElementById("settings-save") as HTMLButtonElement;
-const settingsReload = document.getElementById("settings-reload") as HTMLButtonElement;
-const settingsPath = document.getElementById("settings-path")!;
+const settingsBody = needEl("settings-body");
+const settingsSave = needEl("settings-save") as HTMLButtonElement;
+const settingsReload = needEl("settings-reload") as HTMLButtonElement;
+const settingsPath = needEl("settings-path");
 
 // 不再需要:
 //   btnSettings      (⚙ 侧栏按钮 留在侧栏 )

@@ -20,6 +20,7 @@ import { createLogger } from "./TS/log.js";
 import { applyStyleVars } from "./TS/chat/input.js";
 import { ui } from "./TS/chat/state.js";
 import { post } from "./TS/post.js";
+import { needEl } from "./TS/get-dom.js";
 const log = createLogger("chat/history")
 // 关键:标记"我是历史面板" ⇒ 默认折叠行为与聊天页不同(见 input.ts )
 //   必须在 applyStyleVars 之前设好(它读这个标志 )
@@ -39,7 +40,7 @@ window.addEventListener("message", (e: MessageEvent) => {
         //   [为什么闪]渲染是[逐个插入]的 第一个元素(压缩气泡)
         //     插入时还没排好版 ⇒ 在左上角露一下脸
         //   ⇒ 全部渲染完再显示 ⇒ 用户只看到"啪"一下出现完整页面
-        const host = document.getElementById("messages");
+        const host = needEl("messages");
         if (host) host.style.visibility = "hidden";
         const t0 = performance.now();
 
@@ -63,7 +64,7 @@ window.addEventListener("message", (e: MessageEvent) => {
     if (msg?.kind === "historyMeta") {
         // 只更新顶部横幅(会话名 / 消息数 让用户知道在看哪个档案 )
         const m = (msg.payload ?? {}) as { name?: string; path?: string; messages?: number };
-        const el = document.getElementById("history-sub");
+        const el = needEl("history-sub");
         if (el) {
             const parts = [
                 m.name ? `「${m.name}」` : "",

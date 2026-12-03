@@ -16,8 +16,9 @@
 import { post } from "./TS/post";
 import { BackendMessage } from "../pub-type/backend-msg";
 import { PiAllEvent } from "../pub-type/pi-type";
-const logEl = document.getElementById("log")!;
-const countEl = document.getElementById("count")!;
+import { needEl } from "./TS/get-dom";
+const logEl = needEl("log");
+const countEl = needEl("count");
 let count = 0;
 
 /**安全的输入处理,特别是字符串! */
@@ -146,7 +147,7 @@ window.addEventListener("message", (event) => {
     }
 });
 
-document.getElementById("clear")!.addEventListener("click", () => {
+needEl("clear")!.addEventListener("click", () => {
     logEl.innerHTML = "";
     count = 0;
     countEl.textContent = "0 条";
@@ -155,7 +156,7 @@ document.getElementById("clear")!.addEventListener("click", () => {
 });
 
 // 导出:把宿主[环形缓冲]里的数据导出成 JSON 文件
-document.getElementById("export")!.addEventListener("click", () => {
+needEl("export")!.addEventListener("click", () => {
     post({ kind: "export" });
 });
 

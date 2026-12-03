@@ -18,6 +18,7 @@
  *   · 如果 messages.left = rail.width → 那就对了 问题在别处
  */
 import { createLogger } from "../log.js";
+import { needEl } from "../get-dom.js";
 const log = createLogger("chat/diag")
 const rect = (el: Element | null): string => {
     if (!el) return "(元素不存在 )";
@@ -32,9 +33,9 @@ export function diagLayout(): void {
     const get = (v: string): string => (cs.getPropertyValue(v) || "(空 )").trim();
 
     const body = document.body;
-    const messages = document.getElementById("messages");
-    const rail = document.getElementById("cmd-rail");
-    const inputArea = document.getElementById("input-area");
+    const messages = needEl("messages");
+    const rail = needEl("cmd-rail");
+    const inputArea = needEl("input-area");
 
     const msgCs = messages ? getComputedStyle(messages) : undefined;
     const railCs = rail ? getComputedStyle(rail) : undefined;

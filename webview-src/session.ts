@@ -19,14 +19,14 @@
 import { showContextMenu } from "./TS/chat/context-menu.js";
 import { fmtTime, prettyPath, treeify, type SessionInfo } from "./TS/sessions/session-util.js";
 import { post } from "./TS/post.js";
+import { needEl } from "./TS/get-dom.js";
 
-
-const listEl = document.getElementById("list")!;
-const emptyEl = document.getElementById("empty")!;
-const countEl = document.getElementById("count")!;
-const refreshBtn = document.getElementById("refresh") as HTMLButtonElement;
-const newBtn = document.getElementById("new") as HTMLButtonElement;
-const toastEl = document.getElementById("toast")!;
+const listEl = needEl("list");
+const emptyEl = needEl("empty");
+const countEl = needEl("count");
+const refreshBtn = needEl("refresh") as HTMLButtonElement;
+const newBtn = needEl("new") as HTMLButtonElement;
+const toastEl = needEl("toast");
 
 /** 当前列表(宿主推来的 )*/
 let sessions: SessionInfo[] = [];

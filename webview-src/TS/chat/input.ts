@@ -13,6 +13,119 @@ import { slashMenuKey } from "./slash-menu.js";
 import { createLogger } from "../log.js";
 import { post } from "../post.js";
 const log = createLogger("chat/input")
+
+/** 绑定输入区交互(入口调用一次 ) */
+export function setupInput(): void {
+    // 点击发送按钮:工作中 → 中断;空闲 → 发送
+    sendBtn.addEventListener("click", () => {
+        if (sendBtn.classList.contains("busy")) {
+            ui.userAborted = true; // 记住:这次是[我们主动中断]的(用于区分重连"成功"和"被中断")
+            post({ kind: "abort" });
+        } else {
+            send();
+        }
+    });
+
+    inputEl.addEventListener("keydown", (e) => {
+        // B27:先给斜杠补全一次机会
+        //   (它开着时 ↑↓/Enter/Tab/Esc 都归它 )
+        if (slashMenuKey(e)) return;
+        if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            send();
+        }
+    });
+
+    inputEl.addEventListener("input", autoGrow);
+
+    // 在正文区按下鼠标 = 准备选中文字复制,先把输入框的焦点摘掉。
+    // 不摘的话 activeElement 还是 textarea,Ctrl+C 复制的是它里面的内容(空的),
+    // 正文选区被忽略 —— 表现就是"选了半天复制不出来,焦点还弹回输入框"。
+    messagesEl.addEventListener("mousedown", () => {
+        if (document.activeElement === inputEl) inputEl.blur();
+    });
+
+    /**
+     * 正文选区的复制自己接管。
+     *
+     * 时序是关键(日志实测):
+     *   keydown(ctrl+c) → 同一毫秒内 VS Code 的 webview 宿主脚本把焦点还给 textarea
+     *   → 焦点一移,正文选区就没了 → 等 copy 事件跑起来时 getSelection() 已经空了
+     *   (调用栈: vscode-webview://.../index.html:1289 ← HostMessaging.onmessage)
+     *
+     * 所以要在 keydown 那一刻就把选区文本拍下来,到 copy 时用快照。
+     */
+    let pendingCopy = "";
+    document.addEventListener(
+        "keydown",
+        (e) => {
+            if (!((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c")) return;
+            // 焦点本来就在输入框:那是复制输入框自己的内容,交给浏览器
+            if (document.activeElement === inputEl) {
+                pendingCopy = "";
+                return;
+            }
+            pendingCopy = document.getSelection()?.toString() ?? "";
+            log.info(`[copy] keydown 拍快照 长度=${pendingCopy.length}`);
+        },
+        true,
+    );
+
+    document.addEventListener("copy", (e) => {
+        log.info(`[copy] copy 事件 快照=${pendingCopy.length} 当前选区=${document.getSelection()?.toString().length ?? 0}`);
+        if (!pendingCopy) return;
+        e.clipboardData?.setData("text/plain", pendingCopy);
+        e.preventDefault();
+        pendingCopy = "";
+    });
+
+    // ── 临时诊断（查完就删）──
+    const origFocus = HTMLElement.prototype.focus;
+    HTMLElement.prototype.focus = function (this: HTMLElement, ...args: unknown[]) {
+        if (this.id === "input") {
+            log.info(`[diag] focus(#input) 调用栈:\n${new Error().stack ?? "?"}`);
+        }
+        return (origFocus as (...a: unknown[]) => void).apply(this, args);
+    };
+
+    document.addEventListener(
+        "keydown",
+        (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c") {
+                const t = e.target as HTMLElement | null;
+                const sel = document.getSelection()?.toString() ?? "";
+                log.info(
+                    `[diag] ctrl+c 到达 target=${t?.tagName ?? "?"}#${t?.id ?? ""} ` +
+                    `defaultPrevented=${e.defaultPrevented} 选区=${sel.length}`,
+                );
+            }
+        },
+        true,
+    );
+    document.addEventListener(
+        "focusin",
+        (e) => {
+            const t = e.target as HTMLElement | null;
+            log.info(`[diag] 焦点 -> ${t?.tagName ?? "?"}#${t?.id ?? ""}`);
+        },
+        true,
+    );
+    window.addEventListener("resize", autoGrow);
+    autoGrow();
+
+    // 重启 pi:应用最新启动参数(改了 pi-bridge.launchArgs 后点它 )
+    //   为什么需要?启动参数只影响 spawn 时刻 → 必须重启进程才能生效
+    btnReload.addEventListener("click", () => {
+        post({ kind: "reloadPi" });
+    });
+
+    // 点工作目录显示区 → 改 cwd
+    //   (这是[唯一]改 cwd 的入口;改完宿主会重启 pi 并清空对话 )
+    footCwd.addEventListener("click", () => {
+        post({ kind: "changeCwd" });
+    });
+}
+
 function send(): void {
     const text = inputEl.value.trim();
     if (!text) return;
@@ -144,114 +257,4 @@ export function applyStyleVars(vars?: Record<string, string>): void {
     // B38:toolPeekLines 已删(行级折叠改由 toolFold 管 )
 }
 
-/** 绑定输入区交互(入口调用一次 ) */
-export function setupInput(): void {
-    // 点击发送按钮:工作中 → 中断;空闲 → 发送
-    sendBtn.addEventListener("click", () => {
-        if (sendBtn.classList.contains("busy")) {
-            ui.userAborted = true; // 记住:这次是[我们主动中断]的(用于区分重连"成功"和"被中断")
-            post({ kind: "abort" });
-        } else {
-            send();
-        }
-    });
 
-    inputEl.addEventListener("keydown", (e) => {
-        // B27:先给斜杠补全一次机会
-        //   (它开着时 ↑↓/Enter/Tab/Esc 都归它 )
-        if (slashMenuKey(e)) return;
-        if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            send();
-        }
-    });
-
-    inputEl.addEventListener("input", autoGrow);
-
-    // 在正文区按下鼠标 = 准备选中文字复制,先把输入框的焦点摘掉。
-    // 不摘的话 activeElement 还是 textarea,Ctrl+C 复制的是它里面的内容(空的),
-    // 正文选区被忽略 —— 表现就是"选了半天复制不出来,焦点还弹回输入框"。
-    messagesEl.addEventListener("mousedown", () => {
-        if (document.activeElement === inputEl) inputEl.blur();
-    });
-
-    /**
-     * 正文选区的复制自己接管。
-     *
-     * 时序是关键(日志实测):
-     *   keydown(ctrl+c) → 同一毫秒内 VS Code 的 webview 宿主脚本把焦点还给 textarea
-     *   → 焦点一移,正文选区就没了 → 等 copy 事件跑起来时 getSelection() 已经空了
-     *   (调用栈: vscode-webview://.../index.html:1289 ← HostMessaging.onmessage)
-     *
-     * 所以要在 keydown 那一刻就把选区文本拍下来,到 copy 时用快照。
-     */
-    let pendingCopy = "";
-    document.addEventListener(
-        "keydown",
-        (e) => {
-            if (!((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c")) return;
-            // 焦点本来就在输入框:那是复制输入框自己的内容,交给浏览器
-            if (document.activeElement === inputEl) {
-                pendingCopy = "";
-                return;
-            }
-            pendingCopy = document.getSelection()?.toString() ?? "";
-            log.info(`[copy] keydown 拍快照 长度=${pendingCopy.length}`);
-        },
-        true,
-    );
-
-    document.addEventListener("copy", (e) => {
-        log.info(`[copy] copy 事件 快照=${pendingCopy.length} 当前选区=${document.getSelection()?.toString().length ?? 0}`);
-        if (!pendingCopy) return;
-        e.clipboardData?.setData("text/plain", pendingCopy);
-        e.preventDefault();
-        pendingCopy = "";
-    });
-
-    // ── 临时诊断（查完就删）──
-    const origFocus = HTMLElement.prototype.focus;
-    HTMLElement.prototype.focus = function (this: HTMLElement, ...args: unknown[]) {
-        if (this.id === "input") {
-            log.info(`[diag] focus(#input) 调用栈:\n${new Error().stack ?? "?"}`);
-        }
-        return (origFocus as (...a: unknown[]) => void).apply(this, args);
-    };
-
-    document.addEventListener(
-        "keydown",
-        (e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c") {
-                const t = e.target as HTMLElement | null;
-                const sel = document.getSelection()?.toString() ?? "";
-                log.info(
-                    `[diag] ctrl+c 到达 target=${t?.tagName ?? "?"}#${t?.id ?? ""} ` +
-                    `defaultPrevented=${e.defaultPrevented} 选区=${sel.length}`,
-                );
-            }
-        },
-        true,
-    );
-    document.addEventListener(
-        "focusin",
-        (e) => {
-            const t = e.target as HTMLElement | null;
-            log.info(`[diag] 焦点 -> ${t?.tagName ?? "?"}#${t?.id ?? ""}`);
-        },
-        true,
-    );
-    window.addEventListener("resize", autoGrow);
-    autoGrow();
-
-    // 重启 pi:应用最新启动参数(改了 pi-bridge.launchArgs 后点它 )
-    //   为什么需要?启动参数只影响 spawn 时刻 → 必须重启进程才能生效
-    btnReload.addEventListener("click", () => {
-        post({ kind: "reloadPi" });
-    });
-
-    // 点工作目录显示区 → 改 cwd
-    //   (这是[唯一]改 cwd 的入口;改完宿主会重启 pi 并清空对话 )
-    footCwd.addEventListener("click", () => {
-        post({ kind: "changeCwd" });
-    });
-}

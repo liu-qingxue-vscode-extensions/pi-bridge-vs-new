@@ -23,6 +23,7 @@
 import { inputEl } from "./dom.js";
 import { syncPadding } from "./input.js";
 import { post } from "../post.js";
+import { needEl } from "../get-dom.js";
 /** pi 返回的命令对象(见 rpc-commands.md 的 get_commands )*/
 export interface PiCommand {
     name: string;
@@ -31,7 +32,7 @@ export interface PiCommand {
     source?: string;
 }
 
-const menuEl = document.getElementById("slash-menu") as HTMLElement | null;
+const menuEl = needEl("slash-menu") as HTMLElement | null;
 
 let commands: PiCommand[] = [];
 /** 当前过滤后的候选 */

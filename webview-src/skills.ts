@@ -16,11 +16,11 @@
  */
 import { showContextMenu } from "./TS/chat/context-menu.js";
 import { post } from "./TS/post.js";
-
-const listEl = document.getElementById("list")!;
-const countEl = document.getElementById("count")!;
-const reloadBtn = document.getElementById("reload") as HTMLButtonElement;
-const toastEl = document.getElementById("toast")!;
+import { needEl } from "./TS/get-dom.js";
+const listEl = needEl("list");
+const countEl = needEl("count");
+const reloadBtn = needEl("reload") as HTMLButtonElement;
+const toastEl = needEl("toast");
 
 interface SkillView {
     name: string;

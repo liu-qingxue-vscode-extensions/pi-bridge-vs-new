@@ -17,12 +17,13 @@
  *   这里 → 宿主:commandSave { item } / commandCancel
  */
 import { post } from "./TS/post";
+import { needEl } from "./TS/get-dom";
 
-const formEl = document.getElementById("form")!;
-const saveBtn = document.getElementById("save") as HTMLButtonElement;
-const cancelBtn = document.getElementById("cancel") as HTMLButtonElement;
-const tipEl = document.getElementById("tip")!;
-const toastEl = document.getElementById("toast")!;
+const formEl = needEl("form");
+const saveBtn = needEl("save") as HTMLButtonElement;
+const cancelBtn = needEl("cancel") as HTMLButtonElement;
+const tipEl = needEl("tip");
+const toastEl = needEl("toast");
 
 /** 一个参数位(跟宿主端 command-store.ts 的 CmdField 一致 )*/
 interface CmdField {
@@ -640,7 +641,7 @@ function buildFieldEditor(f: CmdField): HTMLElement {
 }
 
 /** 图标预览(让人立刻看到"首字兜底"长什么样 )*/function renderPreview(): void {
-    let host = document.getElementById("icon-preview");
+    let host = needEl("icon-preview");
     if (!host) {
         host = el("div", "row");
         host.id = "icon-preview";
