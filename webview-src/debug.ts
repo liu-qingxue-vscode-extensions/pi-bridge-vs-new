@@ -13,19 +13,21 @@
  *                clear(清空你的环形缓冲 )
  *                export(导出成 JSON )
  */
-
+import { post } from "./TS/post";
+import { BackendMessage } from "../pub-type/backend-msg";
+import { PiAllEvent } from "../pub-type/pi-type";
 const vscode = acquireVsCodeApi();
-const logEl = document.getElementById("log");
-const countEl = document.getElementById("count");
+const logEl = document.getElementById("log")!;
+const countEl = document.getElementById("count")!;
 let count = 0;
 
 /**安全的输入处理,特别是字符串! */
-function escapeHtml(s) {
+function escapeHtml(s: string) {
     return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 // ===== 分类:决定色条颜色(一眼看出这是哪类事件)=====
-function categorize(type) {
+function categorize(type: string) {
     if (!type) return "other";
     if (type === "stderr") return "error";
     if (type.startsWith("message_update")) return "stream"; // 流式增量(高频)
@@ -38,7 +40,7 @@ function categorize(type) {
 
 // ===== JSON 语法高亮 =====
 // 一次正则扫描所有 token(多次 replace 会互相破坏,这里一次搞定)
-function highlightJson(obj) {
+function highlightJson(obj: PiAllEvent) {
     const s = escapeHtml(JSON.stringify(obj, null, 2));
     return s.replace(
         /("(?:\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(?:\s*:)?|\b(?:true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)/g,
@@ -62,7 +64,7 @@ function bumpCount() {
 }
 
 /** 普通条目:一节完整车厢(时间戳 + 类型 + JSON 内容) */
-function renderEntry(payload, ts) {
+function renderEntry(payload: PiAllEvent, ts: string) {
     const type = payload && payload.type ? payload.type : "?";
     const div = document.createElement("div");
     div.className = "entry";
@@ -86,7 +88,7 @@ function renderEntry(payload, ts) {
  * label 可能是:[type] 或更细的 [type › 字段=值]
  * (后者来自 ignored 列表里的"路径=值"规则 - 这就是"更细的颗粒度" )
  */
-function renderFolded(label, n, ts) {
+function renderFolded(label: string, n: number, ts: number) {
     const div = document.createElement("div");
     div.className = "entry folded";
     div.dataset.cat = categorize(String(label).split(" › ")[0]); // 用 type 部分取色
@@ -107,7 +109,7 @@ function renderFolded(label, n, ts) {
 
 // ===== 接收宿主消息 =====
 window.addEventListener("message", (event) => {
-    const msg = event.data;
+    const msg: BackendMessage = event.data;
 
     if (msg.kind === "debug") {
         bumpCount();
@@ -119,12 +121,20 @@ window.addEventListener("message", (event) => {
     if (msg.kind === "debug-fold") {
         bumpCount();
         const last = logEl.lastElementChild;
-        if (last && last.dataset.fold === msg.label) {
-            // 同一折叠段 → 只更新计数(时间戳保持段开始的时刻)
-            last.querySelector(".fold-count").textContent = "×" + msg.count;
+
+        // 1. 判断 last 非空，且必须是 HTMLElement 才能用 dataset
+        if (last instanceof HTMLElement && last.dataset.fold === msg.label) {
+            // 同一折叠段 -> 只更新计数（时间戳保持段开始的时间）
+
+            // 2. 查找到内部元素后，可能为空，所以要判空
+            const countEl = last.querySelector(".fold-count");
+            if (countEl) {
+                countEl.textContent = "×" + msg.count;
+            }
         } else {
             logEl.appendChild(renderFolded(msg.label, msg.count, msg.ts));
         }
+
         logEl.scrollTop = logEl.scrollHeight;
         return;
     }
@@ -137,18 +147,18 @@ window.addEventListener("message", (event) => {
     }
 });
 
-document.getElementById("clear").addEventListener("click", () => {
+document.getElementById("clear")!.addEventListener("click", () => {
     logEl.innerHTML = "";
     count = 0;
     countEl.textContent = "0 条";
     // 通知宿主清空它的环形缓冲(否则关掉面板重开会把旧数据刷回来)
-    vscode.postMessage({ kind: "clear" });
+    post({ kind: "clear" });
 });
 
 // 导出:把宿主[环形缓冲]里的数据导出成 JSON 文件
-document.getElementById("export").addEventListener("click", () => {
-    vscode.postMessage({ kind: "export" });
+document.getElementById("export")!.addEventListener("click", () => {
+    post({ kind: "export" });
 });
 
 // 通知扩展:调试板已打开,请把缓冲刷过来
-vscode.postMessage({ kind: "debug-ready" });
+post({ kind: "debug-ready" });

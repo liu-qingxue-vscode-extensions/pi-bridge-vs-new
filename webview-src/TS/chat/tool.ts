@@ -21,6 +21,7 @@ import { fitCodeBlocks } from "./code-fit.js";
 import { showContextMenu } from "./context-menu.js";
 import { vscode } from "./vscode-api.js";
 import { createLogger } from "../log.js";
+import { post } from "../post.js";
 const log = createLogger("chat/tool")
 /** B41:把工具块送去编辑器的按钮文字(用户定的:不用图标 - 图标的语义说不清)*/
 const TEXT_OPEN = "编辑器";
@@ -52,7 +53,8 @@ export function createToolBubble(callId: string, toolName?: string): HTMLElement
     const open = (): void => {
         // 前端这里 vscode 必须来自 vscode-api(曾经漏了 import ⇒ 点击静默失败)
         log.info(`送去编辑器:callId=${callId} tool=${toolName || "?"}`);
-        vscode.postMessage({ kind: "openInEditor", callId });
+
+        post({ kind: "openInEditor", callId });
     };
     const actions = head.querySelector(".head-actions");
     if (actions) {

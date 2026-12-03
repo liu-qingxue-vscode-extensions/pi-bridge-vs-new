@@ -733,14 +733,14 @@ saveBtn.addEventListener("click", () => {
     }
     // B33:带上父亲 id 宿主据此把子按钮塞进 children
     //   (即使配置页被绕过 宿主也会自己查一遍 )
-    vscode.postMessage({
+    post({
         kind: "commandSave",
         payload: { item, parentId: draft.parent?.id },
     });
 });
 
 cancelBtn.addEventListener("click", () => {
-    vscode.postMessage({ kind: "commandCancel" });
+    post({ kind: "commandCancel" });
 });
 
 // ── 宿主 → 前端 ──
@@ -796,4 +796,4 @@ window.addEventListener("message", (e: MessageEvent) => {
 });
 
 // 告诉宿主"我准备好了" → 它会把草稿发过来
-vscode.postMessage({ kind: "ready" });
+post({ kind: "ready" });

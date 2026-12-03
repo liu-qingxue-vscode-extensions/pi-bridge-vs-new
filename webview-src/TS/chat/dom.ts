@@ -22,10 +22,11 @@ import { vscode } from "./vscode-api.js";
  *
  * 宁可这个控件不工作,也不能搞崩整个界面
  */
+import { post } from "../post.js";
 export function needEl(id: string): HTMLElement {
     const el = document.getElementById(id);
     if (el) return el;
-    vscode.postMessage({
+    post({
         kind: "webviewLog",
         level: "error",
         text: `找不到 DOM 元素 #${id} - HTML 与 TS 不一致?`,

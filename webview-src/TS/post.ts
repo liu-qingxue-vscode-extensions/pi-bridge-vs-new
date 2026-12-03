@@ -1,4 +1,4 @@
-import { FrontendMessage } from "../../fbType/frontend-msg";
+import { FrontendMessage } from "../../pub-type/frontend-msg";
 
 /** 发给扩展宿主( 更短 ) */
 export function post(msg: FrontendMessage): void {

@@ -20,6 +20,7 @@ import { createLogger } from "./TS/log.js";
 import { applyStyleVars } from "./TS/chat/input.js";
 import { ui } from "./TS/chat/state.js";
 import { vscode } from "./TS/chat/vscode-api.js";
+import { post } from "./TS/post.js";
 const log = createLogger("chat/history")
 // 关键:标记"我是历史面板" ⇒ 默认折叠行为与聊天页不同(见 input.ts )
 //   必须在 applyStyleVars 之前设好(它读这个标志 )
@@ -77,4 +78,4 @@ window.addEventListener("message", (e: MessageEvent) => {
 
 // 握手:告诉宿主"我加载好了,把历史给我"(宿主读文件 ⇒ 零子进程 )
 log.info(`⏱ 完整历史:脚本执行到 ready 用了 ${performance.now().toFixed(0)}ms`);
-vscode.postMessage({ kind: "ready" });
+post({ kind: "ready" });

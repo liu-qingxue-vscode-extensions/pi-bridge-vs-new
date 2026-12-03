@@ -28,7 +28,7 @@ import { splitOptions } from "./TS/interaction/controls.js";
 import { advanceToNextUnanswered, applyQueue, state } from "./TS/interaction/state.js";
 import type { UiReq, UiRes } from "./TS/interaction/types.js";
 import { render, type Handlers } from "./TS/interaction/views.js";
-
+import { post } from "./TS/post.js";
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
 const vscode = acquireVsCodeApi();
 
@@ -59,7 +59,7 @@ const handlers: Handlers = {
         }
 
         // 串行:真的发 (不回它,扩展就不发下一题 )
-        vscode.postMessage({ kind: "uiResponse", id, ...r });
+        post({ kind: "uiResponse", id, ...r });
 
         // 立刻移入历史 (不等宿主的 sync 否则中间会闪 )
         const i = state.queue.findIndex((q) => q.id === id);
@@ -85,7 +85,7 @@ const handlers: Handlers = {
         state.submitted = true;
         for (const q of state.queue) {
             const r = state.answers.get(q.id);
-            if (r) vscode.postMessage({ kind: "uiResponse", id: q.id, ...r });
+            if (r) post({ kind: "uiResponse", id: q.id, ...r });
         }
         redraw();
     },
@@ -311,4 +311,4 @@ document.addEventListener("keydown", (e) => {
 //     → 跳过去就显示“等待下一个问题...”
 
 // 告诉宿主:准备就绪 → 请重放队列
-vscode.postMessage({ kind: "ready" });
+post({ kind: "ready" });

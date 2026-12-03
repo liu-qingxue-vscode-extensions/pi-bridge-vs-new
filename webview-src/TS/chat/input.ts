@@ -6,18 +6,18 @@
  *   (转圈本身就表示"正在跑",点击它天然对应"中断" )
  */
 import { setCodeAutoFit } from "./code-fit.js";
-import { vscode } from "./vscode-api.js";
 import { inputEl, sendBtn, messagesEl, inputAreaEl, footCwd, btnReload } from "./dom.js";
 import { ui } from "./state.js";
 import { cssNum, lineHeightOf, shortenPath } from "./format.js";
 import { slashMenuKey } from "./slash-menu.js";
 import { createLogger } from "../log.js";
+import { post } from "../post.js";
 const log = createLogger("chat/input")
 function send(): void {
     const text = inputEl.value.trim();
     if (!text) return;
     ui.userAborted = false; // 新任务开始 → 清中断标志
-    vscode.postMessage({ kind: "prompt", text });
+    post({ kind: "prompt", text });
     inputEl.value = "";
     autoGrow();
     // 发消息是明确的"我要看最新":不管之前翻到哪,直接拉回底部并恢复跟随
@@ -150,7 +150,7 @@ export function setupInput(): void {
     sendBtn.addEventListener("click", () => {
         if (sendBtn.classList.contains("busy")) {
             ui.userAborted = true; // 记住:这次是[我们主动中断]的(用于区分重连"成功"和"被中断")
-            vscode.postMessage({ kind: "abort" });
+            post({ kind: "abort" });
         } else {
             send();
         }
@@ -246,12 +246,12 @@ export function setupInput(): void {
     // 重启 pi:应用最新启动参数(改了 pi-bridge.launchArgs 后点它 )
     //   为什么需要?启动参数只影响 spawn 时刻 → 必须重启进程才能生效
     btnReload.addEventListener("click", () => {
-        vscode.postMessage({ kind: "reloadPi" });
+        post({ kind: "reloadPi" });
     });
 
     // 点工作目录显示区 → 改 cwd
     //   (这是[唯一]改 cwd 的入口;改完宿主会重启 pi 并清空对话 )
     footCwd.addEventListener("click", () => {
-        vscode.postMessage({ kind: "changeCwd" });
+        post({ kind: "changeCwd" });
     });
 }

@@ -45,7 +45,7 @@ import { setRailCommands } from "./cmdrail.js";
 import { setFoldRules } from "./tool-fold.js";
 import { fitCodeBlocks } from "./code-fit.js";
 const log = createLogger("chat/apply")
-
+import { post } from "../post.js";
 /**
  * 气泡快照的形状(对应插件端 Bubble )
  * B40:工具字段[继承共享定义 ToolBlockFields]不再手写一份
@@ -580,7 +580,7 @@ export function setupHostBridge(): void {
             case "sendText": {
                 const t = (data.payload as { text?: string })?.text ?? "";
                 if (!t) return;
-                vscode.postMessage({ kind: "prompt", text: t });
+                post({ kind: "prompt", text: t });
                 return;
             }
             case "modelList":

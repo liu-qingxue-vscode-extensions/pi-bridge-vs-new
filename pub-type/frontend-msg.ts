@@ -4,7 +4,7 @@ export type FrontendMessage =
     //   [本地]消息:由 main.ts 落盘 / 发消息给 pi,不进 format 层的通用翻译
     | {
         kind: "proposalAction";
-        action: "accept" | "reject" | "acceptAll" | "rejectAll" | "setAutoContinue";
+        action: "accept" | "reject" | "acceptAll" | "rejectAll" | "setAutoContinue" | "reveal";
         proposalId?: string;
         value?: boolean;
     }
@@ -124,6 +124,36 @@ export type FrontendMessage =
     | { kind: "ready" }
     // B29:主动要一次 VS Code 主题 (代码高亮用 )
     | { kind: "getTheme" }
-    // 以后在这里增加,例如:
-    // | { kind: "setModel"; provider: string; modelId: string }
+    // 技能
+    | { kind: "skillInsert"; name: string }
+    | { kind: "skillAsCommand"; name: string }
+    | { kind: "skillOpenFile"; name: string; reveal?: boolean }
+    | { kind: "skillDelete"; name: string }
+    | { kind: "skillHide"; name: string }
+    | { kind: "skillCreate" }
+    //设置
+    | { kind: "settingsReady" }
+    // 会话
+    | { kind: "switchSession"; path: string; cwd: string }
+    | { kind: "openFullHistory"; path: string; name: string | undefined }
+    | { kind: "exportSession"; path: string; name: string | undefined }
+    | { kind: "importSession" }
+    | { kind: "deleteSession"; path: string; name: string | undefined }
+    | { kind: "refreshSessions" }
+    | { kind: "sessionReady" }
+    // cmd
+    | {
+        kind: "commandSave";
+        payload: { item: Record<string, unknown>; parentId: string | undefined }
+    }
+    | { kind: "commandCancel" }
+    // 摘要
+    | { kind: "openCompaction"; compId: string }
+    // debug
+    | { kind: "clear" }
+    | { kind: "export" }
+    | { kind: "debug-ready" }
+    // ??
+    | { kind: "openInEditor"; callId: string }
+
     ;

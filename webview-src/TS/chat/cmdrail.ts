@@ -20,7 +20,8 @@
  */
 import { vscode } from "./vscode-api.js";
 import { showContextMenu } from "./context-menu.js";
-import { createLogger } from "../log.js";
+import { createLogger } from "../log.js"
+import { post } from "../post.js";
 const log = createLogger("chat/cmdrail")
 /** 与宿主端 command-store.ts 的结构保持一致(见那个文件 )*/
 interface CmdField {
@@ -103,7 +104,7 @@ function openPopover(group: CmdItem, anchor: HTMLElement): void {
     add.textContent = "＋";
     add.title = `在「${displayName(group)}」里新建一个按钮`;
     add.addEventListener("click", () => {
-        vscode.postMessage({ kind: "commandNew", parentId: group.id });
+        post({ kind: "commandNew", parentId: group.id });
         closePopover();
     });
     el.appendChild(add);
@@ -424,7 +425,7 @@ function wireContainer(el: HTMLElement, parentId: string, horizontal: boolean): 
         if (!targetId) return; // 同级只剩自己 没得排
         const before = !!at;
         log.info(`拖拽重排:${src.id} → ${before ? "前" : "后"}插到 ${targetId}`);
-        vscode.postMessage({ kind: "commandMove", id: src.id, targetId, before });
+        post({ kind: "commandMove", id: src.id, targetId, before });
     });
 }
 
@@ -499,7 +500,7 @@ function wireClick(btn: HTMLButtonElement, item: CmdItem): void {
         //   (踩过 日志里只有一句“删除按钮:undefined”)
         // B33:记一笔(排查“点了没反应”时它是第一手证据 )
         log.info(`点击自由按钮:${item.label || item.command || item.id}`);
-        vscode.postMessage({ kind: "commandRun", id: item.id });
+        post({ kind: "commandRun", id: item.id });
         closePopover();
     });
 }
@@ -512,12 +513,12 @@ function wireMenu(btn: HTMLButtonElement, item: CmdItem): void {
             {
                 // B32 ②:右键直接进配置页面
                 label: item.type === "group" ? "编辑收纳器..." : "编辑按钮...",
-                onClick: () => vscode.postMessage({ kind: "commandEdit", id: item.id }),
+                onClick: () => post({ kind: "commandEdit", id: item.id }),
             },
             {
                 label: "删除...",
                 danger: true,
-                onClick: () => vscode.postMessage({ kind: "commandDelete", id: item.id }),
+                onClick: () => post({ kind: "commandDelete", id: item.id }),
             },
         ]);
     });
@@ -568,7 +569,7 @@ function render(): void {
  *   ③ 完整的配置页面(图标 / 参数 / 收纳器)是 B32 的下一步
  */
 function addByPrompt(): void {
-    vscode.postMessage({ kind: "commandNew" });
+    post({ kind: "commandNew" });
 }
 
 // ── 宿主 → 前端 ──

@@ -15,6 +15,7 @@
  */
 // B35:独立面板[自己取 DOM]不再走 dom.js
 //   (dom.js 是[侧栏聊天页]的 DOM 表 这个面板是另一个页面 )
+import { post } from "./TS/post";
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
 const vscode = acquireVsCodeApi();
 
@@ -247,7 +248,7 @@ function buildRow(f: FieldView): HTMLElement {
                 del.title = "删除这个 API key(= 登出 )";
                 del.addEventListener("click", (ev) => {
                     ev.stopPropagation();
-                    vscode.postMessage({ kind: "removeAuth", provider: e.provider });
+                    post({ kind: "removeAuth", provider: e.provider });
                 });
                 line.appendChild(del);
             } else {
@@ -276,7 +277,7 @@ function buildRow(f: FieldView): HTMLElement {
             const p = prov.value.trim();
             const k = key.value.trim();
             if (!p || !k) return;
-            vscode.postMessage({ kind: "addApiKey", provider: p, key: k });
+            post({ kind: "addApiKey", provider: p, key: k });
             key.value = "";
         });
         add.append(prov, key, btn);
@@ -388,7 +389,7 @@ export function refreshSettings(): void {
     // B35:发 reloadSettings 而不是 openSettings
     //   后者现在的语义是“把面板叫到前面来”(宿主 → showExclusive )
     //   而我们要的是“重读磁盘并重推” 两者分开
-    vscode.postMessage({ kind: "reloadSettings" });
+    post({ kind: "reloadSettings" });
 }
 
 /**
@@ -418,13 +419,13 @@ export function bindSettingsPanel(): void {
         if (!dirty.size) return;
         const values: Record<string, unknown> = {};
         for (const [k, v] of dirty) values[k] = v;
-        vscode.postMessage({ kind: "saveSettings", values });
+        post({ kind: "saveSettings", values });
     });
 
     // B35:告诉宿主“我准备好了”→ 请推数据
     //   (照抄会话 / 交互 / 技能 / 命令面板的握手 )
     //   名字叫 settingsReady 不用 ready(聊天页已占用 )
-    vscode.postMessage({ kind: "settingsReady" });
+    post({ kind: "settingsReady" });
 }
 
 /**

@@ -9,7 +9,7 @@
  *   所以真正需要的只是"处理完是否自动发一条继续"这个开关.
  */
 import { messagesEl } from "./dom.js";
-import { vscode } from "./vscode-api.js";
+import { post } from "../post.js";
 
 export interface ProposalItem {
     proposalId: string;
@@ -56,12 +56,12 @@ function ensure(): void {
     const acceptAll = document.createElement("button");
     acceptAll.textContent = "全部接受";
     acceptAll.addEventListener("click", () =>
-        vscode.postMessage({ kind: "proposalAction", action: "acceptAll" }),
+        post({ kind: "proposalAction", action: "acceptAll" }),
     );
     const rejectAll = document.createElement("button");
     rejectAll.textContent = "全部拒绝";
     rejectAll.addEventListener("click", () =>
-        vscode.postMessage({ kind: "proposalAction", action: "rejectAll" }),
+        post({ kind: "proposalAction", action: "rejectAll" }),
     );
 
     const autoWrap = document.createElement("label");
@@ -69,7 +69,7 @@ function ensure(): void {
     autoEl = document.createElement("input");
     autoEl.type = "checkbox";
     autoEl.addEventListener("change", () => {
-        vscode.postMessage({
+        post({
             kind: "proposalAction",
             action: "setAutoContinue",
             value: autoEl?.checked === true,
@@ -124,7 +124,7 @@ export function renderProposalList(payload: ProposalListPayload): void {
         go.className = "pp-mini";
         go.title = "在编辑器里打开这个提案的位置";
         go.addEventListener("click", () =>
-            vscode.postMessage({
+            post({
                 kind: "proposalAction",
                 action: "reveal",
                 proposalId: it.proposalId,
@@ -137,7 +137,7 @@ export function renderProposalList(payload: ProposalListPayload): void {
             ok.textContent = "接受";
             ok.className = "pp-mini ok";
             ok.addEventListener("click", () =>
-                vscode.postMessage({
+                post({
                     kind: "proposalAction",
                     action: "accept",
                     proposalId: it.proposalId,
@@ -148,7 +148,7 @@ export function renderProposalList(payload: ProposalListPayload): void {
             no.textContent = "拒绝";
             no.className = "pp-mini no";
             no.addEventListener("click", () =>
-                vscode.postMessage({
+                post({
                     kind: "proposalAction",
                     action: "reject",
                     proposalId: it.proposalId,

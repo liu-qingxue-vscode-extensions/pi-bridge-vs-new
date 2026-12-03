@@ -11,7 +11,6 @@
  *   notices.ts     = 消息流里的提示气泡(重连 / 异常)
  *   noticeboard.ts = 顶栏下拉的通知面板 ← 本文件
  */
-import { vscode } from "./vscode-api.js";
 import {
     topArea,
     noticeToolbar,
@@ -27,7 +26,7 @@ import {
 } from "./dom.js";
 import { ui, type UiNotice } from "./state.js";
 import { activatePanel, deactivatePanel, registerPanel } from "./panels.js";
-
+import { post } from "../post.js";
 const NOTICE_ICON: Record<string, string> = {
     info: "ⓘ",
     success: "",
@@ -77,7 +76,7 @@ function createNoticeItem(n: UiNotice): HTMLElement {
     closeBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         // 发给插件端(唯一一条 前端 → 插件 的通知指令 )
-        vscode.postMessage({ kind: "noticeRemove", id: n.id });
+        post({ kind: "noticeRemove", id: n.id });
     });
 
     el.append(icon, time, text, copyBtn, closeBtn);
@@ -199,7 +198,7 @@ export function setupNoticeBoard(): void {
     // 清空全部(本地清不划算 → 直接让插件端清权威数据,再回推 noticesCleared )
     noticeClear.addEventListener("click", (e) => {
         e.stopPropagation();
-        vscode.postMessage({ kind: "noticeClearAll" });
+        post({ kind: "noticeClearAll" });
     });
 
     // ☰ 设置入口[已搬到按钮行](B24 )- 这里不再有 ⚙

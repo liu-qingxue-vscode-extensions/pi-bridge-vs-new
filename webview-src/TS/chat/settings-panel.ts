@@ -17,14 +17,13 @@
  *   media/settings.html + .css     页面与样式
  */
 import { btnSettings } from "./dom.js";
-import { vscode } from "./vscode-api.js";
-
+import { post } from "../post.js";
 /** 绑定 ⚙ 按钮(入口调用一次 )*/
 export function setupSettingsPanel(): void {
     // 不再需要在 click 里 stopPropagation
     //   原来侧栏有"点面板外面收起"的 document 监听 会误伤这个按钮
     //   现在面板独立了 那个监听也没了
     btnSettings.addEventListener("click", () => {
-        vscode.postMessage({ kind: "openSettings" });
+        post({ kind: "openSettings" });
     });
 }

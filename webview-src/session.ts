@@ -18,7 +18,7 @@
  */
 import { showContextMenu } from "./TS/chat/context-menu.js";
 import { fmtTime, prettyPath, treeify, type SessionInfo } from "./TS/sessions/session-util.js";
-
+import { post } from "./TS/post.js";
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
 const vscode = acquireVsCodeApi();
 
@@ -191,7 +191,7 @@ function buildRow(s: SessionInfo, depth: number, cwd: string): HTMLButtonElement
 
     row.addEventListener("click", () => {
         // 切会话 面板[不收起](这里不是弹层 留着方便连着切 )
-        vscode.postMessage({ kind: "switchSession", path: s.path, cwd });
+        post({ kind: "switchSession", path: s.path, cwd });
         toast(`已切换到:${s.name || s.id.slice(0, 8)}`);
     });
 
@@ -200,17 +200,17 @@ function buildRow(s: SessionInfo, depth: number, cwd: string): HTMLButtonElement
             {
                 label: "全量渲染查看(带已压缩历史)",
                 onClick: () =>
-                    vscode.postMessage({ kind: "openFullHistory", path: s.path, name: s.name }),
+                    post({ kind: "openFullHistory", path: s.path, name: s.name }),
             },
             {
                 label: "导出会话...",
                 onClick: () =>
-                    vscode.postMessage({ kind: "exportSession", path: s.path, name: s.name }),
+                    post({ kind: "exportSession", path: s.path, name: s.name }),
             },
             // 导入其实是"对目录"的操作 不依赖具体哪条会话
             {
                 label: "导入会话...",
-                onClick: () => vscode.postMessage({ kind: "importSession" }),
+                onClick: () => post({ kind: "importSession" }),
             },
             {
                 label: "复制路径",
@@ -220,7 +220,7 @@ function buildRow(s: SessionInfo, depth: number, cwd: string): HTMLButtonElement
                 label: "删除会话",
                 danger: true,
                 onClick: () =>
-                    vscode.postMessage({ kind: "deleteSession", path: s.path, name: s.name }),
+                    post({ kind: "deleteSession", path: s.path, name: s.name }),
             },
         ]);
     });
@@ -233,12 +233,12 @@ function buildRow(s: SessionInfo, depth: number, cwd: string): HTMLButtonElement
 refreshBtn.addEventListener("click", () => {
     // 唯一会[读文件]的操作(平时只扫文件名 零内容 IO )
     refreshBtn.classList.add("spinning");
-    vscode.postMessage({ kind: "refreshSessions" });
+    post({ kind: "refreshSessions" });
     setTimeout(() => refreshBtn.classList.remove("spinning"), 600);
 });
 
 newBtn.addEventListener("click", () => {
-    vscode.postMessage({ kind: "newSession" });
+    post({ kind: "newSession" });
     toast("已请求新建会话(发第一条消息才落盘 )");
 });
 
@@ -268,4 +268,4 @@ window.addEventListener("message", (e: MessageEvent) => {
 // 告诉宿主:我准备好了 → 请求推列表
 //   B35:名字叫 sessionReady 不叫 ready
 //     聊天页已经占用 ready 了 而语义不同(那边是“重放快照”)
-vscode.postMessage({ kind: "sessionReady" });
+post({ kind: "sessionReady" });

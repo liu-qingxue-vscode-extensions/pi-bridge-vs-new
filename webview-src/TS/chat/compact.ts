@@ -21,7 +21,7 @@ import { btnCompact, messagesEl } from "./dom.js";
 import { vscode } from "./vscode-api.js";
 import { ui } from "./state.js";
 import { scrollToBottom } from "./bubbles.js";
-
+import { post } from "../post.js";
 /** 三种原因的中文说法 */
 const REASON_TEXT: Record<string, string> = {
     manual: "手动触发",
@@ -34,7 +34,7 @@ export function setupCompact(): void {
     btnCompact.addEventListener("click", () => {
         // 视觉反馈(压缩可能要跑十几秒 不反馈像没反应 )
         btnCompact.classList.add("spinning");
-        vscode.postMessage({ kind: "compact" });
+        post({ kind: "compact" });
         // 兜底:30 秒后无论如何解除转圈
         //   万一[没收到 compaction_end](比如命令本身报错 或者 pi 挂了 )
         //   → 不兜底的话它会[永远转下去]看着像卡死

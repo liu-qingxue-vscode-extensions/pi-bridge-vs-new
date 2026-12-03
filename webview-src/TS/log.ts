@@ -1,12 +1,9 @@
-declare function acquireVsCodeApi(): {
-    postMessage(msg: unknown): void;
-};
-const _vscode = acquireVsCodeApi()
+import { post } from "./post";
 function send(
     level: "debug" | "info" | "warn" | "error",
     text: string
 ): void {
-    _vscode.postMessage({ kind: "webviewLog", level, text });
+    post({ kind: "webviewLog", level, text });
 }
 export interface Logger {
     debug(msg: string): void;

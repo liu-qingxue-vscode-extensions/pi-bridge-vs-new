@@ -22,7 +22,7 @@ import { ui } from "./state.js";
 import { createHead, makeActions, scrollToBottom } from "./bubbles.js";
 import { appendMarkdown, finishMarkdown } from "./markdown.js";
 import { showContextMenu } from "./context-menu.js";
-import { vscode, } from "./vscode-api.js";
+import { post } from "../post.js";
 import { createLogger } from "../log.js";
 const log = createLogger("chat/compact-bubble")
 /** 填给压缩气泡的数据 */
@@ -68,7 +68,7 @@ export function createCompactionBubble(compId: string, label?: string): HTMLElem
     // 送去编辑器(跳转是核心功能 所以顶栏给一个显式按钮 )
     const open = (): void => {
         log.info(`送去编辑器(压缩摘要):compId=${compId}`);
-        vscode.postMessage({ kind: "openCompaction", compId });
+        post({ kind: "openCompaction", compId });
     };
     const actions = head.querySelector(".head-actions");
     if (actions) {

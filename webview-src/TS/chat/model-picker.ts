@@ -13,7 +13,7 @@
  *   · 思考深度:`思考:中等`
  */
 import { footModel, footThinking } from "./dom.js";
-import { vscode } from "./vscode-api.js";
+import { post } from "../post.js";
 import { createLogger } from "../log.js";
 const log = createLogger("chat/model-picker")
 /** 缓存最近一次的候选(避免每次点击都问宿主 )*/
@@ -120,12 +120,12 @@ export function setupModelPicker(): void {
         e.stopPropagation();
         if (pickerFor === "model") return closePicker();
         // 先弹空的?不 直接问宿主,回来再弹(本地往返,很快 )
-        vscode.postMessage({ kind: "listModels" });
+        post({ kind: "listModels" });
     });
     footThinking.addEventListener("click", (e) => {
         e.stopPropagation();
         if (pickerFor === "thinking") return closePicker();
-        vscode.postMessage({ kind: "listThinkingLevels" });
+        post({ kind: "listThinkingLevels" });
     });
 }
 
@@ -170,7 +170,7 @@ export function showModelPicker(
             label: m.name || m.id,
             sub: m.provider,
             current: m.current,
-            onPick: () => vscode.postMessage({ kind: "setModel", provider: m.provider, modelId: m.id }),
+            onPick: () => post({ kind: "setModel", provider: m.provider, modelId: m.id }),
         })),
     );
 }
@@ -184,7 +184,7 @@ export function showThinkingPicker(levels: string[], current?: string): void {
         levels.map((lv) => ({
             label: lv,
             current: lv === current,
-            onPick: () => vscode.postMessage({ kind: "setThinkingLevel", level: lv }),
+            onPick: () => post({ kind: "setThinkingLevel", level: lv }),
         })),
     );
 }

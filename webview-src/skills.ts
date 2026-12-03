@@ -15,7 +15,7 @@
  *   → 内容可能很长 内嵌会把列表撑得很乱 直接跳编辑器更舒服
  */
 import { showContextMenu } from "./TS/chat/context-menu.js";
-
+import { post } from "./TS/post.js";
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
 const vscode = acquireVsCodeApi();
 
@@ -50,19 +50,19 @@ function toast(text: string, err = false): void {
 
 // ── 动作 ──
 function doInsert(s: SkillView): void {
-    vscode.postMessage({ kind: "skillInsert", name: s.name });
+    post({ kind: "skillInsert", name: s.name });
     toast(`已注入聊天输入框:${s.name}(切到侧栏聊天看 )`);
 }
 function doSend(s: SkillView): void {
-    vscode.postMessage({ kind: "skillAsCommand", name: s.name });
+    post({ kind: "skillAsCommand", name: s.name });
     toast(`已作为命令发送:/skill:${s.name}`);
 }
 function openContent(s: SkillView): void {
-    vscode.postMessage({ kind: "skillOpenFile", name: s.name });
+    post({ kind: "skillOpenFile", name: s.name });
     toast(s.mine ? `在编辑器里打开(可改可存 ):${s.name}` : `只读预览:${s.name}`);
 }
 function delSkill(s: SkillView): void {
-    vscode.postMessage({ kind: "skillDelete", name: s.name });
+    post({ kind: "skillDelete", name: s.name });
 }
 
 /** 悬停提示 */
@@ -157,13 +157,13 @@ function render(): void {
                 {
                     label: "在磁盘上定位...",
                     onClick: () => {
-                        vscode.postMessage({ kind: "skillOpenFile", name: s.name, reveal: true });
+                        post({ kind: "skillOpenFile", name: s.name, reveal: true });
                     },
                 },
                 {
                     label: "隐藏(不显示)",
                     onClick: () => {
-                        vscode.postMessage({ kind: "skillHide", name: s.name });
+                        post({ kind: "skillHide", name: s.name });
                     },
                 },
                 // 删除只在[自定义技能]上出现 别人包的删不掉
@@ -192,7 +192,7 @@ function render(): void {
     plus.className = "sk-add";
     plus.textContent = "＋ 新建技能";
     add.appendChild(plus);
-    add.addEventListener("click", () => vscode.postMessage({ kind: "skillCreate" }));
+    add.addEventListener("click", () => post({ kind: "skillCreate" }));
     listEl.appendChild(add);
 }
 
@@ -217,7 +217,7 @@ window.addEventListener("message", (e: MessageEvent) => {
     }
 });
 
-reloadBtn.addEventListener("click", () => vscode.postMessage({ kind: "openSkills" }));
+reloadBtn.addEventListener("click", () => post({ kind: "openSkills" }));
 
 // 打开时主动要一次数据
-vscode.postMessage({ kind: "openSkills" });
+post({ kind: "openSkills" });
