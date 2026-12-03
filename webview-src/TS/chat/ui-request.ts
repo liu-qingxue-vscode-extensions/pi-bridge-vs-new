@@ -18,7 +18,7 @@
  */
 import { uiRequestEl } from "./dom.js";
 import { syncPadding } from "./input.js";
-import { post, postK } from "../post.js";
+import { post, } from "../post.js";
 interface Hint {
     active: boolean;
     id?: string;
@@ -54,7 +54,7 @@ export function showInteractionHint(h: Hint): void {
     const go = document.createElement("button");
     go.className = "hint-btn";
     go.textContent = "前往";
-    go.addEventListener("click", () => postK("interactionFocus"));
+    go.addEventListener("click", () => post({ kind: "interactionFocus" }));
 
     const cancel = document.createElement("button");
     cancel.className = "hint-btn danger";

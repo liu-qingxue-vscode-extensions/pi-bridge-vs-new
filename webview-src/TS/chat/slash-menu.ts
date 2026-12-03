@@ -22,7 +22,7 @@
  */
 import { inputEl } from "./dom.js";
 import { syncPadding } from "./input.js";
-import { postK } from "../post.js";
+import { post } from "../post.js";
 /** pi 返回的命令对象(见 rpc-commands.md 的 get_commands )*/
 export interface PiCommand {
     name: string;
@@ -153,7 +153,7 @@ export function refreshSlashMenu(keepSelection = false): void {
     }
     if (commands.length === 0) {
         // 到这一步说明[确实在打斜杠]⇒ 这才值得去问一次
-        postK("listCommands");
+        post({ kind: "listCommands" });
         return;
     }
     matches = filterByPrefix(prefix);

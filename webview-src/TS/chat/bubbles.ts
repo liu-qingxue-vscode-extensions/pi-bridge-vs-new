@@ -6,7 +6,7 @@
  */
 import { messagesEl } from "./dom.js";
 import { ui } from "./state.js";
-import { post, postK } from "../post.js"
+import { post } from "../post.js"
 /** 滚到底(只在用户本来就在底部时才自动滚 ) */
 export function scrollToBottom(): void {
     // 否则 AI 流式输出会强行把他拉回去(抖动,且无法往上翻历史)
@@ -188,7 +188,7 @@ function addForkButtons(box: HTMLElement, afterUserCount: number): void {
     clone.title = "克隆整个会话(从第一条消息开始复制成一个新会话)";
     clone.addEventListener("click", () => {
         clone.textContent = "克隆中...";
-        postK("cloneSession");
+        post({ kind: "cloneSession" });
     });
 
     const fork = document.createElement("button");

@@ -14,7 +14,6 @@
  * [为什么 index.ts 必须存在?]
  *   构建工具(esbuild)需要一个人口文件;而且"启动顺序"本身就是一种信息
  */
-import { postK } from "./TS/post.js";
 import { setupInput } from "./TS/chat/input.js";
 import { setupNoticeBoard } from "./TS/chat/noticeboard.js";
 import { setupSessions } from "./TS/chat/sessions.js";
@@ -30,6 +29,8 @@ import { setupCmdRail } from "./TS/chat/cmdrail.js";
 import { setupHostBridge } from "./TS/chat/apply.js";
 // B32:布局自检(只在排查时看 却很有用 )
 import { diagLayoutSoon } from "./TS/chat/diag.js";
+// 后端
+import { post } from "./TS/post.js";
 import { createLogger } from "./TS/log.js";
 const log = createLogger("chat")
 /**
@@ -66,7 +67,7 @@ safe("uiRequest", setupUiRequest);
 safe("cmdRail", setupCmdRail);
 safe("slashMenu", setupSlashMenu);
 // B31:技能面板搬到编辑器区 侧栏这个按钮只负责[打开面板]
-btnSkills.addEventListener("click", () => postK("openSkills"));
+btnSkills.addEventListener("click", () => post({ kind: "openSkills" }));
 safe("markdown", setupMarkdown);
 
 // ② 宿主消息监听(最关键:无论前面谁崩,它必须挂上 )
@@ -74,9 +75,9 @@ safe("hostBridge", setupHostBridge);
 
 // ③ 通知宿主:webview 已就绪 → 请求重放快照
 //    (webview 被销毁重建后靠这个恢复画面 - "显示器"没脑子,状态都在插件端)
-postK("ready");
+post({ kind: "ready" });
 // B29:主动要一次 VS Code 主题 (代码高亮用 )
-postK("getTheme");
+post({ kind: "getTheme" });
 
 // ④ B32:布局自检 延迟两帧(等布局稳定)后量一遍 → 输出面板
 //   为什么留在正式代码里?
