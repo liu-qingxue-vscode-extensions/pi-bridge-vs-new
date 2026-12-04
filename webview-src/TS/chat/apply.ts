@@ -235,17 +235,17 @@ export function replaySnapshot(payload: unknown, opts?: { keepNotices?: boolean 
 }
 
 /** 增量补丁分发(ChatPatch 的各种 kind ) */
-function applyPatch(p: Record<string, unknown>): void {
-    const kind = p.kind as string;
+function applyPatch(patch: Record<string, unknown>): void {
+    const kind = patch.kind as string;
 
     switch (kind) {
         case "startBubble": {
-            ui.role = p.role as string;
+            ui.role = patch.role as string;
             ui.bubble = null; // 等第一个段到来时再建
-            if (p.role === "user" && p.text) {
+            if (patch.role === "user" && patch.text) {
                 // 你的消息:直接建一个 user 气泡(样式,对齐,宽度都靠 .bubble.user)
                 const el = createBubble("user");
-                el.textContent = p.text as string;
+                el.textContent = patch.text as string;
                 ui.bubble = el;
                 // 占位三点要始终跟在最后 → 用户气泡插进来后把它挪回末尾
                 //   (否则三点会跑到用户消息[上方],看着很奇怪 )
@@ -255,7 +255,7 @@ function applyPatch(p: Record<string, unknown>): void {
         }
 
         case "append":
-            appendSegment(p.block as "thinking" | "text", p.text as string);
+            appendSegment(patch.block as "thinking" | "text", patch.text as string);
             return;
 
         case "endBubble": {
@@ -264,7 +264,7 @@ function applyPatch(p: Record<string, unknown>): void {
             endSegment();
             // 异常结束(截断/中断/出错)→ 在最后一条 AI 气泡底部补一行提示
             //   但"中断"且已有重试气泡时:由重试气泡负责显示"已中断"(不重复挂 )
-            const stopReason = p.stopReason as string | undefined;
+            const stopReason = patch.stopReason as string | undefined;
             if (stopReason === "aborted" && ui.retryNoticeEl?.dataset.final !== "true") {
                 // 重试气泡已经在讲了 → 什么都不做
             } else if (stopReason) {
@@ -274,27 +274,27 @@ function applyPatch(p: Record<string, unknown>): void {
             //   实测时序:aborted 先到,auto_retry_end 后到
             //   若在这里清,auto_retry_end 就会误判成"成功"
             //   清标志的时机 → agent_settled(任务彻底结束,必然晚于 auto_retry_end )
-            if (p.usage || p.model) {
-                updateStatusBar(p.usage as never, p.model as string | undefined);
+            if (patch.usage || patch.model) {
+                updateStatusBar(patch.usage as never, patch.model as string | undefined);
             }
             ui.bubble = null;
             return;
         }
 
         case "retryNotice":
-            showRetryNotice(p as never);
+            showRetryNotice(patch as never);
             return;
 
         // 压缩(B22):开始/结束共用一种 patch,原地更新同一个气泡
         // B46:压缩[结果]气泡
         case "compactionBubble": {
-            const compId = p.compId as string | undefined;
-            const summary = p.summary as string | undefined;
+            const compId = patch.compId as string | undefined;
+            const summary = patch.summary as string | undefined;
             if (!summary) return;
             const data: CompactionData = {
                 summary,
-                tokensBefore: p.tokensBefore as number | undefined,
-                time: p.time as string | undefined,
+                tokensBefore: patch.tokensBefore as number | undefined,
+                time: patch.time as string | undefined,
             };
             // 同一 compId 再来一次就复用(幂等 重放时不重复建 )
             const exist = compId
@@ -306,18 +306,18 @@ function applyPatch(p: Record<string, unknown>): void {
         }
 
         case "compaction":
-            if (p.phase === "start") showCompactionStart(p as never);
-            else showCompactionEnd(p as never);
+            if (patch.phase === "start") showCompactionStart(patch as never);
+            else showCompactionEnd(patch as never);
             return;
 
         case "toolStart": {
             removePending();
-            const b = createToolBubble(p.callId as string, p.name as string);
+            const b = createToolBubble(patch.callId as string, patch.name as string);
             // B39:命令摘要是先到的(重放时)→ 从常驻表补填
             //   常驻表:气泡会因配置变化[重画]摘要必须能补回来
             fillToolBubble(b, {
                 executing: true,
-                commands: cmdCache.get(String(p.callId)),
+                commands: cmdCache.get(String(patch.callId)),
             });
             return;
         }
@@ -336,7 +336,7 @@ function applyPatch(p: Record<string, unknown>): void {
             // 流式拼装中:先原样显示(拼完后再美化成键值对)
             const host = ui.bubble?.querySelector(".tool-args") as HTMLElement | null;
             if (host) {
-                host.dataset.raw = (host.dataset.raw || "") + (p.text as string);
+                host.dataset.raw = (host.dataset.raw || "") + (patch.text as string);
                 host.textContent = host.dataset.raw;
             }
             return;
@@ -344,18 +344,18 @@ function applyPatch(p: Record<string, unknown>): void {
 
         case "toolEnd":
             // 参数拼完 → 统一走填充入口
-            if (ui.bubble) fillToolBubble(ui.bubble, { args: p.args });
+            if (ui.bubble) fillToolBubble(ui.bubble, { args: patch.args });
             return;
 
         case "toolResult": {
             // 结果在另一条消息里 → 按 callId 找回工具气泡
-            const bubble = findTool(p.callId as string);
+            const bubble = findTool(patch.callId as string);
             if (bubble) {
                 fillToolBubble(bubble, {
-                    resultParts: p.parts as unknown[],
-                    resultIsError: p.isError === true,
+                    resultParts: patch.parts as unknown[],
+                    resultIsError: patch.isError === true,
                     executing: false,
-                    commands: cmdCache.get(String(p.callId)),
+                    commands: cmdCache.get(String(patch.callId)),
                 });
             }
             return;
@@ -363,11 +363,11 @@ function applyPatch(p: Record<string, unknown>): void {
 
         case "toolExecStart": {
             // 工具开始执行
-            const bubble = findTool(p.callId as string);
+            const bubble = findTool(patch.callId as string);
             if (bubble) {
                 fillToolBubble(bubble, {
                     executing: true,
-                    commands: cmdCache.get(String(p.callId)),
+                    commands: cmdCache.get(String(patch.callId)),
                 });
             }
             return;
@@ -375,26 +375,26 @@ function applyPatch(p: Record<string, unknown>): void {
 
         case "toolExecUpdate": {
             // 执行中的实时输出(累积全文 → 整块替换 )
-            const bubble = findTool(p.callId as string);
+            const bubble = findTool(patch.callId as string);
             if (bubble) {
                 fillToolBubble(bubble, {
-                    partialParts: p.parts as unknown[],
+                    partialParts: patch.parts as unknown[],
                     executing: true,
-                    commands: cmdCache.get(String(p.callId)),
+                    commands: cmdCache.get(String(patch.callId)),
                 });
             }
             return;
         }
 
         case "toolExecEnd": {
-            const bubble = findTool(p.callId as string);
+            const bubble = findTool(patch.callId as string);
             if (bubble) {
                 // B39:details(edit 的 patch)+ 状态 ⇒ 一次填完
                 fillToolBubble(bubble, {
-                    details: p.details,
-                    resultIsError: p.isError === true,
+                    details: patch.details,
+                    resultIsError: patch.isError === true,
                     executing: false,
-                    commands: cmdCache.get(String(p.callId)),
+                    commands: cmdCache.get(String(patch.callId)),
                 });
             }
             return;
@@ -403,16 +403,16 @@ function applyPatch(p: Record<string, unknown>): void {
         case "notice":
             // 新通知(extension_ui_request.notify / stderr)
             appendNotice({
-                id: p.id as number,
-                text: p.text as string,
-                level: p.level as string,
-                time: p.time as number,
+                id: patch.id as number,
+                text: patch.text as string,
+                level: patch.level as string,
+                time: patch.time as number,
             });
             return;
 
         case "noticeRemove":
             // 插件端确认移除(回显)
-            removeNotice(p.id as number);
+            removeNotice(patch.id as number);
             return;
     }
 }

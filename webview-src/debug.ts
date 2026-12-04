@@ -14,7 +14,7 @@
  *                export(导出成 JSON )
  */
 import { post } from "./TS/post";
-import { BackendMessage } from "../pub-type/backend-msg";
+import { DebugMessage } from "../pub-type/backend-msg";
 import { PiAllEvent } from "../pub-type/pi-type";
 import { needEl } from "./TS/get-dom";
 const logEl = needEl("log");
@@ -109,7 +109,7 @@ function renderFolded(label: string, n: number, ts: number) {
 
 // ===== 接收宿主消息 =====
 window.addEventListener("message", (event) => {
-    const msg: BackendMessage = event.data;
+    const msg: DebugMessage = event.data;
 
     if (msg.kind === "debug") {
         bumpCount();
