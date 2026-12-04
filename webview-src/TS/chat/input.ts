@@ -9,7 +9,7 @@ import { setCodeAutoFit } from "./code-fit.js";
 import { inputEl, sendBtn, messagesEl, inputAreaEl, footCwd, btnReload } from "./dom.js";
 import { ui } from "./state.js";
 import { cssNum, lineHeightOf, shortenPath } from "./format.js";
-import { slashMenuKey } from "./slash-menu.js";
+import { slashMenuConsume } from "./slash-menu.js";
 import { createLogger } from "../log.js";
 import { post } from "../post.js";
 const log = createLogger("chat/input")
@@ -29,7 +29,7 @@ export function setupInput(): void {
     inputEl.addEventListener("keydown", (e) => {
         // B27:先给斜杠补全一次机会
         //   (它开着时 ↑↓/Enter/Tab/Esc 都归它 )
-        if (slashMenuKey(e)) return;
+        if (slashMenuConsume(e)) return;
         if (e.key === "Enter" && !e.shiftKey) {
             e.preventDefault();
             send();
@@ -128,12 +128,13 @@ export function setupInput(): void {
 
 function send(): void {
     const text = inputEl.value.trim();
-    if (!text) return;
-    ui.userAborted = false; // 新任务开始 → 清中断标志
+    if (!text) return;  // 空的不管
+    ui.userAborted = false;  // ???
     post({ kind: "prompt", text });
     inputEl.value = "";
-    autoGrow();
-    // 发消息是明确的"我要看最新":不管之前翻到哪,直接拉回底部并恢复跟随
+    autoGrow();  // 更新输入框的高度
+
+    // 滚到底
     ui.autoScroll = true;
     messagesEl.scrollTop = messagesEl.scrollHeight;
 }

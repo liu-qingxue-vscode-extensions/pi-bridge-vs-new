@@ -24,8 +24,10 @@ import { inputEl } from "./dom.js";
 import { syncPadding } from "./input.js";
 import { post } from "../post.js";
 import { needEl } from "../get-dom.js";
+import { match } from "node:assert";
+import { i } from "shiki/dist/langs-bundle-full-C2VQ9nxh.mjs";
 /** pi 返回的命令对象(见 rpc-commands.md 的 get_commands )*/
-export interface PiCommand {
+interface PiCommand {
     name: string;
     description?: string;
     /** extension = pi.registerCommand / prompt = 模板 / skill = 技能 */
@@ -35,7 +37,7 @@ export interface PiCommand {
 const menuEl = needEl("slash-menu") as HTMLElement | null;
 
 let commands: PiCommand[] = [];
-/** 当前过滤后的候选 */
+/** 当前过滤后的候选(要显示的) */
 let matches: PiCommand[] = [];
 /** 键盘选中的下标 (-1 = 没有 )*/
 let selected = 0;
@@ -70,7 +72,21 @@ function filterByPrefix(prefix: string): PiCommand[] {
     );
     return [...starts, ...contains];
 }
+/** 创建一个 cmd 条目 */
+function createCmd(cmd: PiCommand): HTMLElement[] {
+    const fields = [
+        { key: "name", text: "/" + cmd.name },
+        { key: "src", text: cmd.source ?? "" },
+        { key: "desc", text: cmd.description ?? "" }
+    ] as const; // 加上 as const 防止 TS 把 key 的类型推乱
 
+    return fields.map(field => {
+        const item = document.createElement("span");
+        item.className = `slash-${field.key}`;
+        item.textContent = field.text;
+        return item;
+    });
+}
 function render(): void {
     if (!menuEl) return;
     menuEl.textContent = "";
@@ -82,19 +98,10 @@ function render(): void {
         // 显示[全部]候选 不再截断到 12 条
         //   用户报:“你这数目有点太少了 下面明明有东西但前端就是不给”
         //   → 高度用 CSS 的 max-height + 滚动条控制
-        matches.forEach((c, i) => {
+        matches.forEach((cmd, i) => {
             const row = document.createElement("button");
             row.className = "slash-item" + (i === selected ? " active" : "");
-            const name = document.createElement("span");
-            name.className = "slash-name";
-            name.textContent = "/" + c.name;
-            const src = document.createElement("span");
-            src.className = "slash-src";
-            src.textContent = c.source ?? "";
-            const desc = document.createElement("span");
-            desc.className = "slash-desc";
-            desc.textContent = c.description ?? "";
-            row.append(name, src, desc);
+            row.append(...createCmd(cmd));
             // 鼠标点也算选中并填入
             row.addEventListener("mousedown", (e) => {
                 e.preventDefault(); // 别让输入框失焦
@@ -165,38 +172,37 @@ export function refreshSlashMenu(keepSelection = false): void {
 }
 
 /**
- * 键盘处理 返回 true = 已消费(调用方不要再处理 Enter 发送 )
+ * 键盘处理 返回 true = 已消费
  */
-export function slashMenuKey(e: KeyboardEvent): boolean {
+export function slashMenuConsume(e: KeyboardEvent): boolean {
     if (!open) return false;
     // 在[全部]候选里循环 (旧版写死了 12 所以到底部会弹回第一项 )
     const n = matches.length;
     if (n === 0) return false;
     if (e.key === "ArrowDown") {
-        e.preventDefault();
         selected = (selected + 1) % n;
         render();
+        e.preventDefault();
         return true;
     }
     if (e.key === "ArrowUp") {
-        e.preventDefault();
         selected = (selected - 1 + n) % n;
         render();
+        e.preventDefault();
         return true;
     }
-    if (e.key === "Enter" || e.key === "Tab") {
-        e.preventDefault();
+    if (e.key === "Enter") {
         apply();
+        e.preventDefault();
         return true;
     }
     if (e.key === "Escape") {
-        e.preventDefault();
         close();
+        e.preventDefault();
         return true;
     }
     return false;
 }
-
 /** 宿主推来命令列表 */
 export function setCommands(list: PiCommand[]): void {
     commands = list;

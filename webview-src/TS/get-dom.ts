@@ -1,5 +1,7 @@
 import { createLogger } from "./log.js";
 const log = createLogger("chat/dom")
+
+/** 一定有的El */
 export function needEl(id: string): HTMLElement {
     const el = document.getElementById(id);
     if (el) return el;
