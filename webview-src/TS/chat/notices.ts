@@ -23,7 +23,7 @@ interface RetryPatch {
  * 不进快照 → webview 重建后自然消失 (语义对齐:它本来就不进会话文件)
  * 出现之后[一直留着](下次对话也不挤掉 )
  */
-export function showRetryNotice(p: RetryPatch): void {
+export function showRetryNotice(patch: RetryPatch): void {
     // 进入重试状态 → 占位三点应该消失(被重试气泡取代 )
     removePending();
 
@@ -43,23 +43,23 @@ export function showRetryNotice(p: RetryPatch): void {
         messagesEl.appendChild(wrap);
         ui.retryNoticeEl = el;
     }
-    const isFinal = p.final === true;
+    const isFinal = patch.final === true;
     el.dataset.final = isFinal ? "true" : "false"; // 供下一次判定"是否新一批"使用
 
     // 中断 ≠ 成功:pi 两者都发 success:true 无 finalError → 用我们自己的标志判定
     const aborted = isFinal && ui.userAborted;
-    const ok = isFinal && p.success === true && !aborted;
+    const ok = isFinal && patch.success === true && !aborted;
     el.classList.toggle("failed", aborted || (isFinal && !ok));
     el.classList.toggle("retrying", !isFinal);
     el.classList.toggle("ok", ok);
 
     // 进度:1/3
     const attempt =
-        p.attempt && p.maxAttempts
-            ? p.attempt + "/" + p.maxAttempts
-            : p.attempt
-              ? String(p.attempt)
-              : "";
+        patch.attempt && patch.maxAttempts
+            ? patch.attempt + "/" + patch.maxAttempts
+            : patch.attempt
+                ? String(patch.attempt)
+                : "";
 
     // 文案:尽量复用 pi 给的原文(errorMessage / finalError)
     let text: string;
@@ -73,13 +73,13 @@ export function showRetryNotice(p: RetryPatch): void {
                 "重连失败" +
                 (attempt ? "(已尝试 " + attempt + " 次)" : "") +
                 ":" +
-                (p.message || "未知错误");
+                (patch.message || "未知错误");
         }
     } else {
         const parts = ["连接中断,正在重试"];
         if (attempt) parts.push("(" + attempt + ")");
-        if (p.message) parts.push(" · " + p.message);
-        if (p.delayMs) parts.push(" · " + Math.round(p.delayMs / 1000) + " 秒后");
+        if (patch.message) parts.push(" · " + patch.message);
+        if (patch.delayMs) parts.push(" · " + Math.round(patch.delayMs / 1000) + " 秒后");
         text = parts.join("");
     }
 
@@ -88,8 +88,8 @@ export function showRetryNotice(p: RetryPatch): void {
         ? aborted
             ? '<span class="notice-mark">■</span>'
             : ok
-              ? '<span class="notice-mark"></span>'
-              : '<span class="notice-mark">✖</span>'
+                ? '<span class="notice-mark"></span>'
+                : '<span class="notice-mark">✖</span>'
         : '<span class="retry-spin"></span>';
 
     // 固定结构(只在第一次建)+ textContent 写入(防注入 )

@@ -72,13 +72,14 @@ export interface ToolBlockFields {
     /** 是否正在执行 */
     executing?: boolean;
 }
+
 /**
  * B46:压缩块的字段
- *
- * [为什么要独立一个气泡类型]
- *   压缩摘要[不是任何人的话]也不属于某个工具
- *   强行塞进 text 气泡会错位(它出现在历史最前面 而它是"后来才发生的事")
- *
+*
+* [为什么要独立一个气泡类型]
+*   压缩摘要[不是任何人的话]也不属于某个工具
+*   强行塞进 text 气泡会错位(它出现在历史最前面 而它是"后来才发生的事")
+*
  * [它代表什么]
  *   此时刻之前的所有对话[已被压缩成这段摘要]之后的才是原文
  */
@@ -93,18 +94,79 @@ export interface CompactionFields {
     compId?: string;
 }
 // patch
-export interface patchPayloadValue {
-    role: "user" | "";
-    text: string;
-    usage:;
-    model:;
-    block: "thinking" | "text";
-    stopReason?: "aborted" | "length" | "error";
-
-}
-export type patchPayloadKey =
-    "startBubble" | "append" | "endBubble" | "retryNotice" |
-    "compactionBubble" | "compaction" | "toolStart" | "thinkStart" |
-    "thinkEnd" | "toolArgs" | "toolEnd" | "toolResult" | "toolExecStart" |
-    "toolExecUpdate" | "toolExecEnd" | "notice" | "noticeRemove"
-// 
+export type ToolData = Pick<
+    ToolBlockFields,
+    "args" | "resultParts" | "resultIsError" | "details" | "partialParts" | "executing"
+> & {
+    /** bash 的命令主体(宿主用 bash-parser 解析后推来 不在共享字段里)*/
+    commands?: string[];
+};
+export type Patch =
+    {
+        kind: "startBubble"; role: "user" | ""; text: string;
+    }
+    | { kind: "append"; block: "thinking" | "text"; text: string; }
+    | {
+        kind: "endBubble"; stopReason?: "aborted" | "length" | "error";
+        usage: {
+            input?: number;
+            output?: number;
+            cacheRead?: number;
+            totalTokens?: number;
+            cost?: { total?: number };
+        };
+        /** 没用????? */
+        model: string;
+    }
+    | {
+        kind: "retryNotice";
+        /** 自定义的嵌套一层 */
+        retryPatch: {
+            attempt?: number;
+            maxAttempts?: number;
+            delayMs?: number;
+            message?: string;
+            final?: boolean;
+            success?: boolean;
+        }
+    }
+    | {
+        kind: "compactionBubble";
+        compactionData: {
+            compId?: string;
+            summary: string;
+            tokensBefore?: number;
+            time?: string;
+        }
+    }
+    | {
+        kind: "compaction"; phase: "start" | "end";
+        data: {
+            reason?: string;
+            aborted?: boolean;
+            willRetry?: boolean;
+            errorMessage?: string;
+            tokensBefore?: number;
+            tokensAfter?: number;
+        }
+    }
+    | { kind: "toolStart"; callId: string; name: string }
+    | { kind: "thinkStart" }
+    | { kind: "thinkEnd" }
+    | { kind: "toolArgs"; text: string }
+    | { kind: "toolEnd"; args: ToolData }
+    | { kind: "toolResult"; callId: string; args: ToolData }
+    | { kind: "toolExecStart"; callId: string; args: ToolData }
+    | { kind: "toolExecUpdate"; callId: string; args: ToolData }
+    | { kind: "toolExecEnd"; callId: string; args: ToolData }
+    | {
+        kind: "notice";
+        uiNotice: {
+            id: number;
+            text: string;
+            level: string;
+            time: number;
+        }
+    }
+    | { kind: "noticeRemove"; id: number }
+    ;

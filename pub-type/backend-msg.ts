@@ -1,5 +1,5 @@
 import { PiAllEvent } from "./pi-type";
-import { railCommandsPayload, SnapBlock, patchPayloadValue } from "./backend-type"
+import { railCommandsPayload, SnapBlock, Patch } from "./backend-type"
 export type BackendMessage = DebugMessage | Chat
 export type Chat =
     { kind: "railCommands"; payload: railCommandsPayload }
@@ -39,7 +39,7 @@ export type Chat =
         }
     }
     //??????????
-    | { kind: "patch"; payload: Record<string, patchPayloadValue> }
+    | { kind: "patch"; payload: Patch }
     | {
         kind: "modelInfo"; payload: {
             model?: string;

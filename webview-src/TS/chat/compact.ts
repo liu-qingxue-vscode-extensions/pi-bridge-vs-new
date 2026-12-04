@@ -59,11 +59,11 @@ function ensureBubble(): HTMLElement {
 }
 
 /** 压缩开始 → 建气泡「正在压缩上下文...」 */
-export function showCompactionStart(p: { reason?: string }): void {
+export function showCompactionStart(patch: { reason?: string }): void {
     const el = ensureBubble();
     el.classList.remove("failed", "ok");
     el.dataset.done = "false";
-    const why = REASON_TEXT[p.reason ?? ""] ?? p.reason ?? "";
+    const why = REASON_TEXT[patch.reason ?? ""] ?? patch.reason ?? "";
     el.textContent = `正在压缩上下文...(${why})`;
     btnCompact.classList.add("spinning");
     scrollToBottom();
