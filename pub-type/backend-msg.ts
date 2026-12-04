@@ -1,5 +1,5 @@
 import { PiAllEvent } from "./pi-type";
-import { railCommandsPayload, SnapBlock, Patch } from "./backend-type"
+import { railCommandsPayload, SnapBlock, Patch } from "./backend-msg-type"
 export type BackendMessage = DebugMessage | Chat
 export type Chat =
     { kind: "railCommands"; payload: railCommandsPayload }

@@ -43,7 +43,7 @@ export interface SnapBlock extends ToolBlockFields, CompactionFields {
  *
  * ⇒ 现在[加字段只改这里]三处自动同步 ⇒ 编译期就能发现问题
  */
-export interface ToolBlockFields {
+interface ToolBlockFields {
     // ===== 身份 =====
     /** 工具名 */
     toolName?: string;
@@ -83,7 +83,7 @@ export interface ToolBlockFields {
  * [它代表什么]
  *   此时刻之前的所有对话[已被压缩成这段摘要]之后的才是原文
  */
-export interface CompactionFields {
+interface CompactionFields {
     /** 摘要正文(markdown 源文 前端渲染 )*/
     summary?: string;
     /** 压缩前的 token 数(显示 "已压缩 ≈N tokens" )*/
@@ -94,7 +94,7 @@ export interface CompactionFields {
     compId?: string;
 }
 // patch
-export type ToolData = Pick<
+type ToolData = Pick<
     ToolBlockFields,
     "args" | "resultParts" | "resultIsError" | "details" | "partialParts" | "executing"
 > & {
