@@ -1,20 +1,33 @@
 import { PiAllEvent } from "./pi-type";
 import { ChatMessage } from "./backend-chat-msg/index";
-
+import { Draft } from "./backend-cmd-msg"
+import { UiReq as interactionUiReq } from "./backend-interaction-msg"
+import { SessionInfo } from "./backend-session-msg"
+import { FieldView as PiSettingFieldView } from "./backend-setting-msg"
+import { SkillView } from "./backend-skill-msg"
 export type BackendMessage = DebugMessage | ChatMessage | HistoryMessage
+    | CmdCMessage | InteractionMessage | SessionMessage
+    | PiSettingMessage | SkillMessage
 
 // 将一个巨大的联合类型按一个字段的取值提出其中一个分支。
 export type BackMsg<K extends BackendMessage["kind"]> = Extract<BackendMessage,
     { kind: K }>;
-
-/** debug板子*/
+// ================= 定义后端的字段形状 ===========================
+/** ------debug板子-------*/
 export type DebugMessage =
     {
-        kind: "debug-fold"; label: string; count: number; ts: number,
+        kind: "debug-fold"; payload: {
+            label: string;
+            count: number;
+            ts: number
+        },
     } | {
-        kind: "debug", payload: PiAllEvent, ts: string
+        kind: "debug", payload: {
+            event: PiAllEvent,
+            ts: string
+        }
     } | { kind: "debug-clear" };
-/**完整的历史(包含压缩)渲染 */
+/** ---------完整的历史(包含压缩)渲染------------ */
 export type HistoryMessage =
     {
         kind: "fullHistory"
@@ -27,3 +40,61 @@ export type HistoryMessage =
             messages: number
         }
     };// 还有一个 {kind: "styleVars"} 与chat共用
+
+/** -----------cmd的配置页面---------- */
+export type CmdCMessage =
+    {
+        kind: "commandDraft", payload: {
+            draft?: Partial<Draft>;
+            isNew: boolean
+        }
+    } |
+    /** 后端疑似没有发过*/
+    {
+        kind: "commandToast", payload: {
+            text: string;
+            err: boolean
+        }
+    };
+/** -----------提案--------------- */
+export type InteractionMessage = {
+    kind: "queue", payload: interactionUiReq[]
+}
+/**------------会话面板----------- */
+export type SessionMessage =
+    {
+        kind: "sessionList", payload: {
+            list?: SessionInfo[];
+            currentCwd?: string;
+            emptyHint?: string;
+        }
+    } | {
+        kind: "sessionToast", payload: {
+            text?: string;
+            err?: boolean
+        }
+    }
+
+/**------------设置面板----------- */
+export type PiSettingMessage =
+    {
+        kind: "settings", payload: {
+            path?: string;
+            groups?: { title: string; items: PiSettingFieldView[] }[];
+        }
+    }//共用了chat的 [styleVars]!
+/**------------技能面板----------- */
+export type SkillMessage = {
+    kind: "skills"; payload: {
+        skills?: SkillView[];
+        clickAction?: "send" | "insert" | string;
+        dir: string
+    }
+} | {
+    kind: "skillToast"; payload: {
+        text?: string;
+        err?: boolean
+    };
+} | {
+    kind: "skillsRefresh"
+};

@@ -17,19 +17,13 @@
 import { showContextMenu } from "./TS/chat/context-menu.js";
 import { post } from "./TS/post.js";
 import { needEl } from "./TS/get-dom.js";
+import { BackendMessage } from "../pub-type/backend-msg.js";
+import { SkillView } from "../pub-type/backend-skill-msg.js";
 const listEl = needEl("list");
 const countEl = needEl("count");
 const reloadBtn = needEl("reload") as HTMLButtonElement;
 const toastEl = needEl("toast");
 
-interface SkillView {
-    name: string;
-    description?: string;
-    source?: string;
-    path?: string;
-    /** 用户自己的(可改可删 )还是扩展包的(只读 )*/
-    mine?: boolean;
-}
 
 let skills: SkillView[] = [];
 let clickAction: "insert" | "send" = "insert";
@@ -196,9 +190,9 @@ function render(): void {
 
 // ── 宿主 → 前端 ──
 window.addEventListener("message", (e: MessageEvent) => {
-    const msg = e.data as { kind?: string; payload?: unknown };
+    const msg = e.data as BackendMessage;
     if (msg?.kind === "skills") {
-        const p = msg.payload as { skills?: SkillView[]; clickAction?: string };
+        const p = msg.payload;
         skills = p.skills ?? [];
         if (p.clickAction === "send" || p.clickAction === "insert") clickAction = p.clickAction;
         render();

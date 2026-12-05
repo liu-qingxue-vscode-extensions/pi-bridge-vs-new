@@ -18,78 +18,19 @@
  */
 import { post } from "./TS/post";
 import { needEl } from "./TS/get-dom";
-
+import { BackendMessage } from "./TS/back-type";
+import { Draft, CmdField, CmdItem } from "../pub-type/backend-cmd-msg"
 const formEl = needEl("form");
 const saveBtn = needEl("save") as HTMLButtonElement;
 const cancelBtn = needEl("cancel") as HTMLButtonElement;
 const tipEl = needEl("tip");
 const toastEl = needEl("toast");
 
-/** 一个参数位(跟宿主端 command-store.ts 的 CmdField 一致 )*/
-interface CmdField {
-    id: string;
-    label: string;
-    kind: "fixed" | "select" | "any";
-    value?: string;
-    options?: string[];
-    subType?: "text" | "number";
-}
-
-/**
- * 一个按钮 / 收纳器(B33 只保留生成时会用到的字段 )
- *
- * 完整版在宿主端 command-store.ts 这里只是为了让 children
- *   能读进来 / 写出去(保存时宿主会自己 normalize 一遍 )
- */
-interface CmdItem {
-    id: string;
-    label: string;
-    hint?: string;
-    icon?: string;
-    type: "button" | "group";
-    command?: string;
-    lockCommand?: boolean;
-    fields?: CmdField[];
-    inputMode?: "serial" | "panel";
-    children?: CmdItem[];
-}
-
 /** 本地 id(宿主保存时会 normalize 但生成时必须先有 id )*/
 function newId(): string {
     return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
-
-/** 表单状态(唯一数据源 控件只是它的投影 )*/
-interface Draft {
-    id?: string;
-    label: string;
-    hint: string;
-    icon: string;
-    type: "button" | "group";
-    command: string;
-    lockCommand: boolean;
-    /** 参数列表(B32 ③ 按钮才有 )*/
-    fields: CmdField[];
-    /** 有参数时的收集方式 */
-    inputMode: "serial" | "panel";
-    /**
-     * B33:父亲是谁(只有“在收纳器里新建”才有 )
-     *
-     * [它带来两条硬约束]
-     *   ① type 锁死 button(不能再套收纳 )
-     *   ② 父亲 lockCommand=true 时 command 锁死成父亲的
-     * 这两条[保存时宿主还会再校验一遍]
-     *   (FACTS #5:UI 的禁用永远不可信 )
-     */
-    parent?: { id: string; label: string; command?: string; lockCommand: boolean };
-    /**
-     * B33:已经是它的子按钮(编辑收纳器时读进来 )
-     *   模板生成的结果就直接写在这里 保存时一起交给宿主
-     */
-    children?: CmdItem[];
-}
-
-let draft: Draft = {
+const defaultDraft: Draft = {
     label: "",
     hint: "",
     icon: "",
@@ -99,6 +40,8 @@ let draft: Draft = {
     fields: [],
     inputMode: "serial",
 };
+
+let draft: Draft = defaultDraft;
 
 let isNew = true;
 
@@ -745,41 +688,20 @@ cancelBtn.addEventListener("click", () => {
 // ── 宿主 → 前端 ──
 
 window.addEventListener("message", (e: MessageEvent) => {
-    const msg = e.data as { kind?: string; payload?: unknown };
+    const msg = e.data as BackendMessage;
     if (msg?.kind === "commandDraft") {
-        const p = msg.payload as { draft?: Partial<Draft>; isNew?: boolean };
-        const d = p.draft ?? {};
-        isNew = p.isNew === true;
-        // B33:父亲信息(在收纳器里新建时才有 )
-        const rawParent = (d as { parent?: unknown }).parent as
-            | { id?: unknown; label?: unknown; command?: unknown; lockCommand?: unknown }
-            | undefined;
-        const parent =
-            rawParent && typeof rawParent.id === "string"
-                ? {
-                    id: rawParent.id,
-                    label: typeof rawParent.label === "string" ? rawParent.label : "",
-                    command:
-                        typeof rawParent.command === "string" ? rawParent.command : undefined,
-                    lockCommand: rawParent.lockCommand === true,
-                }
-                : undefined;
-        draft = {
-            id: typeof d.id === "string" ? d.id : undefined,
-            label: typeof d.label === "string" ? d.label : "",
-            hint: typeof d.hint === "string" ? d.hint : "",
-            icon: typeof d.icon === "string" ? d.icon : "",
-            type: d.type === "group" ? "group" : "button",
-            command: typeof d.command === "string" ? d.command : "",
-            lockCommand: d.lockCommand === true,
-            fields: Array.isArray(d.fields) ? d.fields : [],
-            inputMode: d.inputMode === "panel" ? "panel" : "serial",
-            parent,
-            // B33:已有的子按钮(编辑收纳器时要带回来 否则保存会抹掉 )
-            children: Array.isArray((d as { children?: unknown }).children)
-                ? ((d as { children?: CmdItem[] }).children ?? [])
-                : [],
-        };
+        isNew = msg.payload.isNew
+        let rawDraft = msg.payload.draft
+        if (rawDraft === undefined) {
+            draft = defaultDraft
+        } else {
+            // B33:父亲信息(在收纳器里新建时才有 )
+            draft = {
+                ...defaultDraft,
+                ...rawDraft
+            };
+        }
+
         // 重置编辑状态(换了一个按钮 不能还停在旧的编辑里 )
         editing = null;
         editingIndex = -1;
@@ -788,9 +710,9 @@ window.addEventListener("message", (e: MessageEvent) => {
         render();
         return;
     }
+    // 后端疑似没有发过
     if (msg?.kind === "commandToast") {
-        const p = msg.payload as { text?: string; err?: boolean };
-        toast(p.text ?? "", p.err === true);
+        toast(msg.payload.text, msg.payload.err);
     }
 });
 

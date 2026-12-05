@@ -8,27 +8,8 @@
  *     它现在只该管[顶栏会话名]和[输入区 cwd]两件事 )
  */
 
-/** 宿主推来的会话元数据(与 src/pi/session-store.ts 的 SessionInfo 同构 ) */
-export interface SessionInfo {
-    path: string;
-    id: string;
-    cwd: string;
-    cwdKey: string;
-    createdAt: number;
-    /** 会话名(~69% 有 没有则退回显示短 id )*/
-    name?: string;
-    /** 异常原因(有值 = 文件坏了 → 标红且禁止切换 )*/
-    broken?: string;
-    /** 轮次(用户消息数 - 只有刷新过才有 否则显示 "?")*/
-    turns?: number;
-    /**
-     * 父会话路径(B24 fork 树用 )
-     *
-     *  来自会话文件首行的 parentSession (clone / fork 会写 )
-     *  → 渲染时把子会话[缩进]到父下面
-     */
-    parent?: string;
-}
+export * from "../../../pub-type/backend-session-msg"
+import { SessionInfo } from "../../../pub-type/backend-session-msg"
 
 /** 时间显示:YY-MM-DD HH:MM(列表里足够 两位年省空间 ) */
 export function fmtTime(ts: number): string {

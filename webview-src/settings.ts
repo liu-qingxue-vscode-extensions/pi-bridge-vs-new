@@ -17,6 +17,9 @@
 //   (dom.js 是[侧栏聊天页]的 DOM 表 这个面板是另一个页面 )
 import { post } from "./TS/post";
 import { needEl } from "./TS/get-dom";
+import { BackendMessage } from "../pub-type/backend-msg";
+import { FieldView } from "../pub-type/backend-setting-msg";
+
 
 const settingsBody = needEl("settings-body");
 const settingsSave = needEl("settings-save") as HTMLButtonElement;
@@ -27,19 +30,6 @@ const settingsPath = needEl("settings-path");
 //   btnSettings      (⚙ 侧栏按钮 留在侧栏 )
 //   settingsPanel    (面板容器 独立面板就是整页 )
 //   activatePanel / deactivatePanel / registerPanel(侧栏互斥 改由宿主管 )
-
-interface FieldView {
-    key: string;
-    label: string;
-    desc?: string;
-    kind: "text" | "number" | "boolean" | "select" | "list" | "extlist" | "providers";
-    options?: { value: string; label: string; title?: string }[];
-    min?: number;
-    max?: number;
-    needsRestart?: boolean;
-    value: unknown;
-    exists?: boolean;
-}
 
 /** 内存里的编辑缓冲区(只有[改过]的项才进来 )*/
 const dirty = new Map<string, unknown>();
@@ -439,17 +429,18 @@ export function bindSettingsPanel(): void {
  *     都有这一句 addEventListener("message"...) 就设置面板漏了
  */
 window.addEventListener("message", (e: MessageEvent) => {
-    const msg = e.data as { kind?: string; payload?: unknown };
+    const msg = e.data as BackendMessage;
     // ① 宿主推来的[设置内容](路径 + 分组 )→ 整页重画
     if (msg?.kind === "settings") {
-        renderSettings((msg.payload ?? {}) as Parameters<typeof renderSettings>[0]);
+        renderSettings(msg.payload);
         return;
     }
     // ② 宿主推来的[整份样式变量]
     //   场景:用户在 VS Code 设置里改了[设置面板的字号 / 内边距]
     //   不处理的话:改完要重开面板才看得到
+    // 和chat共用了?
     if (msg?.kind === "styleVars") {
-        applyStyleVars((msg.payload ?? {}) as Record<string, string>);
+        applyStyleVars(msg.payload);
         return;
     }
 });

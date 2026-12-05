@@ -113,26 +113,27 @@ window.addEventListener("message", (event) => {
 
     if (msg.kind === "debug") {
         bumpCount();
-        logEl.appendChild(renderEntry(msg.payload, msg.ts));
+        logEl.appendChild(renderEntry(msg.payload.event, msg.payload.ts));
         logEl.scrollTop = logEl.scrollHeight;
         return;
     }
 
     if (msg.kind === "debug-fold") {
+        const fold = msg.payload
         bumpCount();
         const last = logEl.lastElementChild;
 
         // 1. 判断 last 非空，且必须是 HTMLElement 才能用 dataset
-        if (last instanceof HTMLElement && last.dataset.fold === msg.label) {
+        if (last instanceof HTMLElement && last.dataset.fold === fold.label) {
             // 同一折叠段 -> 只更新计数（时间戳保持段开始的时间）
 
             // 2. 查找到内部元素后，可能为空，所以要判空
             const countEl = last.querySelector(".fold-count");
             if (countEl) {
-                countEl.textContent = "×" + msg.count;
+                countEl.textContent = "×" + fold.count;
             }
         } else {
-            logEl.appendChild(renderFolded(msg.label, msg.count, msg.ts));
+            logEl.appendChild(renderFolded(fold.label, fold.count, fold.ts));
         }
 
         logEl.scrollTop = logEl.scrollHeight;

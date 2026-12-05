@@ -30,6 +30,8 @@ import type { UiReq, UiRes } from "./TS/interaction/types.js";
 import { render, type Handlers } from "./TS/interaction/views.js";
 import { post } from "./TS/post.js";
 import { needEl } from "./TS/get-dom.js";
+import { BackendMessage } from "./TS/back-type";
+
 const hostEl = needEl("host");
 const listEl = needEl("list");
 
@@ -91,9 +93,9 @@ const handlers: Handlers = {
 
 // ── 宿主 → 前端 ──
 window.addEventListener("message", (e: MessageEvent) => {
-    const msg = e.data as { kind?: string; payload?: unknown };
+    const msg = e.data as BackendMessage;
     if (msg?.kind === "queue") {
-        applyQueue((msg.payload as UiReq[]) ?? []);
+        applyQueue(msg.payload);
         redraw();
         // 关键修复(B27 )
         //   webview 内部的 activeElement 可能是 body

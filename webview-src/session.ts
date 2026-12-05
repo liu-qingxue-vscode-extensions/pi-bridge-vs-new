@@ -20,7 +20,7 @@ import { showContextMenu } from "./TS/chat/context-menu.js";
 import { fmtTime, prettyPath, treeify, type SessionInfo } from "./TS/sessions/session-util.js";
 import { post } from "./TS/post.js";
 import { needEl } from "./TS/get-dom.js";
-
+import { BackendMessage } from "../pub-type/backend-msg.js";
 const listEl = needEl("list");
 const emptyEl = needEl("empty");
 const countEl = needEl("count");
@@ -243,13 +243,9 @@ newBtn.addEventListener("click", () => {
 
 // ── 宿主 → 前端 ──
 window.addEventListener("message", (e: MessageEvent) => {
-    const msg = e.data as { kind?: string; payload?: unknown };
+    const msg = e.data as BackendMessage;
     if (msg?.kind === "sessionList") {
-        const p = (msg.payload ?? {}) as {
-            list?: SessionInfo[];
-            currentCwd?: string;
-            emptyHint?: string;
-        };
+        const p = msg.payload;
         sessions = Array.isArray(p.list) ? p.list : [];
         currentCwd = typeof p.currentCwd === "string" ? p.currentCwd : "";
         // B43:空列表的原因(宿主给的 区分"真没有"和"找不到/被过滤")
@@ -258,7 +254,7 @@ window.addEventListener("message", (e: MessageEvent) => {
         return;
     }
     if (msg?.kind === "sessionToast") {
-        const p = (msg.payload ?? {}) as { text?: string; err?: boolean };
+        const p = msg.payload;
         toast(p.text ?? "", p.err === true);
         return;
     }
