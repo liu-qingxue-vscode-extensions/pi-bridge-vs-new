@@ -13,7 +13,9 @@ import { slashMenuConsume } from "./slash-menu.js";
 import { createLogger } from "../log.js";
 import { post } from "../post.js";
 const log = createLogger("chat/input")
-
+import { BackMsg } from "./back-type.js";
+type StyleVars = BackMsg<"styleVars">["payload"]
+type PromptGate = BackMsg<"promptGate">["payload"]
 /** 绑定输入区交互(入口调用一次 ) */
 export function setupInput(): void {
     // 点击发送按钮:工作中 → 中断;空闲 → 发送
@@ -188,7 +190,7 @@ export function autoGrow(): void {
  * [为什么锁的是"发送"而不是整个输入框]用户还要能看 只是不能让它动手
  *   ⇒ 这里直接把输入区置灰 + 换提示文案(最直白 用户一眼知道为什么发不出去 )
  */
-export function setPromptGate(gate: { allowed?: boolean; reason?: string }): void {
+export function setPromptGate(gate: PromptGate): void {
     const allowed = gate.allowed !== false;
     inputEl.disabled = !allowed;
     inputEl.classList.toggle("prompt-locked", !allowed);
@@ -228,7 +230,7 @@ export function showCwd(p: string | { path?: string; short?: string }): void {
  * 应用样式变量(设置变化时由宿主推送)
  * 先清掉所有旧 --pi-* 再写新的:否则用户把某项改回"空"时,残留的旧值会继续生效
  */
-export function applyStyleVars(vars?: Record<string, string>): void {
+export function applyStyleVars(vars?: StyleVars): void {
     const root = document.documentElement;
     const names: string[] = [];
     for (let i = 0; i < root.style.length; i++) names.push(root.style[i]);

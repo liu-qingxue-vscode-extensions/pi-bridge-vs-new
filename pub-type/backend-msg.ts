@@ -1,23 +1,16 @@
 import { PiAllEvent } from "./pi-type";
-import { railCommandsPayload, SnapBlock, Patch } from "./backend-msg-type"
-export type BackendMessage = DebugMessage | Chat
-export type Chat =
-    { kind: "railCommands"; payload: railCommandsPayload }
+import { CmdItem, ProposalItem, SnapBlock, Patch } from "./backend-msg-type"
+export type BackendMessage = DebugMessage | BackendChatMessage
+export type BackendChatMessage =
+    { kind: "railCommands"; payload: CmdItem[] }
     | {
         "kind": "proposalList"; payload: {
-            items: {
-                proposalId: string;
-                file: string;
-                startLine?: number;
-                endLine?: number;
-                status: "pending" | "accepted" | "rejected";
-                invalid?: string;
-            };
+            items: ProposalItem[];
             autoContinue: boolean;
         }
     } | { kind: "styleVars", payload: Record<string, string> } // !!这里的键是vs设置名
     | { kind: "promptGate"; payload: { allowed?: boolean; reason?: string } }
-    | { kind: "cmdSummary"; payload: { callId?: string; commands?: string[] } }
+    | { kind: "cmdSummary"; payload: { callId: string; commands: string[] } }
     | { kind: "cwd"; payload: string | { path?: string; short?: string } }
     | { kind: "agentState"; payload: "working" | "idle" }
     | {

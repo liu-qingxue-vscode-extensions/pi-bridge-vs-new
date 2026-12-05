@@ -22,30 +22,8 @@ import { showContextMenu } from "./context-menu.js";
 import { createLogger } from "../log.js"
 import { post } from "../post.js";
 import { needEl } from "../get-dom.js";
+import { CmdItem } from "../../../pub-type/backend-msg-type.js"
 const log = createLogger("chat/cmdrail")
-/** 与宿主端 command-store.ts 的结构保持一致(见那个文件 )*/
-interface CmdField {
-    id: string;
-    label: string;
-    kind: "fixed" | "select" | "any";
-    value?: string;
-    options?: string[];
-    subType?: "text" | "number";
-}
-interface CmdItem {
-    id: string;
-    label: string;
-    hint?: string;
-    icon?: string;
-    /** B33:data URI 兜底(宿主给的 不走网络 )*/
-    iconData?: string;
-    type: "button" | "group";
-    command?: string;
-    lockCommand?: boolean;
-    fields?: CmdField[];
-    inputMode?: "serial" | "panel";
-    children?: CmdItem[];
-}
 
 // B34:原来这里有一个 useFallback 集合(“主路径失败过就记住”)
 //   用户拍了板:[直接用 data URI]所以整个降级机制不需要了
@@ -582,8 +560,8 @@ function addByPrompt(): void {
  *   其他模块(通知 / 会话 / 设置 ...)都这么走
  *   自己再挂一个监听会多一条平行路径 以后排查时分不清谁先谁后
  */
-export function setRailCommands(list: unknown): void {
-    items = Array.isArray(list) ? (list as CmdItem[]) : [];
+export function setRailCommands(list: CmdItem[]): void {
+    items = Array.isArray(list) ? list : [];
     render();
 }
 

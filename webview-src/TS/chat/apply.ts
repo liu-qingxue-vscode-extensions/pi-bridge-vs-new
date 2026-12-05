@@ -23,14 +23,12 @@ import { appendMarkdown, finishMarkdown, setHighlightTheme } from "./markdown.js
 import { beginCodeFitBatch, endCodeFitBatch } from "./code-fit.js";
 import { createThinkingBubble, markThinkDone } from "./thinking.js";
 // B39:fillToolBubble = 工具气泡的[唯一]填充入口(实时流 / snapshot 都走它)
-import type { CompactionFields, ToolBlockFields } from "../chat-types.js";
 import { createToolBubble, fillToolBubble, fillToolBubbleSnapshot } from "./tool.js";
 import { createCompactionBubbleSnapshot, fillCompactionBubble } from "./compact-bubble.js";
 import type { CompactionData } from "./compact-bubble.js";
 import { appendStopNote, showRetryNotice } from "./notices.js";
 // 提案卡片(AI 要改代码 ⇒ 先让用户审 不是消息气泡 )
 import { renderProposalList } from "./proposal-panel.js";
-import type { ProposalListPayload } from "./proposal-panel.js";
 import { showCompactionEnd, showCompactionStart } from "./compact.js";
 import { setModelInfo, showModelPicker, showThinkingPicker } from "./model-picker.js";
 import { showInteractionHint } from "./ui-request.js";
@@ -45,15 +43,8 @@ import { setFoldRules } from "./tool-fold.js";
 import { fitCodeBlocks } from "./code-fit.js";
 const log = createLogger("chat/apply")
 import { post } from "../post.js";
-/**
- * 气泡快照的形状(对应插件端 Bubble )
- * B40:工具字段[继承共享定义 ToolBlockFields]不再手写一份
- *   (B39 就是这里和 ToolData 两份手写 ⇒ 漏传 details ⇒ diff 画不出来)
- */
-interface SnapBlock extends ToolBlockFields, CompactionFields {
-    type: string;
-    text?: string;
-}
+import { BackendMessage, BackendChatMessage } from "../../../pub-type/backend-msg.js";
+import { SnapBlock } from "../../../pub-type/backend-msg-type.js";
 
 interface SnapBubble {
     role: string;
@@ -446,7 +437,7 @@ export function setupHostBridge(): void {
     }).observe(messagesEl);
 
     window.addEventListener("message", (event) => {
-        const data = (event.data ?? {}) as { kind?: string; payload?: unknown };
+        const data = (event.data ?? {}) as BackendMessage;
 
         switch (data.kind) {
             // B32:宿主推来整份自由按钮列表
@@ -458,18 +449,19 @@ export function setupHostBridge(): void {
                 return;
             // 提案:宿主从 entry_appended 里拿到的(in-pi 扩展写的)
             case "proposalList": {
-                const p = data.payload as ProposalListPayload;
+                const p = data.payload;
                 try {
-                    renderProposalList(p);
+                    renderProposalList(p.items, p.autoContinue);
                     log.info(`[proposal] 面板更新:${p?.items?.length ?? 0} 个`);
                 } catch (err) {
                     log.error(`[proposal] 面板渲染失败: ${String(err)}`);
                 }
                 return;
             }
+            // !!!!!!! 这里是前端的 CSS 变量表格，它的键是变量名称，这里对应的是 VS Code 的设置!
             case "styleVars":
-                applyStyleVars(data.payload as Record<string, string>);
-                setFoldRules((data.payload as Record<string, string>)?.["--pi-tool-fold"] ?? "");
+                applyStyleVars(data.payload);
+                setFoldRules(data.payload["--pi-tool-fold"] ?? "");
                 autoGrow(); // 配置变了(如行数/字号)→ 重新算高度与留白
                 // 再按新配置重画已渲染内容(否则行为类参数改了不起作用 )
                 //   空闲时立即生效;流式中会延后到 agent_settled
@@ -477,24 +469,27 @@ export function setupHostBridge(): void {
                 return;
             // B43:pi 不可用 / 配置读不了 ⇒ 锁住 prompt 口
             case "promptGate":
-                setPromptGate((data.payload ?? {}) as { allowed?: boolean; reason?: string });
+                setPromptGate((data.payload));
                 return;
-            case "modelLimits":
+
+            //?????????代码写错了?
+            // case "modelLimits":
+
             // B38:宿主解析好的命令主体 → 填摘要行
             case "cmdSummary": {
-                const p = (data.payload ?? {}) as { callId?: string; commands?: string[] };
-                const id = String(p.callId ?? "");
-                if (Array.isArray(p.commands) && p.commands.length) {
+                const id = data.payload.callId;
+                const cmd = data.payload.commands;
+                if (cmd && cmd.length) {
                     if (cmdCache.size > 800) cmdCache.clear(); // 防无限增长
-                    cmdCache.set(id, p.commands);
+                    cmdCache.set(id, cmd);
                     // B39:气泡在就填;不在也没关系(下次建/重画气泡时会从常驻表补)
-                    const b = id ? findTool(id) : null;
-                    if (b) fillToolBubble(b, { commands: p.commands });
+                    const b = findTool(id);
+                    if (b) fillToolBubble(b, { commands: cmd });
                 }
                 return;
             }
             case "cwd":
-                showCwd(data.payload as never);
+                showCwd(data.payload);
                 // B35:不再 setCurrentCwd
                 //   会话面板已搬到编辑器区 它自己有 currentCwd
                 //   (宿主在 sessionList 消息里一起给 )

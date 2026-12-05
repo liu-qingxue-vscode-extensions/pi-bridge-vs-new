@@ -1,6 +1,7 @@
 
 // ================= chat =========================
-export type railCommandsPayload = {
+// railCommands
+export type CmdItem = {
     id: string;
     label: string;
     hint?: string;
@@ -19,7 +20,16 @@ export type railCommandsPayload = {
         subType?: "text" | "number";
     }[];
     inputMode?: "serial" | "panel";
-    children?: railCommandsPayload[];
+    children?: CmdItem[];
+}
+// proposalList
+export interface ProposalItem {
+    proposalId: string;
+    file: string;
+    startLine?: number;
+    endLine?: number;
+    status: "pending" | "accepted" | "rejected";
+    invalid?: string;
 }
 // SnapBlock
 /**
@@ -43,7 +53,7 @@ export interface SnapBlock extends ToolBlockFields, CompactionFields {
  *
  * ⇒ 现在[加字段只改这里]三处自动同步 ⇒ 编译期就能发现问题
  */
-interface ToolBlockFields {
+export interface ToolBlockFields {
     // ===== 身份 =====
     /** 工具名 */
     toolName?: string;
@@ -83,7 +93,7 @@ interface ToolBlockFields {
  * [它代表什么]
  *   此时刻之前的所有对话[已被压缩成这段摘要]之后的才是原文
  */
-interface CompactionFields {
+export interface CompactionFields {
     /** 摘要正文(markdown 源文 前端渲染 )*/
     summary?: string;
     /** 压缩前的 token 数(显示 "已压缩 ≈N tokens" )*/
@@ -94,7 +104,15 @@ interface CompactionFields {
     compId?: string;
 }
 // patch
-type ToolData = Pick<
+/**
+ * B39:工具气泡的[数据]- 前端唯一的权威状态
+ *   以前这些字段散在 DOM 的 dataset 和几条渲染路径里 没有一份权威数据
+ *
+ * B40:字段本体[Pick 自共享定义 ToolBlockFields]不再手写
+ *   ⇒ 宿主改了字段名/加了字段 ⇒ 这里自动跟着变(对不上就编译错误)
+ *   ⚠️ 命名也统一了:用宿主的 resultIsError(原先前端自己叫 isError 那种翻译是漏字段的温床)
+ */
+export type ToolData = Pick<
     ToolBlockFields,
     "args" | "resultParts" | "resultIsError" | "details" | "partialParts" | "executing"
 > & {

@@ -8,7 +8,7 @@
  *   · 结果可能[晚到](来自另一条消息,用 callId 找回 )
  *   · 执行中还会来流式输出(partialResult.content 是[累积全文]不是增量)
  */
-import type { ToolBlockFields } from "../chat-types.js";
+import type { ToolData } from "../../../pub-type/backend-msg-type";
 import { messagesEl } from "./dom.js";
 import { ui } from "./state.js";
 import { createHead, makeActions, scrollToBottom } from "./bubbles.js";
@@ -626,22 +626,6 @@ export function renderResultParts(
     refold(bubble);
     scrollToBottom();
 }
-
-/**
- * B39:工具气泡的[数据]- 前端唯一的权威状态
- *   以前这些字段散在 DOM 的 dataset 和几条渲染路径里 没有一份权威数据
- *
- * B40:字段本体[Pick 自共享定义 ToolBlockFields]不再手写
- *   ⇒ 宿主改了字段名/加了字段 ⇒ 这里自动跟着变(对不上就编译错误)
- *   ⚠️ 命名也统一了:用宿主的 resultIsError(原先前端自己叫 isError 那种翻译是漏字段的温床)
- */
-export type ToolData = Pick<
-    ToolBlockFields,
-    "args" | "resultParts" | "resultIsError" | "details" | "partialParts" | "executing"
-> & {
-    /** bash 的命令主体(宿主用 bash-parser 解析后推来 不在共享字段里)*/
-    commands?: string[];
-};
 
 /**
  * B40 守门员:快照路径专用的[必填]形状

@@ -10,20 +10,11 @@
  */
 import { messagesEl } from "./dom.js";
 import { post } from "../post.js";
+import { ProposalItem } from "../../../pub-type/backend-msg-type.js"
+import { BackendChatMessage, BackMsg } from "./back-type.js";
 
-export interface ProposalItem {
-    proposalId: string;
-    file: string;
-    startLine?: number;
-    endLine?: number;
-    status: "pending" | "accepted" | "rejected";
-    invalid?: string;
-}
+type ProposalList = BackMsg<"proposalList">
 
-export interface ProposalListPayload {
-    items: ProposalItem[];
-    autoContinue: boolean;
-}
 
 let root: HTMLElement | null = null;
 let listEl: HTMLElement | null = null;
@@ -91,12 +82,11 @@ const STATUS_TEXT: Record<ProposalItem["status"], string> = {
     rejected: "已拒绝",
 };
 
-export function renderProposalList(payload: ProposalListPayload): void {
+export function renderProposalList(items: ProposalItem[], autoContinue: boolean,): void {
     ensure();
     if (!root || !listEl || !countEl || !autoEl) return;
 
-    const items = payload.items ?? [];
-    autoEl.checked = payload.autoContinue === true;
+    autoEl.checked = autoContinue === true;
 
     listEl.textContent = "";
     const pending = items.filter((x) => x.status === "pending").length;
