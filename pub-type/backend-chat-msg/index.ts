@@ -1,0 +1,105 @@
+
+// ================= chat =========================
+// railCommands
+export { CmdItem } from "./rail-cmd.js"
+// froposalList
+export { ProposalItem } from "./proposal.js"
+// ToolSnapBlock
+export {
+    ToolBlockFields, CompactionFields, ToolData, SnapBlock
+} from "./tool-block.js"
+//snapshot
+export { UiNotice, Usage } from "./snapshot.js"
+// patch
+export { Patch } from "./patch.js"
+// commands
+export { PiCommand } from "./pi-cmd.js"
+// modelList
+export { } from "./model-info.js"
+import { CmdItem, ProposalItem, SnapBlock, Patch, UiNotice, Usage, PiCommand } from "./index";
+
+export type BackendChatMessage =
+    { kind: "railCommands"; payload: CmdItem[] }
+    | {
+        "kind": "proposalList"; payload: {
+            items: ProposalItem[];
+            autoContinue: boolean;
+        }
+    } | { kind: "styleVars", payload: Record<string, string> } // !!这里的键是vs设置名
+    | { kind: "promptGate"; payload: { allowed?: boolean; reason?: string } }
+    | { kind: "cmdSummary"; payload: { callId: string; commands: string[] } }
+    | { kind: "cwd"; payload: { path?: string; short?: string } }
+    | { kind: "agentState"; payload: "working" | "idle" }
+    | {
+        kind: "snapshot"; payload: {
+            bubbles: {
+                role: string | "user";
+                usage?: Usage;
+                /** 是否已封口(流式结束) */
+                done: boolean;
+                model?: string;
+                /** B45:这条属于"已被压缩"那段吗(只有完整历史面板会带 )*/
+                compacted?: boolean;
+                blocks: SnapBlock[];
+            }[];
+            notices: UiNotice[]
+        }
+    }
+    //??????????
+    | { kind: "patch"; payload: Patch }
+    | {
+        kind: "modelInfo"; payload: {
+            model?: string;
+            provider?: string;
+            thinkingLevel?: string;
+        }
+    }
+    //??????
+    | {
+        kind: "theme"; payload: {
+            name: string;
+            kind: number;
+            theme?: {
+                name?: string;
+                type?: string;
+                colors?: Record<string, string>;
+                tokenColors?: unknown[];
+            }
+        }
+    }
+    | {
+        kind: "commands"; payload: {
+            /** pi 返回的命令对象 */
+            commands: PiCommand[]
+        }
+    }
+    | {
+        kind: "interactionHint"; payload: {
+            active: boolean;
+            id?: string;
+            title?: string;
+        }
+    }
+    | { kind: "focusInput" }
+    | { kind: "insertToInput"; payload: { text: string } }
+    | { kind: "sendText"; payload: { text: string } }
+    | {
+        kind: "modelList"; payload: {
+            provider: string;
+            id: string;
+            name?: string;
+            current?: boolean
+        }[]
+    }
+    | {
+        kind: "thinkingLevels"; payload: {
+            levels?: string[];
+            current?: string
+        }
+    }
+    | { kind: "queueUpdate"; payload: { steering?: string[] } }
+    | { kind: "inserting"; payload: { text: string } }
+    | { kind: "toggleNotices" }
+    | { kind: "sessionTitle"; payload: string }
+    | { kind: "noticesCleared" }
+    ;

@@ -13,9 +13,11 @@ import { slashMenuConsume } from "./slash-menu.js";
 import { createLogger } from "../log.js";
 import { post } from "../post.js";
 const log = createLogger("chat/input")
-import { BackMsg } from "./back-type.js";
+import { BackMsg } from "../back-type.js";
 type StyleVars = BackMsg<"styleVars">["payload"]
 type PromptGate = BackMsg<"promptGate">["payload"]
+type CwdData = BackMsg<"cwd">["payload"]
+type AgentState = BackMsg<"agentState">["payload"]
 /** 绑定输入区交互(入口调用一次 ) */
 export function setupInput(): void {
     // 点击发送按钮:工作中 → 中断;空闲 → 发送
@@ -209,16 +211,16 @@ export function setPromptGate(gate: PromptGate): void {
     }
 }
 
-export function setAgentState(state: string): void {
+export function setAgentState(state: AgentState): void {
     const busy = state === "working";
     sendBtn.classList.toggle("busy", busy);
     sendBtn.title = busy ? "点击中断" : "发送 (Enter)";
 }
 
 /** 工作目录(输入区下方极简栏;完整路径放 title ) */
-export function showCwd(p: string | { path?: string; short?: string }): void {
-    const path = typeof p === "string" ? p : (p.path ?? "");
-    const short = typeof p === "string" ? p : (p.short ?? path);
+export function showCwd(p: CwdData): void {
+    const path = (p.path ?? "");
+    const short = (p.short ?? path);
     footCwd.textContent = shortenPath(path, 40);
     footCwd.title = path;
     // B38:存一份给 bash 终端提示符用

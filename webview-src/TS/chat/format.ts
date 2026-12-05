@@ -26,7 +26,7 @@ export function fmtCost(c: unknown): string {
  * 路径太长 → 保留[尾部](前面的目录省略 像终端那样)
  * 不用 CSS 的 direction:rtl - 那会让路径里的 / 显示位置错乱
  */
-export function shortenPath(p: string, max?: number): string {
+export function shortenPath(p: string, max: number): string {
     const n = max || 40;
     return p.length <= n ? p : "..." + p.slice(-(n - 1));
 }

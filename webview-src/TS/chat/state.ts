@@ -15,14 +15,7 @@
  *   本文件    = [UI 过程状态]("当前正在拼哪个气泡"这类纯前端细节)
  *               权威数据(气泡内容,通知)由 snapshot 重放 → 不在这里
  */
-
-/** 一条通知的[前端镜像](与插件端 Notice 同构;前端不跨包 import ) */
-export interface UiNotice {
-    id: number;
-    text: string;
-    level: string;
-    time: number;
-}
+import { UiNotice } from "../../../pub-type/backend-chat-msg/index.js"
 
 export const ui = {
     // ── 渲染模型(每个内容段 = 一个独立气泡)──

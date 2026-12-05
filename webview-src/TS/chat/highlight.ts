@@ -63,7 +63,10 @@ import docker from "shiki/langs/docker.mjs";
 import diff from "shiki/langs/diff.mjs";
 import make from "shiki/langs/make.mjs";
 import powershell from "shiki/langs/powershell.mjs";
-
+//my
+import { BackMsg } from "../back-type";
+type VsCodeTheme = NonNullable<BackMsg<"theme">["payload"]["theme"]>
+type Theme = BackMsg<"theme">["payload"]
 /** 语言别名 → shiki 的 id(用户/模型写什么都尽量认 )*/
 export const LANG_ALIAS: Record<string, string> = {
     js: "javascript",
@@ -128,28 +131,18 @@ const LANGS = [
 
 let hlPromise: Promise<HighlighterCore | undefined> | undefined;
 
-/**
- * 外部主题(B29 由宿主从 VS Code 读来 )
- *   结构就是 VS Code 主题 JSON = { name, type, colors, tokenColors }
- *   shiki 直接能当 ThemeRegistration 用
- */
-interface VsCodeTheme {
-    name?: string;
-    type?: string;
-    colors?: Record<string, string>;
-    tokenColors?: unknown[];
-}
+
 let vsTheme: VsCodeTheme | undefined;
 /** 主题变了就重建 highlighter (主题是注册进去的 )*/
 let themeToken = "";
 
 /** 宿主推来主题 若变化 → 重建 */
-export function applyTheme(payload: { theme?: unknown; name?: string; kind?: number }): void {
-    const t = payload.theme as VsCodeTheme | undefined;
-    const key = t ? `${payload.name ?? ""}:${JSON.stringify(t).length}` : "builtin";
+export function applyTheme(payload: Theme): void {
+    const theme = payload.theme;
+    const key = theme ? `${payload.name ?? ""}:${JSON.stringify(theme).length}` : "builtin";
     if (key === themeToken) return;
     themeToken = key;
-    vsTheme = t;
+    vsTheme = theme;
     hlPromise = undefined; // 丢弃旧的 下次重建
 }
 

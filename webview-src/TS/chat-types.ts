@@ -1,5 +1,4 @@
-import { ToolBlockFields, CompactionFields } from "../../pub-type/backend-msg-type"
-export { ToolBlockFields, CompactionFields }
+import { ToolBlockFields, CompactionFields } from "./back-type"
 /**
  * chat-types - 聊天视图的[类型契约]
  *

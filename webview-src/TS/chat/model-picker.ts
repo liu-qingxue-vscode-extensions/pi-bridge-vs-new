@@ -15,7 +15,11 @@
 import { footModel, footThinking } from "./dom.js";
 import { post } from "../post.js";
 import { createLogger } from "../log.js";
+import { BackMsg } from "../back-type.js";
+
+type ModelInfo = BackMsg<"modelInfo">["payload"];
 const log = createLogger("chat/model-picker")
+
 /** 缓存最近一次的候选(避免每次点击都问宿主 )*/
 let cachedModels: { provider: string; id: string; name?: string }[] = [];
 let cachedLevels: string[] = [];
@@ -135,9 +139,9 @@ export function setupModelPicker(): void {
  * 显示格式:`模型名 (供应商)` / `思考:中等`
  * 空值 → 隐藏按钮(data-empty 不给用户看空按钮 )
  */
-export function setModelInfo(p: { model?: string; provider?: string; thinkingLevel?: string }): void {
-    const model = p.model ?? "";
-    const provider = p.provider ?? "";
+export function setModelInfo(modelInfo: ModelInfo): void {
+    const model = modelInfo.model ?? "";
+    const provider = modelInfo.provider ?? "";
     if (model) {
         footModel.textContent = provider ? `${model} (${provider})` : model;
         footModel.title = `当前模型:${provider ? `${provider}/` : ""}${model}\n点击切换`;
@@ -147,7 +151,7 @@ export function setModelInfo(p: { model?: string; provider?: string; thinkingLev
         footModel.dataset.empty = "true";
     }
 
-    const lv = p.thinkingLevel ?? "";
+    const lv = modelInfo.thinkingLevel ?? "";
     if (lv) {
         footThinking.textContent = `thinking: ${lv}`;
         footThinking.title = `思考深度:${lv}\n点击切换`;
@@ -157,11 +161,9 @@ export function setModelInfo(p: { model?: string; provider?: string; thinkingLev
         footThinking.dataset.empty = "true";
     }
 }
-
+type ModelList = BackMsg<"modelList">["payload"]
 /** 宿主回来了模型候选 → 弹出列表 */
-export function showModelPicker(
-    models: { provider: string; id: string; name?: string; current?: boolean }[],
-): void {
+export function showModelPicker(models: ModelList): void {
     cachedModels = models;
     openPicker(
         footModel,

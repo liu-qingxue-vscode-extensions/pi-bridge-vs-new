@@ -19,11 +19,8 @@
 import { uiRequestEl } from "./dom.js";
 import { syncPadding } from "./input.js";
 import { post, } from "../post.js";
-interface Hint {
-    active: boolean;
-    id?: string;
-    title?: string;
-}
+import { BackMsg } from "../back-type.js";
+type Hint = BackMsg<"interactionHint">["payload"]
 
 /** 当前提示(Esc 取消要用 )*/
 let hint: Hint = { active: false };

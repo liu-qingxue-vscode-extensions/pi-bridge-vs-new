@@ -14,21 +14,13 @@ import {
     sbBatteryFill,
     sbBatteryPct,
     statusBarEl,
-    footModel,
 } from "./dom.js";
 import { ui } from "./state.js";
 import { fmtCost, fmtNum } from "./format.js";
-
-interface UsageLike {
-    input?: number;
-    output?: number;
-    cacheRead?: number;
-    totalTokens?: number;
-    cost?: { total?: number };
-}
+import { Usage } from "../back-type.js";
 
 /** 刷新顶栏(四列,视觉左→右:花费 · 输出 token · 缓存命中率 · 电池) */
-export function updateStatusBar(usage?: UsageLike, model?: string): void {
+export function updateStatusBar(usage?: Usage, model?: string): void {
     const u = usage || {};
 
     // 输入区下方的模型名[不再在这里改](B23 改成单一来源 )

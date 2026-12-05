@@ -23,7 +23,7 @@ import { appendMarkdown, finishMarkdown, setHighlightTheme } from "./markdown.js
 import { beginCodeFitBatch, endCodeFitBatch } from "./code-fit.js";
 import { createThinkingBubble, markThinkDone } from "./thinking.js";
 // B39:fillToolBubble = 工具气泡的[唯一]填充入口(实时流 / snapshot 都走它)
-import { createToolBubble, fillToolBubble, fillToolBubbleSnapshot } from "./tool.js";
+import { createToolBubble, fillToolBubble } from "./tool.js";
 import { createCompactionBubbleSnapshot, fillCompactionBubble } from "./compact-bubble.js";
 import type { CompactionData } from "./compact-bubble.js";
 import { appendStopNote, showRetryNotice } from "./notices.js";
@@ -41,22 +41,16 @@ import { setSessionTitle } from "./sessions.js";
 import { setRailCommands } from "./cmdrail.js";
 import { setFoldRules } from "./tool-fold.js";
 import { fitCodeBlocks } from "./code-fit.js";
-const log = createLogger("chat/apply")
+// my
 import { post } from "../post.js";
-import { BackendMessage, BackendChatMessage } from "../../../pub-type/backend-msg.js";
-import { SnapBlock } from "../../../pub-type/backend-msg-type.js";
+import { BackendMessage } from "../../../pub-type/backend-msg.js";
+import { BackMsg } from "../back-type.js";
+type Snapshot = BackMsg<"snapshot">["payload"]
 
-interface SnapBubble {
-    role: string;
-    blocks: SnapBlock[];
-    usage?: unknown;
-    model?: string;
-    /** B45:这条属于"已被压缩"那段吗(只有完整历史面板会带 )*/
-    compacted?: boolean;
-}
+const log = createLogger("chat/apply")
 
 /** 最近一次快照(改配置要重画时用 ) */
-let lastSnapshot: unknown = null;
+let lastSnapshot: Snapshot;
 
 /** 重放待办:正在流式输出时改配置 → 延到空闲再重放 */
 let replayPending = false;
@@ -95,10 +89,10 @@ function replayForConfig(): void {
  * @param opts.keepNotices 保留现有通知(改配置重画时用 )
  *                         不传 = 用快照里的通知重建(webview 重建时 )
  */
-export function replaySnapshot(payload: unknown, opts?: { keepNotices?: boolean }): void {
+export function replaySnapshot(payload: Snapshot, opts?: { keepNotices: boolean }): void {
     lastSnapshot = payload; // 记住它:改配置时要靠它重画
-    const snap = (payload ?? {}) as { bubbles?: SnapBubble[]; notices?: unknown[] };
-    const bubbles = Array.isArray(snap.bubbles) ? snap.bubbles : [];
+    const snap = payload;
+    const bubbles = snap.bubbles;
 
     // B47:批量渲染期间抑制"每块一次强制布局"(见 code-fit.ts )
     //   实测:全量重放时不包这层会明显卡住(用户报的 主区切会话也受影响 )
@@ -113,7 +107,7 @@ export function replaySnapshot(payload: unknown, opts?: { keepNotices?: boolean 
     if (opts?.keepNotices) {
         renderNotices();
     } else {
-        resetNotices((snap.notices ?? []) as never);
+        resetNotices(snap.notices);
     }
 
     /** B45:当前气泡是不是"已被压缩"那段(给它加背景差异 )*/
@@ -137,10 +131,10 @@ export function replaySnapshot(payload: unknown, opts?: { keepNotices?: boolean 
         return el;
     };
 
-    for (const b of bubbles) {
+    for (const bubble of bubbles) {
         const was = compactedNow;
-        ui.role = b.role;
-        compactedNow = b.compacted === true;
+        ui.role = bubble.role;
+        compactedNow = bubble.compacted === true;
 
         // B45:从"已压缩"跨到"未压缩"处 ⇒ 插一条分界线(告诉用户"下面才是 pi 记得的")
         if (was && !compactedNow && !splitDone) {
@@ -151,33 +145,30 @@ export function replaySnapshot(payload: unknown, opts?: { keepNotices?: boolean 
             messagesEl.appendChild(hr);
         }
         // 用户消息:整条消息就是一个 user 气泡(不走 segment 逻辑)
-        if (b.role === "user") {
+        if (bubble.role === "user") {
             const el = mark(createBubble("user"));
-            el.textContent = b.blocks.map((x) => x.text ?? "").join("");
+            el.textContent = bubble.blocks.map((x) => x.text ?? "").join("");
             ui.bubble = null;
             continue;
         }
         let last: HTMLElement | null = null;
-        for (const blk of b.blocks) {
+        for (const blk of bubble.blocks) {
             if (blk.type === "compaction") {
                 // B46:历史里的压缩摘要(与实时路径共用 fillCompactionBubble )
-                last = mark(createCompactionBubbleSnapshot(blk.compId ?? "", {
+                const comData = {
                     summary: blk.summary ?? "",
                     tokensBefore: blk.tokensBefore,
                     time: blk.time,
-                }));
+                }
+                last = mark(createCompactionBubbleSnapshot(blk.compId ?? "", comData));
             } else if (blk.type === "tool") {
                 last = mark(createToolBubble(blk.toolCallId || "", blk.toolName));
                 // B39:跟实时路径[同一个填充入口]
                 //   (以前这里自己写了一套 cmdCache / details 都漏在这条路上)
                 // B40:走[必填]入口 ⇒ 以后漏字段会直接编译失败(不用等用户发现)
-                fillToolBubbleSnapshot(last, {
-                    args: blk.args,
-                    resultParts: blk.resultParts,
-                    partialParts: blk.partialParts,
-                    details: blk.details,
-                    resultIsError: blk.resultIsError,
-                    executing: blk.executing,
+                fillToolBubble(last, {
+                    // 这里的解法本身不是特别有问题，当然这里传进去了大量的冗余属性?
+                    ...blk,
                     commands: cmdCache.get(blk.toolCallId || ""),
                 });
             } else if (blk.type === "thinking") {
@@ -219,7 +210,7 @@ export function replaySnapshot(payload: unknown, opts?: { keepNotices?: boolean 
     // 顶栏也从快照恢复(取最后一条带 usage 的气泡)
     for (let i = bubbles.length - 1; i >= 0; i--) {
         if (bubbles[i].usage) {
-            updateStatusBar(bubbles[i].usage as never, bubbles[i].model);
+            updateStatusBar(bubbles[i].usage, bubbles[i].model);
             break;
         }
     }
@@ -495,7 +486,7 @@ export function setupHostBridge(): void {
                 //   (宿主在 sessionList 消息里一起给 )
                 return;
             case "agentState": {
-                setAgentState(String(data.payload));
+                setAgentState(data.payload);
                 agentBusy = data.payload === "working";
                 if (data.payload === "working") {
                     // 任务开始 → 立刻显示占位三点(不要空荡荡地等第一个数据包)
@@ -523,7 +514,7 @@ export function setupHostBridge(): void {
                 syncPadding();
                 return;
             case "patch":
-                applyPatch((data.payload ?? {}) as Record<string, unknown>);
+                applyPatch(data.payload);
                 // 每批增量后扫一次(幂等 新到的用户消息会把上一组的刀补上 )
                 //   只有真的新增了才重算留白 (否则流式时每帧强制回流 )
                 if (refreshForkButtons()) syncPadding();
@@ -532,15 +523,11 @@ export function setupHostBridge(): void {
             case "modelInfo": {
                 // 加一条日志(B25 调试:模型/思考按钮不显示时排查用 )
                 //   → 日志会走到 VS Code 的输出面板
-                const mi = (data.payload ?? {}) as {
-                    model?: string;
-                    provider?: string;
-                    thinkingLevel?: string;
-                };
+                const mi = data.payload;
                 log.info(
                     `[modelInfo] model=${mi.model ?? ""} provider=${mi.provider ?? ""} thinking=${mi.thinkingLevel ?? ""}`,
                 );
-                setModelInfo(mi as never);
+                setModelInfo(mi);
                 return;
             }
             // B35:删掉 case "settings"
@@ -549,15 +536,15 @@ export function setupHostBridge(): void {
             // 技能列表(B25)
             // B29:VS Code 主题(代码高亮用 逐色统一 )
             case "theme":
-                setHighlightTheme((data.payload ?? {}) as never);
+                setHighlightTheme(data.payload);
                 return;
             // B27:斜杠补全的命令列表
             case "commands":
-                setCommands(((data.payload ?? {}) as { commands?: unknown }).commands as never);
+                setCommands(data.payload.commands);
                 return;
             // 侧栏交互提示(B26):完整问答已搬到编辑器面板
             case "interactionHint":
-                showInteractionHint((data.payload ?? {}) as never);
+                showInteractionHint(data.payload);
                 return;
             // B26:交互面板关闭后,焦点回到输入框
             case "focusInput":
@@ -565,34 +552,35 @@ export function setupHostBridge(): void {
                 return;
             // 宿主让前端做的两个动作(B25)
             case "insertToInput": {
-                const t = (data.payload as { text?: string })?.text ?? "";
-                inputEl.value = inputEl.value ? inputEl.value + "\n" + t : t;
+                const text = data.payload?.text;
+                inputEl.value = inputEl.value ? inputEl.value + "\n" + text : text;
                 autoGrow();
                 inputEl.focus();
                 return;
             }
+            // ??????????????
             case "sendText": {
-                const t = (data.payload as { text?: string })?.text ?? "";
+                const t = data.payload.text;
                 if (!t) return;
                 post({ kind: "prompt", text: t });
                 return;
             }
             case "modelList":
-                showModelPicker((data.payload ?? []) as never);
+                showModelPicker(data.payload);
                 return;
             case "thinkingLevels": {
-                const pl = (data.payload ?? {}) as { levels?: string[]; current?: string };
+                const pl = data.payload;
                 showThinkingPicker(pl.levels ?? [], pl.current);
                 return;
             }
             case "queueUpdate": {
                 // 队列变化(B20):steering 里还有我的文本 = 还没被 AI 吃进去
-                setQueueing((data.payload as { steering?: string[] })?.steering ?? []);
+                setQueueing(data.payload?.steering ?? []);
                 return;
             }
             case "inserting": {
                 // 后端说“这条被转成了 steer”→ 先画一个[待插入]气泡
-                showInserting(String((data.payload as { text?: string })?.text ?? ""));
+                showInserting(String(data.payload.text));
                 return;
             }
             case "toggleNotices":
@@ -600,8 +588,7 @@ export function setupHostBridge(): void {
                 return;
             case "sessionTitle": {
                 // 按钮行中间的当前会话名(含动态字号 )
-                const nm = String(data.payload ?? "");
-                setSessionTitle(nm);
+                setSessionTitle(data.payload);
                 return;
             }
             case "noticesCleared":

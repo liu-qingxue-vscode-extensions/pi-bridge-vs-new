@@ -24,9 +24,10 @@ import {
     noticeClear,
     statusBarEl,
 } from "./dom.js";
-import { ui, type UiNotice } from "./state.js";
+import { ui } from "./state.js";
 import { activatePanel, deactivatePanel, registerPanel } from "./panels.js";
 import { post } from "../post.js";
+import { UiNotice } from "../../../pub-type/backend-chat-msg/index.js"
 const NOTICE_ICON: Record<string, string> = {
     info: "ⓘ",
     success: "",

@@ -22,7 +22,7 @@ import { showContextMenu } from "./context-menu.js";
 import { createLogger } from "../log.js"
 import { post } from "../post.js";
 import { needEl } from "../get-dom.js";
-import { CmdItem } from "../../../pub-type/backend-msg-type.js"
+import { CmdItem } from "../../../pub-type/backend-chat-msg/index.js"
 const log = createLogger("chat/cmdrail")
 
 // B34:原来这里有一个 useFallback 集合(“主路径失败过就记住”)

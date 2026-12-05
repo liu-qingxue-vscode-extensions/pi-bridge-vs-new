@@ -26,7 +26,9 @@ import { messagesEl } from "./dom.js";
 import { escapeHtml, plainParser, richParser } from "./marked-setup.js";
 import { applyTheme, highlightBlock } from "./highlight.js";
 import { createLogger } from "../log.js";
+import { BackMsg } from "../back-type.js";
 const log = createLogger("chat/markdown")
+type Theme = BackMsg<"theme">["payload"]
 interface MdState {
     /** 累积的原文 */
     raw: string;
@@ -282,8 +284,8 @@ async function runHighlight(): Promise<void> {
  * 宿主推来 VS Code 主题(B29 )→ 转交给 highlight
  *   主题一变 → 已渲染的代码块要[重新高亮]
  */
-export function setHighlightTheme(payload: unknown): void {
-    applyTheme(payload as never);
+export function setHighlightTheme(payload: Theme): void {
+    applyTheme(payload);
     // 清掉所有 data-hl-done 让它们重来一次
     for (const b of messagesEl.querySelectorAll<HTMLElement>(".code-block[data-hl-done]")) {
         delete b.dataset.hlDone;

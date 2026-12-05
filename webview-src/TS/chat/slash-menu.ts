@@ -26,13 +26,8 @@ import { post } from "../post.js";
 import { needEl } from "../get-dom.js";
 import { match } from "node:assert";
 import { i } from "shiki/dist/langs-bundle-full-C2VQ9nxh.mjs";
-/** pi 返回的命令对象(见 rpc-commands.md 的 get_commands )*/
-interface PiCommand {
-    name: string;
-    description?: string;
-    /** extension = pi.registerCommand / prompt = 模板 / skill = 技能 */
-    source?: string;
-}
+import { PiCommand } from "../back-type.js";
+
 
 const menuEl = needEl("slash-menu") as HTMLElement | null;
 
