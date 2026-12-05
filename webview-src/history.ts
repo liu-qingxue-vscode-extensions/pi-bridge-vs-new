@@ -21,6 +21,7 @@ import { applyStyleVars } from "./TS/chat/input.js";
 import { ui } from "./TS/chat/state.js";
 import { post } from "./TS/post.js";
 import { needEl } from "./TS/get-dom.js";
+import { BackendMessage } from "./TS/back-type.js";
 const log = createLogger("chat/history")
 // 关键:标记"我是历史面板" ⇒ 默认折叠行为与聊天页不同(见 input.ts )
 //   必须在 applyStyleVars 之前设好(它读这个标志 )
@@ -34,8 +35,8 @@ ui.historyMode = true;
 //   不能无参调 applyStyleVars():那会[先清空所有]--pi-* 变量 ⇒ 样式全丢
 
 window.addEventListener("message", (e: MessageEvent) => {
-    const msg = e.data as { kind?: string; payload?: unknown };
-    if (msg?.kind === "fullHistory") {
+    const msg = e.data as BackendMessage;
+    if (msg.kind === "fullHistory") {
         // B47:渲染期间先藏起来(防"左上角闪一下")
         //   [为什么闪]渲染是[逐个插入]的 第一个元素(压缩气泡)
         //     插入时还没排好版 ⇒ 在左上角露一下脸
@@ -58,17 +59,17 @@ window.addEventListener("message", (e: MessageEvent) => {
     }
     if (msg?.kind === "styleVars") {
         // 同一套配置(含 toolFold 规则 / 默认折叠开关 )
-        applyStyleVars((msg.payload ?? {}) as Record<string, string>);
+        applyStyleVars(msg.payload);
         return;
     }
     if (msg?.kind === "historyMeta") {
         // 只更新顶部横幅(会话名 / 消息数 让用户知道在看哪个档案 )
-        const m = (msg.payload ?? {}) as { name?: string; path?: string; messages?: number };
+        const meta = msg.payload;
         const el = needEl("history-sub");
         if (el) {
             const parts = [
-                m.name ? `「${m.name}」` : "",
-                typeof m.messages === "number" ? `${m.messages} 条消息` : "",
+                meta.name ? `「${meta.name}」` : "",
+                typeof meta.messages === "number" ? `${meta.messages} 条消息` : "",
                 "含已压缩部分 · 只读",
             ].filter(Boolean);
             el.textContent = parts.join(" · ");

@@ -14,18 +14,20 @@ export { UiNotice, Usage } from "./snapshot.js"
 export { Patch } from "./patch.js"
 // commands
 export { PiCommand } from "./pi-cmd.js"
-// modelList
-export { } from "./model-info.js"
+// styleVars
+export { StyleVarsName, toggle } from "./style-vars.js"
 import { CmdItem, ProposalItem, SnapBlock, Patch, UiNotice, Usage, PiCommand } from "./index";
-
-export type BackendChatMessage =
+import { StyleVarsName, toggle } from "./style-vars.js"
+export type ChatMessage =
     { kind: "railCommands"; payload: CmdItem[] }
     | {
         "kind": "proposalList"; payload: {
             items: ProposalItem[];
             autoContinue: boolean;
         }
-    } | { kind: "styleVars", payload: Record<string, string> } // !!这里的键是vs设置名
+    } | {
+        kind: "styleVars", payload: Record<StyleVarsName, string>
+    } // !!这里的键是vs设置名
     | { kind: "promptGate"; payload: { allowed?: boolean; reason?: string } }
     | { kind: "cmdSummary"; payload: { callId: string; commands: string[] } }
     | { kind: "cwd"; payload: { path?: string; short?: string } }

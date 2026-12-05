@@ -11,7 +11,7 @@
 import { messagesEl } from "./dom.js";
 import { post } from "../post.js";
 import { ProposalItem } from "../../../pub-type/backend-chat-msg/index.js"
-import { BackendChatMessage, BackMsg } from "../back-type.js";
+import { ChatMessage, BackMsg } from "../back-type.js";
 
 type ProposalList = BackMsg<"proposalList">
 

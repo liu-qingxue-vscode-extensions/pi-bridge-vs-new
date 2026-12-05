@@ -232,7 +232,7 @@ export function showCwd(p: CwdData): void {
  * 应用样式变量(设置变化时由宿主推送)
  * 先清掉所有旧 --pi-* 再写新的:否则用户把某项改回"空"时,残留的旧值会继续生效
  */
-export function applyStyleVars(vars?: StyleVars): void {
+export function applyStyleVars(vars: StyleVars): void {
     const root = document.documentElement;
     const names: string[] = [];
     for (let i = 0; i < root.style.length; i++) names.push(root.style[i]);
@@ -243,19 +243,19 @@ export function applyStyleVars(vars?: StyleVars): void {
         root.style.setProperty(k, v);
     }
     // 居中内容列开关 + 默认折叠开关(布尔不能当 CSS 变量用 → 切类 / 存状态)
-    root.classList.toggle("centered", !!vars && vars["--pi-centered-mode"] === "on");
-    ui.defaultThinkCollapsed = !!vars && vars["--pi-think-collapsed"] === "on";
-    ui.defaultToolCollapsed = !!vars && vars["--pi-tool-collapsed"] === "on";
+    root.classList.toggle("centered", vars["--pi-centered-mode"] === "on");
+    ui.defaultThinkCollapsed = vars["--pi-think-collapsed"] === "on";
+    ui.defaultToolCollapsed = vars["--pi-tool-collapsed"] === "on";
     if (ui.historyMode) {
         // B45:历史面板的默认收起[独立配置](--pi-history-collapsed 默认 on )
         //   为什么独立:主区你可能想全展开 但那个面板消息成百上千条,不收没法看
-        const c = !vars || vars["--pi-history-collapsed"] !== "off";
+        const c = vars["--pi-history-collapsed"] !== "off";
         ui.defaultThinkCollapsed = c;
         ui.defaultToolCollapsed = c;
     }
-    ui.noticeAutoOpen = !!vars && vars["--pi-notice-auto-open"] === "on";
+    ui.noticeAutoOpen = vars["--pi-notice-auto-open"] === "on";
     // B41:代码过宽自动缩放(默认开 只有显式 "0" 才关)
-    setCodeAutoFit(!vars || vars["--pi-code-autofit"] !== "0");
+    setCodeAutoFit(vars["--pi-code-autofit"] !== "0");
 
     // B38:工具气泡的两个滚动开关已删(现在没有内滚动 长内容交给折叠 )
 
