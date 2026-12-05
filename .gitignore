@@ -13,6 +13,7 @@ logs/
 # === 本地文档 ===
 /typeDocs/
 /typedoc.json
+/project-tree.txt
 leaves-manifest.json
 # === My ===
 /myNote/

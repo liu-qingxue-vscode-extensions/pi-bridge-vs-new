@@ -75,7 +75,35 @@ graph TD
 
 ## 架构速览
 
-```
+```text
+root/
+├── pub-type/                // 前后端通用type
+├── scripts
+│   ├── dev-code-gen/          // 生成代码的脚本
+│   ├── f5/                      // 详见f5.mjs
+│   ├── f5.mjs
+│   └── tsconfig.json
+├── src
+│   ├── logger.ts
+│   ├── main.ts
+│   ├── tsconfig.json
+│   ├── types
+│   ├── view
+│   │   ├── chat
+│   │   │   └── index.ts
+│   │   └── html-loader.ts
+│   └── vscode.ts
+├── svg               // 图标
+└── webview-src               // 前端
+    ├── chat.css
+    ├── chat.html
+    ├── chat.ts            // webview 三件套若干
+    ├── .......css
+    ├── .......html
+    ├── ........ts               
+    ├── css/                 // css依赖(打包)
+    ├── TS/                   // TS的依赖(打包)
+    └── tsconfig.json
 
 ```
 
