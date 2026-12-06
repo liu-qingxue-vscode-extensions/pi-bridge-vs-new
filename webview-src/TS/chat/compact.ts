@@ -21,8 +21,10 @@ import { btnCompact, messagesEl } from "./dom.js";
 import { ui } from "./state.js";
 import { scrollToBottom } from "./bubbles.js";
 import { post } from "../post.js";
+import { CompactionReason } from "../../../pub-type/backend-chat-msg/compaction.js";
+import { PatchOf } from "../back-type.js";
 /** 三种原因的中文说法 */
-const REASON_TEXT: Record<string, string> = {
+const REASON_TEXT: Record<CompactionReason, string> = {
     manual: "手动触发",
     threshold: "上下文接近上限(自动预防)",
     overflow: "上一次响应超窗口(自动救场)",
@@ -59,16 +61,17 @@ function ensureBubble(): HTMLElement {
 }
 
 /** 压缩开始 → 建气泡「正在压缩上下文...」 */
-export function showCompactionStart(patch: { reason?: string }): void {
+export function showCompactionStart(reason: CompactionReason): void {
     const el = ensureBubble();
     el.classList.remove("failed", "ok");
     el.dataset.done = "false";
-    const why = REASON_TEXT[patch.reason ?? ""] ?? patch.reason ?? "";
+    const why = REASON_TEXT[reason];
     el.textContent = `正在压缩上下文...(${why})`;
     btnCompact.classList.add("spinning");
     scrollToBottom();
 }
 
+type CompactionEndData = PatchOf<"compactionEnd">["payload"]
 /**
  * 压缩结束 → 原地改成结果
  *
@@ -78,14 +81,7 @@ export function showCompactionStart(patch: { reason?: string }): void {
  *   willRetry       → 完成了,正在重试刚才那次请求
  *   else            → 正常完成 显示省了多少 token
  */
-export function showCompactionEnd(p: {
-    reason?: string;
-    aborted?: boolean;
-    willRetry?: boolean;
-    errorMessage?: string;
-    tokensBefore?: number;
-    tokensAfter?: number;
-}): void {
+export function showCompactionEnd(p: CompactionEndData): void {
     btnCompact.classList.remove("spinning");
     const el = ensureBubble();
     el.dataset.done = "true";

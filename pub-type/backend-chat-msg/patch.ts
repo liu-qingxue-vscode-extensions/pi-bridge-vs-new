@@ -1,11 +1,22 @@
 import { ToolData } from "./tool-block.js"
+import { CompactionReason } from "./compaction.js"
+// 将一个巨大的联合类型按一个字段的取值提出其中一个分支。
+export type PatchOf<K extends Patch["kind"]> = Extract<Patch,
+    { kind: K }>;
 export type Patch =
     {
-        kind: "startBubble"; role: "user" | ""; text: string;
+        kind: "startBubble";
+        role: "user" | "assistant";
+        text: string;
     }
-    | { kind: "append"; block: "thinking" | "text"; text: string; }
     | {
-        kind: "endBubble"; stopReason?: "aborted" | "length" | "error";
+        kind: "append";
+        block: "thinking" | "text";
+        text: string;
+    }
+    | {
+        kind: "endBubble";
+        stopReason: "aborted" | "length" | "unknown" | "error";
         usage: {
             input?: number;
             output?: number;
@@ -18,7 +29,7 @@ export type Patch =
     }
     | {
         kind: "retryNotice";
-        /** 自定义的嵌套一层 */
+        /** retryNotice 补丁的字段 */
         retryPatch: {
             attempt?: number;
             maxAttempts?: number;
@@ -30,17 +41,23 @@ export type Patch =
     }
     | {
         kind: "compactionBubble";
+        compId?: string;
         compactionData: {
-            compId?: string;
             summary: string;
             tokensBefore?: number;
             time?: string;
         }
     }
     | {
-        kind: "compaction"; phase: "start" | "end";
-        data: {
-            reason?: string;
+        kind: "compactionStart";
+        payload: {
+            reason: CompactionReason;
+        }
+    } |
+    {
+        kind: "compactionEnd";
+        payload: {
+            reason?: CompactionReason;
             aborted?: boolean;
             willRetry?: boolean;
             errorMessage?: string;

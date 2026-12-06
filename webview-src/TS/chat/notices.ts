@@ -7,16 +7,9 @@
 import { messagesEl } from "./dom.js";
 import { ui } from "./state.js";
 import { removePending, scrollToBottom } from "./bubbles.js";
+import { PatchOf } from "../back-type.js";
 
-/** retryNotice 补丁的字段(与 ChatPatch 的 retryNotice 同构) */
-interface RetryPatch {
-    attempt?: number;
-    maxAttempts?: number;
-    delayMs?: number;
-    message?: string;
-    final?: boolean;
-    success?: boolean;
-}
+type RetryPatch = PatchOf<"retryNotice">["retryPatch"]
 
 /**
  * 重连提示气泡(同一个气泡内[原地更新]→ 能看到 1/3 → 2/3 → 3/3 的变化 )
@@ -98,12 +91,14 @@ export function showRetryNotice(patch: RetryPatch): void {
     scrollToBottom();
 }
 
+
+type EndBubble = PatchOf<"endBubble">
 /**
  * 异常结束提示(stopReason)- 突发情况,要[正常大小/正常颜色]地显示
  * 只处理异常:length(截断)/ aborted(中断)/ error(出错)
  * 正常结束(stop / toolUse)根本不会进来
  */
-export function appendStopNote(reason: string): void {
+export function appendStopNote(reason: EndBubble["stopReason"]): void {
     // 挂在[最后一条 AI 气泡]底部(思考/正文/工具气泡都算)
     // 必须排除 .notice(重试气泡):否则提示会跑到重试气泡里面 (两个气泡叠在一起)
     const all = messagesEl.querySelectorAll(".bubble:not(.user):not(.pending):not(.notice)");
@@ -114,6 +109,7 @@ export function appendStopNote(reason: string): void {
     const MAP: Record<string, { icon: string; text: string; cls: string }> = {
         length: { icon: "⚠", text: "输出达到长度上限,已截断", cls: "warn" },
         aborted: { icon: "■", text: "已中断", cls: "info" },
+        unknown: { icon: "???", text: "未知的错误导致中断", cls: "error" },
         error: { icon: "✖", text: "生成出错", cls: "error" },
     };
     const m = MAP[reason] ?? { icon: "•", text: reason, cls: "info" };

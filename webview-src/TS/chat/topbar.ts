@@ -20,9 +20,7 @@ import { fmtCost, fmtNum } from "./format.js";
 import { Usage } from "../back-type.js";
 
 /** 刷新顶栏(四列,视觉左→右:花费 · 输出 token · 缓存命中率 · 电池) */
-export function updateStatusBar(usage?: Usage, model?: string): void {
-    const u = usage || {};
-
+export function updateStatusBar(usage: Usage, model?: string): void {
     // 输入区下方的模型名[不再在这里改](B23 改成单一来源 )
     //
     // [为什么移除?]两个地方都写它 → 互相覆盖 实测踩到:
@@ -34,19 +32,19 @@ export function updateStatusBar(usage?: Usage, model?: string): void {
     void model;
 
     // 花费
-    sbCost.textContent = "¥ " + fmtCost(u.cost && u.cost.total);
+    sbCost.textContent = "¥ " + fmtCost(usage.cost && usage.cost.total);
 
     // 输出 token
-    sbOut.textContent = "out " + fmtNum(u.output);
+    sbOut.textContent = "out " + fmtNum(usage.output);
 
     // 缓存命中率 = cacheRead / (input + cacheRead)
-    const inp = Number(u.input) || 0;
-    const cr = Number(u.cacheRead) || 0;
+    const inp = Number(usage.input) || 0;
+    const cr = Number(usage.cacheRead) || 0;
     const hit = inp + cr > 0 ? Math.round((cr / (inp + cr)) * 100) : 0;
     sbCache.textContent = "cache " + hit + "%";
 
     // 电池 = [剩余]上下文比例
-    const total = Number(u.totalTokens) || 0;
+    const total = Number(usage.totalTokens) || 0;
     const limit = model ? ui.modelLimits[model] : undefined;
     if (typeof limit === "number" && limit > 0) {
         const usedPct = Math.max(0, Math.min(100, Math.round((total / limit) * 100)));

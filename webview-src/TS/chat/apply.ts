@@ -209,25 +209,26 @@ export function replaySnapshot(payload: Snapshot, opts?: { keepNotices: boolean 
 
     // 顶栏也从快照恢复(取最后一条带 usage 的气泡)
     for (let i = bubbles.length - 1; i >= 0; i--) {
-        if (bubbles[i].usage) {
-            updateStatusBar(bubbles[i].usage, bubbles[i].model);
+        const usage = bubbles[i].usage
+        if (usage) {
+            updateStatusBar(usage, bubbles[i].model);
             break;
         }
     }
 }
-
+type ApplyPatch = BackMsg<"patch">["payload"]
 /** 增量补丁分发(ChatPatch 的各种 kind ) */
-function applyPatch(patch: Record<string, unknown>): void {
-    const kind = patch.kind as string;
+function applyPatch(patch: ApplyPatch): void {
+    const kind = patch.kind;
 
     switch (kind) {
         case "startBubble": {
-            ui.role = patch.role as string;
+            ui.role = patch.role;
             ui.bubble = null; // 等第一个段到来时再建
             if (patch.role === "user" && patch.text) {
                 // 你的消息:直接建一个 user 气泡(样式,对齐,宽度都靠 .bubble.user)
                 const el = createBubble("user");
-                el.textContent = patch.text as string;
+                el.textContent = patch.text;
                 ui.bubble = el;
                 // 占位三点要始终跟在最后 → 用户气泡插进来后把它挪回末尾
                 //   (否则三点会跑到用户消息[上方],看着很奇怪 )
@@ -237,7 +238,7 @@ function applyPatch(patch: Record<string, unknown>): void {
         }
 
         case "append":
-            appendSegment(patch.block as "thinking" | "text", patch.text as string);
+            appendSegment(patch.block, patch.text);
             return;
 
         case "endBubble": {
@@ -246,7 +247,7 @@ function applyPatch(patch: Record<string, unknown>): void {
             endSegment();
             // 异常结束(截断/中断/出错)→ 在最后一条 AI 气泡底部补一行提示
             //   但"中断"且已有重试气泡时:由重试气泡负责显示"已中断"(不重复挂 )
-            const stopReason = patch.stopReason as string | undefined;
+            const stopReason = patch.stopReason;
             if (stopReason === "aborted" && ui.retryNoticeEl?.dataset.final !== "true") {
                 // 重试气泡已经在讲了 → 什么都不做
             } else if (stopReason) {
@@ -257,27 +258,21 @@ function applyPatch(patch: Record<string, unknown>): void {
             //   若在这里清,auto_retry_end 就会误判成"成功"
             //   清标志的时机 → agent_settled(任务彻底结束,必然晚于 auto_retry_end )
             if (patch.usage || patch.model) {
-                updateStatusBar(patch.usage as never, patch.model as string | undefined);
+                updateStatusBar(patch.usage, patch.model);
             }
             ui.bubble = null;
             return;
         }
 
         case "retryNotice":
-            showRetryNotice(patch as never);
+            showRetryNotice(patch.retryPatch);
             return;
 
         // 压缩(B22):开始/结束共用一种 patch,原地更新同一个气泡
         // B46:压缩[结果]气泡
         case "compactionBubble": {
-            const compId = patch.compId as string | undefined;
-            const summary = patch.summary as string | undefined;
-            if (!summary) return;
-            const data: CompactionData = {
-                summary,
-                tokensBefore: patch.tokensBefore as number | undefined,
-                time: patch.time as string | undefined,
-            };
+            const compId = patch.compId;
+            const data: CompactionData = patch.compactionData;
             // 同一 compId 再来一次就复用(幂等 重放时不重复建 )
             const exist = compId
                 ? messagesEl.querySelector<HTMLElement>(`.bubble.compaction[data-comp-id="${compId}"]`)
@@ -287,19 +282,21 @@ function applyPatch(patch: Record<string, unknown>): void {
             break;
         }
 
-        case "compaction":
-            if (patch.phase === "start") showCompactionStart(patch as never);
-            else showCompactionEnd(patch as never);
+        case "compactionStart":
+            showCompactionStart(patch.payload.reason);
+            return;
+        case "compactionEnd":
+            showCompactionEnd(patch.payload);
             return;
 
         case "toolStart": {
             removePending();
-            const b = createToolBubble(patch.callId as string, patch.name as string);
+            const b = createToolBubble(patch.callId, patch.name);
             // B39:命令摘要是先到的(重放时)→ 从常驻表补填
             //   常驻表:气泡会因配置变化[重画]摘要必须能补回来
             fillToolBubble(b, {
                 executing: true,
-                commands: cmdCache.get(String(patch.callId)),
+                commands: cmdCache.get(patch.callId),
             });
             return;
         }
@@ -316,7 +313,7 @@ function applyPatch(patch: Record<string, unknown>): void {
 
         case "toolArgs": {
             // 流式拼装中:先原样显示(拼完后再美化成键值对)
-            const host = ui.bubble?.querySelector(".tool-args") as HTMLElement | null;
+            const host = ui.bubble?.querySelector<HTMLElement>(".tool-args") ?? null;
             if (host) {
                 host.dataset.raw = (host.dataset.raw || "") + (patch.text as string);
                 host.textContent = host.dataset.raw;
@@ -326,18 +323,17 @@ function applyPatch(patch: Record<string, unknown>): void {
 
         case "toolEnd":
             // 参数拼完 → 统一走填充入口
-            if (ui.bubble) fillToolBubble(ui.bubble, { args: patch.args });
+            if (ui.bubble) fillToolBubble(ui.bubble, patch.args);
             return;
 
         case "toolResult": {
             // 结果在另一条消息里 → 按 callId 找回工具气泡
-            const bubble = findTool(patch.callId as string);
+            const bubble = findTool(patch.callId);
             if (bubble) {
                 fillToolBubble(bubble, {
-                    resultParts: patch.parts as unknown[],
-                    resultIsError: patch.isError === true,
+                    ...patch.args,
                     executing: false,
-                    commands: cmdCache.get(String(patch.callId)),
+                    commands: cmdCache.get(patch.callId),
                 });
             }
             return;
@@ -349,7 +345,7 @@ function applyPatch(patch: Record<string, unknown>): void {
             if (bubble) {
                 fillToolBubble(bubble, {
                     executing: true,
-                    commands: cmdCache.get(String(patch.callId)),
+                    commands: cmdCache.get(patch.callId),
                 });
             }
             return;
@@ -357,26 +353,25 @@ function applyPatch(patch: Record<string, unknown>): void {
 
         case "toolExecUpdate": {
             // 执行中的实时输出(累积全文 → 整块替换 )
-            const bubble = findTool(patch.callId as string);
+            const bubble = findTool(patch.callId);
             if (bubble) {
                 fillToolBubble(bubble, {
-                    partialParts: patch.parts as unknown[],
+                    ...patch.args,
                     executing: true,
-                    commands: cmdCache.get(String(patch.callId)),
+                    commands: cmdCache.get(patch.callId),
                 });
             }
             return;
         }
 
         case "toolExecEnd": {
-            const bubble = findTool(patch.callId as string);
+            const bubble = findTool(patch.callId);
             if (bubble) {
                 // B39:details(edit 的 patch)+ 状态 ⇒ 一次填完
                 fillToolBubble(bubble, {
-                    details: patch.details,
-                    resultIsError: patch.isError === true,
+                    ...patch.args,
                     executing: false,
-                    commands: cmdCache.get(String(patch.callId)),
+                    commands: cmdCache.get(patch.callId),
                 });
             }
             return;
@@ -384,17 +379,12 @@ function applyPatch(patch: Record<string, unknown>): void {
 
         case "notice":
             // 新通知(extension_ui_request.notify / stderr)
-            appendNotice({
-                id: patch.id as number,
-                text: patch.text as string,
-                level: patch.level as string,
-                time: patch.time as number,
-            });
+            appendNotice(patch.uiNotice);
             return;
 
         case "noticeRemove":
             // 插件端确认移除(回显)
-            removeNotice(patch.id as number);
+            removeNotice(patch.id);
             return;
     }
 }
