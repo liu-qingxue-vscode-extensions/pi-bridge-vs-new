@@ -1,6 +1,5 @@
-import { PiAllEvent } from "../../types/pi-type.js";
-import { vsSettings } from "../../external-data/vs-settings.js";
-import { isPiType } from "../../types/pi-type.js";
+import { PiAllEvent, isPiType } from "../../types/pi-type.js";
+import { vsSettings } from "../../vs-settings.js";
 import { createVSLogger } from "../../logger.js";
 const log = createVSLogger("debug-collapse-rule")
 

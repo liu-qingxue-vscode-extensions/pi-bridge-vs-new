@@ -1,6 +1,7 @@
 import * as piout from "./pi-type-gen.js";
 import type { piPkgType } from "./pi-type-gen.js";
 import { localPiType } from "./pi-local.js"
+export * from "../../pub-type/pi-event.js"
 export type {
     RpcCommand,
     RpcResponse,
