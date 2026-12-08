@@ -15,7 +15,7 @@ import { RingBuffer } from "../../util/ring-buffer.js";
 import { vsSettings } from "../../vs-settings.js";
 import { loadWebviewHtml } from "../html-loader.js";
 import { formatStamp } from "../../util/format-stamp.js";
-import { PiAllEvent } from "../../../pub-type/pi-type.js";
+import { PiAllEvent } from "../../../pub-type/pi-event.js";
 import { CollapseRule } from "./rule.js";
 import { createVSLogger } from "../../logger.js";
 const log = createVSLogger("debug")

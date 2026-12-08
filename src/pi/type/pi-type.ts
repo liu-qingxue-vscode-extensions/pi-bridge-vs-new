@@ -1,5 +1,6 @@
 import * as piout from "./pi-type-gen.js";
 import type { piPkgType } from "./pi-type-gen.js";
+import { localPiType } from "./pi-local.js"
 export type {
     RpcCommand,
     RpcResponse,
@@ -7,23 +8,9 @@ export type {
     JsonAgentSessionEvent,
 } from "@earendil-works/pi-coding-agent";
 import type {
-    RpcCommand,
     RpcResponse,
-    RpcExtensionUIResponse,
     JsonAgentSessionEvent,
 } from "@earendil-works/pi-coding-agent";
-
-/**
- * B37:pi 侧[非协议输出](用户定的:调试板“防漏表”需要消费)
- *   调试板原来只看得到“协议包”而 pi 还会发两种[不发包]的东西:
- *     ① stdout 里混入的非 JSON 行
- *     ② 进程退出 / 启动失败
- *   ⇒ 它们也得往调试板发一份
- *
- * 单独用一个类型名(`pi_` 前缀 )在调试板里一眼能区分: pi/这是我们解析出来的协议
- * 它们[不是协议包]所以 toChatPatch 会返回 undefined 不会污染渲染
- */
-
 /**
  * 来自 pi 进程 stderr 的一行(诊断信息 / 错误)
  *
@@ -45,7 +32,6 @@ export type PiLocalEvent = {
     type: "pi_spawn_error";
     text: string
 } | PiStderrLine;
-const otherType = ["pi_stdout_raw", "pi_exit", "pi_spawn_error", "stderr"] as const;
 
 
 /**pi的事件类型 */
@@ -61,7 +47,7 @@ export type PiAllType = OtherType | piPkgType;
 /** pi的事件的type的数组值 */
 export const PI_ALL_TYPES = [
     ...piout.PI_RESPONSE_TYPES,
-    ...otherType
+    ...localPiType
 ] as const
 /** 运行时校验:判断type字符是否合法 */
 export function isPiType(s: string): s is PiAllType {

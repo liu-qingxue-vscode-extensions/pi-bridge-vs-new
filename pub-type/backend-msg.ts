@@ -1,4 +1,4 @@
-import { PiAllEvent } from "./pi-type";
+import { PiAllEvent } from "./pi-event";
 import { ChatMessage } from "./backend-chat-msg/index";
 import { Draft } from "./backend-cmd-msg"
 import { UiReq as interactionUiReq } from "./backend-interaction-msg"

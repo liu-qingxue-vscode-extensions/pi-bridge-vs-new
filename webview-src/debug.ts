@@ -16,7 +16,7 @@
 import { post } from "./TS/post";
 import { escapeHtml } from "./TS/util"
 import { DebugMessage } from "../pub-type/backend-msg";
-import { PiAllEvent } from "../pub-type/pi-type";
+import { PiAllEvent } from "../pub-type/pi-event";
 import { needEl } from "./TS/get-dom";
 const logEl = needEl("log");
 const countEl = needEl("count");
