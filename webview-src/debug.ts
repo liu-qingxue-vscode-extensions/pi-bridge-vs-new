@@ -14,6 +14,7 @@
  *                export(导出成 JSON )
  */
 import { post } from "./TS/post";
+import { escapeHtml } from "./TS/util"
 import { DebugMessage } from "../pub-type/backend-msg";
 import { PiAllEvent } from "../pub-type/pi-type";
 import { needEl } from "./TS/get-dom";
@@ -21,13 +22,8 @@ const logEl = needEl("log");
 const countEl = needEl("count");
 let count = 0;
 
-/**安全的输入处理,特别是字符串! */
-function escapeHtml(s: string) {
-    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-
 // ===== 分类:决定色条颜色(一眼看出这是哪类事件)=====
-function categorize(type: string) {
+function categorize(type: PiAllEvent["type"]) {
     if (!type) return "other";
     if (type === "stderr") return "error";
     if (type.startsWith("message_update")) return "stream"; // 流式增量(高频)
@@ -65,7 +61,7 @@ function bumpCount() {
 
 /** 普通条目:一节完整车厢(时间戳 + 类型 + JSON 内容) */
 function renderEntry(payload: PiAllEvent, ts: string) {
-    const type = payload && payload.type ? payload.type : "?";
+    const type = payload.type;
     const div = document.createElement("div");
     div.className = "entry";
     div.dataset.cat = categorize(type);
@@ -91,7 +87,8 @@ function renderEntry(payload: PiAllEvent, ts: string) {
 function renderFolded(label: string, n: number, ts: number) {
     const div = document.createElement("div");
     div.className = "entry folded";
-    div.dataset.cat = categorize(String(label).split(" › ")[0]); // 用 type 部分取色
+    const type = String(label).split(" › ")[0] as PiAllEvent["type"];
+    div.dataset.cat = categorize(type); // 用 type 部分取色
     div.dataset.fold = label;
     div.innerHTML =
         '<div class="meta"><span class="ts">' +

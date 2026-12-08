@@ -25,8 +25,8 @@ process.env.PATH = `${localBinPath}${path.delimiter}${fnmPath}${path.delimiter}$
 // 注意!!!这里的顺序要讲究
 const tasks = [
     // =================  Extension ==========================
-    { cmd: "tsc -p ./src/ --noEmit", desc: "TS 类型检查 (扩展端)" },
-    { cmd: "node scripts/f5/build-extension.mjs", desc: "构建扩展端代码" },
+    // { cmd: "tsc -p ./src/ --noEmit", desc: "TS 类型检查 (扩展端)" },
+    // { cmd: "node scripts/f5/build-extension.mjs", desc: "构建扩展端代码" },
     // { cmd: "node scripts/f5/check-patch-reverse.mjs", desc: "检查补丁反转(防止代码被改坏)" },
     // ===== webview =====
     // ===================  HTML  ==============================

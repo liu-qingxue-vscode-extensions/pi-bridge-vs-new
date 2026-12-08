@@ -168,6 +168,7 @@ export function refreshSlashMenu(keepSelection = false): void {
 
 /**
  * 键盘处理 返回 true = 已消费
+ * 附在input上,一起!
  */
 export function slashMenuConsume(e: KeyboardEvent): boolean {
     if (!open) return false;
@@ -181,12 +182,12 @@ export function slashMenuConsume(e: KeyboardEvent): boolean {
         return true;
     }
     if (e.key === "ArrowUp") {
-        selected = (selected - 1 + n) % n;
+        selected = (selected + (- 1 + n)) % n;
         render();
         e.preventDefault();
         return true;
     }
-    if (e.key === "Enter") {
+    if (e.key === "Enter" || e.key === "Tab") {
         apply();
         e.preventDefault();
         return true;

@@ -22,9 +22,16 @@
  * 宁可这个控件不工作,也不能搞崩整个界面
  */
 import { needEl } from "../get-dom";
+// ── 会话 ──
 export const messagesEl = needEl("messages");
+// ── 输入区 ──
 export const inputEl = needEl("input") as HTMLTextAreaElement;
 export const sendBtn = needEl("send");
+// ── 输入区下方极简栏 ──
+export const footModel = needEl("foot-model");
+export const footCwd = needEl("foot-cwd");
+export const inputAreaEl = needEl("input-area");
+// ── 顶部 ──
 /** 重启 pi 按钮(应用最新启动参数 )*/
 export const btnReload = needEl("btn-reload");
 /** 压缩上下文(B22)-放在按钮行最右端 */
@@ -56,10 +63,7 @@ export const sbBattery = needEl("sb-battery");
 export const sbBatteryFill = needEl("sb-battery-fill");
 export const sbBatteryPct = needEl("sb-battery-pct");
 
-// ── 输入区下方极简栏 ──
-export const footModel = needEl("foot-model");
-export const footCwd = needEl("foot-cwd");
-export const inputAreaEl = needEl("input-area");
+
 
 // ── 通知板(B8)──
 export const topArea = needEl("top-area");

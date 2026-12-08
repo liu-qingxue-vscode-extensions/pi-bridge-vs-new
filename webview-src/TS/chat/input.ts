@@ -26,7 +26,7 @@ export function setupInput(): void {
             ui.userAborted = true; // 记住:这次是[我们主动中断]的(用于区分重连"成功"和"被中断")
             post({ kind: "abort" });
         } else {
-            send();
+            sendInput();
         }
     });
 
@@ -34,13 +34,18 @@ export function setupInput(): void {
         // B27:先给斜杠补全一次机会
         //   (它开着时 ↑↓/Enter/Tab/Esc 都归它 )
         if (slashMenuConsume(e)) return;
-        if (e.key === "Enter" && !e.shiftKey) {
+        if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey) {
             e.preventDefault();
-            send();
+            sendInput();
         }
     });
 
     inputEl.addEventListener("input", autoGrow);
+
+    window.addEventListener("resize", autoGrow);
+    autoGrow();
+
+    // ── 复制bug? ──
 
     // 在正文区按下鼠标 = 准备选中文字复制,先把输入框的焦点摘掉。
     // 不摘的话 activeElement 还是 textarea,Ctrl+C 复制的是它里面的内容(空的),
@@ -87,7 +92,7 @@ export function setupInput(): void {
     const origFocus = HTMLElement.prototype.focus;
     HTMLElement.prototype.focus = function (this: HTMLElement, ...args: unknown[]) {
         if (this.id === "input") {
-            log.info(`[diag] focus(#input) 调用栈:\n${new Error().stack ?? "?"}`);
+            log.debug(`[diag] focus(#input) 调用栈:\n${new Error().stack ?? "?"}`);
         }
         return (origFocus as (...a: unknown[]) => void).apply(this, args);
     };
@@ -114,27 +119,15 @@ export function setupInput(): void {
         },
         true,
     );
-    window.addEventListener("resize", autoGrow);
-    autoGrow();
-
-    // 重启 pi:应用最新启动参数(改了 pi-bridge.launchArgs 后点它 )
-    //   为什么需要?启动参数只影响 spawn 时刻 → 必须重启进程才能生效
-    btnReload.addEventListener("click", () => {
-        post({ kind: "reloadPi" });
-    });
-
-    // 点工作目录显示区 → 改 cwd
-    //   (这是[唯一]改 cwd 的入口;改完宿主会重启 pi 并清空对话 )
-    footCwd.addEventListener("click", () => {
-        post({ kind: "changeCwd" });
-    });
 }
 
-function send(): void {
+function sendInput(): void {
     const text = inputEl.value.trim();
     if (!text) return;  // 空的不管
-    ui.userAborted = false;  // ???
+
     post({ kind: "prompt", text });
+    ui.userAborted = false;  // ???
+
     inputEl.value = "";
     autoGrow();  // 更新输入框的高度
 

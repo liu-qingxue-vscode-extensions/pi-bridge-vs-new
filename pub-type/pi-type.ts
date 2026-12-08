@@ -1,5 +1,5 @@
-import * as piout from "./pi-type-gen.js"
-import type { piPkgType } from "./pi-type-gen.js"
+import * as piout from "./pi-type-gen.js";
+import type { piPkgType } from "./pi-type-gen.js";
 export type {
     RpcCommand,
     RpcResponse,

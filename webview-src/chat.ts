@@ -15,6 +15,8 @@
  *   构建工具(esbuild)需要一个人口文件;而且"启动顺序"本身就是一种信息
  */
 import { setupInput } from "./TS/chat/input.js";
+import { setupFoot } from "./TS/chat/foot-cwd.js";
+import { setupTop } from "./TS/chat/top-bar.js";
 import { setupNoticeBoard } from "./TS/chat/noticeboard.js";
 import { setupSessions } from "./TS/chat/sessions.js";
 import { setupCompact } from "./TS/chat/compact.js";
@@ -55,6 +57,9 @@ function safe(name: string, fn: () => void): void {
 }
 
 // ① 交互绑定(幂等,只会绑一次 )
+safe("input", setupInput);
+safe("footCwd", setupFoot);
+safe("reload", setupTop);
 safe("input", setupInput);
 safe("noticeBoard", setupNoticeBoard);
 safe("sessions", setupSessions);
