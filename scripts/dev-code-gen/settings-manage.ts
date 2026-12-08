@@ -9,7 +9,7 @@ const currentFilePath = fileURLToPath(import.meta.url);
 // 因为 currentFilePath 包含文件名，算第一层，再往外退两层就是连套三次
 const rootDir = path.dirname(path.dirname(path.dirname(currentFilePath)));
 const TYPE_FILE_PATH = path.join(rootDir, "pub-type", "vs-settings-type.d.ts");
-const DEFAULT_FILE_PATH = path.join(rootDir, "src", "types", "vs-settings-default.ts");
+const DEFAULT_FILE_PATH = path.join(rootDir, "src", "types", "vs-settings.ts");
 // ---------- 类型 ----------
 
 type PropertySchema = {
@@ -193,8 +193,10 @@ export type SettingValue<K extends SettingName> = SettingTypeMap[K];
     const rel = relativeModuleSpecifier(DEFAULT_FILE_PATH, TYPE_FILE_PATH) + ".js";
     // "../../pub-type/vs-settings-type"
     const importLine = `import type { SettingTypeMap } from "${rel}";`;
+    const exportLine = `export * from "${rel}";`;
 
     const defaultStr = `${importLine}
+${exportLine}
 // 自动生成，请勿手动修改
 
 /** 未配置时默认值 */

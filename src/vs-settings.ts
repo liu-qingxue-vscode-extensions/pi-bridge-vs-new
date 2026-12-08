@@ -1,29 +1,8 @@
-/**
- * vs-settings —— 配置的统一入口：自己维护一份快照，读的时候不碰 VS Code API
- *
- * [为什么要在本地存一份]
- *   1. 读得快：getConfiguration 每次调用都要过一次 VS Code 的配置服务，
- *      而这个值在两次变更之间根本不会变
- *   2. 读得一致：同一个 tick 里两个模块都读，拿到的一定是同一份值，
- *      不会出现"A 已经看到新值、B 还是旧值"
- *   3. 校验只做一次：读出来就校验、不合法就换默认值，之后所有消费者拿到的都是干净数据
- *
- * [和回调的分工]
- *   快照解决"值是不是新的"；回调解决"新的值要不要立刻做点什么"。
- *   两件事正交：
- *     · 只在渲染时读配置的，不订阅回调，下次渲染自然用新值
- *     · 改了要让界面当场变的(样式、缓冲容量），必须订阅，否则要等下次交互
- *
- * [监听常驻]
- *   快照要一直是最新的，所以 onDidChangeConfiguration 在模块加载时就注册，
- *   不依赖有没有订阅者。配置变化本来就低频，一个常驻监听器可以接受。
- */
 import { vscode } from "./vscode.js";
-import { settingDefaults } from "../pub-type/vs-settings-type.js";
-import type { SettingName, SettingTypeMap, SettingValue } from "../types/settings-type.js";
-import { logWarn, createVSLogger } from "../logger.js";
-import { schema } from "../util/simple-schema.js";
-import { Any } from "typebox";
+import { settingDefaults } from "./types/vs-settings.js";
+import type { SettingName, SettingTypeMap } from "./types/vs-settings.js";
+import { createVSLogger } from "./logger.js";
+import { schema } from "./util/simple-schema.js";
 
 const log = createVSLogger("vs-settings")
 const SECTION = "pi-bridge";
@@ -51,11 +30,11 @@ class VSSettingsManager {
         this.dispose = vscode.workspace.onDidChangeConfiguration((e) => {
             if (!e.affectsConfiguration(SECTION)) return;
             log.info("Pi的设置变化")
-            log.info(`当前为${JSON.stringify([...this.watchs.keys()])}和${JSON.stringify([...this.watchsSome.keys()])}`)
+            log.debug(`当前为${JSON.stringify([...this.watchs.keys()])}和${JSON.stringify([...this.watchsSome.keys()])}`)
             this.refresh()
             for (const [sn, h] of this.watchs) {
                 if (!e.affectsConfiguration(sn)) continue;
-                log.info(`回调发生在${sn}`)
+                log.debug(`回调发生在${sn}`)
                 h()
             }
             for (const [sns, h] of this.watchsSome) {
@@ -63,7 +42,7 @@ class VSSettingsManager {
                 for (const sn of sns) {
                     if (e.affectsConfiguration(sn) && changeOne === false) changeOne = true;
                 }
-                if (changeOne) h(); log.info(`回调发生在${sns}`)
+                if (changeOne) h(); log.debug(`回调发生在${sns}`)
             }
         })
     }
@@ -96,7 +75,7 @@ class VSSettingsManager {
         }
         // 配了，且类型不对，才报错
         if (!schema(def, raw)) {
-            logWarn(`配置 ${key} 的类型不对...`);
+            log.warn(`配置 ${key} 的类型不对...`);
             this.snapshot.set(key, def);
             return;
         }
