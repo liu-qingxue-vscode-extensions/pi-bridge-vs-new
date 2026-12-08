@@ -8,9 +8,8 @@ import { fileURLToPath } from "node:url";
 const currentFilePath = fileURLToPath(import.meta.url);
 // 因为 currentFilePath 包含文件名，算第一层，再往外退两层就是连套三次
 const rootDir = path.dirname(path.dirname(path.dirname(currentFilePath)));
-// console.log("退两层后的目录:", rootDir);
-
-const DEFAULT_TS_PATH = path.join(rootDir, "src", "types", "settings-type.ts");
+const TYPE_FILE_PATH = path.join(rootDir, "pub-type", "vs-settings-type.d.ts");
+const DEFAULT_FILE_PATH = path.join(rootDir, "src", "types", "vs-settings-default.ts");
 // ---------- 类型 ----------
 
 type PropertySchema = {
@@ -140,9 +139,29 @@ function toDefaultType(schema: PropertySchema): string {
     return JSON.stringify(schema.default);
 }
 
-function generateTs(pkg: PackageJson): string {
+/**
+ * 计算 fromFile 到 toFile 的相对模块说明符。
+ * - 跨平台：分隔符统一为 "/"
+ * - 去掉 .d.ts 扩展名
+ * - 保证以 "./" 或 "../" 开头
+ */
+function relativeModuleSpecifier(fromFile: string, toFile: string): string {
+    const rel = path
+        .relative(path.dirname(fromFile), toFile)
+        .replace(/\.d\.ts$/, "")
+        .split(path.sep)
+        .join("/");
+
+    if (path.isAbsolute(rel)) {
+        // Windows 跨盘符时 path.relative 会退回绝对路径，无法做相对导入
+        throw new Error(`无法计算相对路径（跨盘符？）: ${rel}`);
+    }
+    return rel.startsWith(".") ? rel : "./" + rel;
+}
+
+function generateTs(pkg: PackageJson): [string, string] {
     const items = collectAllProps(pkg);
-    if (items.length === 0) return '// 没有找到任何配置项\n';
+    if (items.length === 0) throw '// 没有找到任何配置项\n';
 
     const typeEntries = items
         .map(({ key, schema }) => `  ${JSON.stringify(key)}: ${toValueType(schema)};`)
@@ -157,8 +176,7 @@ function generateTs(pkg: PackageJson): string {
     const defaultValueEntries = items
         .map(({ key, schema }) => `  ${JSON.stringify(key)}: ${toDefaultType(schema)},`)
         .join('\n');
-
-    return `// 自动生成，请勿手动修改
+    const typeStr = `// 自动生成，请勿手动修改
 
 export interface SettingTypeMap {
 ${typeEntries}
@@ -171,12 +189,22 @@ ${defaultTypeEntries}
 
 export type SettingName = keyof SettingTypeMap;
 export type SettingValue<K extends SettingName> = SettingTypeMap[K];
+`
+    const rel = relativeModuleSpecifier(DEFAULT_FILE_PATH, TYPE_FILE_PATH) + ".js";
+    // "../../pub-type/vs-settings-type"
+    const importLine = `import type { SettingTypeMap } from "${rel}";`;
 
-/** 运行时默认值 */
+    const defaultStr = `${importLine}
+// 自动生成，请勿手动修改
+
+/** 未配置时默认值 */
 export const settingDefaults: SettingTypeMap = {
 ${defaultValueEntries}
 };
 `;
+
+    return [typeStr, defaultStr]
+
 }
 
 // ---------- CLI ----------
@@ -317,20 +345,14 @@ program
 program
     .command('gen')
     .description('生成 TypeScript 类型定义')
-    .option('-o, --out <file>', '输出到文件`DEFAULT_TS_PATH`(打印到 stdout)')
-    .action((opts: { out?: string }) => {
+    .action(() => {
         const { pkg } = loadPkg(program.opts().file);
-        const code = generateTs(pkg);
+        const [typeCode, defaultCode] = generateTs(pkg);
 
-        if (opts.out) {
-            const abs = path.resolve(process.cwd(), opts.out);
-            fs.mkdirSync(path.dirname(abs), { recursive: true });
-            fs.writeFileSync(abs, code, 'utf8');
-            console.log(`已写入 ${opts.out}`);
-        } else {
-            fs.writeFileSync(DEFAULT_TS_PATH, code, 'utf8');
-            console.log(`已写入 ${DEFAULT_TS_PATH}`);
-        }
+        fs.writeFileSync(TYPE_FILE_PATH, typeCode, 'utf8');
+        fs.writeFileSync(DEFAULT_FILE_PATH, defaultCode, 'utf8');
+        console.log(`类型已写入 ${TYPE_FILE_PATH}`);
+        console.log(`默认值已写入 ${DEFAULT_FILE_PATH}`);
     });
 
 program.parse();
