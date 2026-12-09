@@ -9,10 +9,9 @@ import type {
     JsonAgentSessionEvent,
 } from "@earendil-works/pi-coding-agent";
 /**
- * 来自 pi 进程 stderr 的一行(诊断信息 / 错误)
- *
- * 它不是 pi 的 RPC 协议消息,而是我们从进程的第三通道(stderr)捕获的.
- * 纳入类型空间的原因:它是 pi 对我们的输出,必须能被前端展示(不得被"捂着").
+ * 来自 pi 进程 stderr (诊断信息 / 错误)
+ * 进程的第三通道(stderr)捕获的.
+ * 它不是 pi 的 RPC 协议消息.
  */
 export type PiStderrLine = { type: "stderr"; text: string };
 
@@ -30,12 +29,10 @@ export type PiLocalEvent = {
     text: string
 } | PiStderrLine;
 
-
-
 /**pi的事件类型 */
 export type PiAllEvent = RpcResponse | JsonAgentSessionEvent | PiLocalEvent;
 export type PiAllEventHandler = (event: PiAllEvent,) => void;
 export type stdOutEvent = RpcResponse | JsonAgentSessionEvent;
 
 /** pi的事件的type的联合类型 */
-type OtherType = "pi_stdout_raw" | "pi_exit" | "pi_spawn_error" | "stderr";
+export type PiLocalType = "pi_stdout_raw" | "pi_exit" | "pi_spawn_error" | "stderr";
