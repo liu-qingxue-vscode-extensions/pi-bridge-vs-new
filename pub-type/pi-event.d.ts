@@ -6,6 +6,7 @@ export type {
 } from "@earendil-works/pi-coding-agent";
 import type {
     RpcResponse,
+    RpcExtensionUIResponse,
     JsonAgentSessionEvent,
 } from "@earendil-works/pi-coding-agent";
 /**
@@ -29,10 +30,13 @@ export type PiLocalEvent = {
     text: string
 } | PiStderrLine;
 
-/**pi的事件类型 */
-export type PiAllEvent = RpcResponse | JsonAgentSessionEvent | PiLocalEvent;
-export type PiAllEventHandler = (event: PiAllEvent,) => void;
-export type stdOutEvent = RpcResponse | JsonAgentSessionEvent;
-
-/** pi的事件的type的联合类型 */
+/** pi的`相关非标准事件`的type的联合类型 */
 export type PiLocalType = "pi_stdout_raw" | "pi_exit" | "pi_spawn_error" | "stderr";
+
+/**pi`标准输出`的事件类型 */
+export type stdOutEvent = RpcResponse | JsonAgentSessionEvent | RpcExtensionUIResponse;
+
+/**pi`全部输出`的事件类型 */
+export type PiAllEvent = stdOutEvent | PiLocalEvent;
+export type PiAllEventHandler = (event: PiAllEvent,) => void;
+

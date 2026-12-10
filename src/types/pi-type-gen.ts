@@ -1,18 +1,74 @@
 // ⚠️ 自动生成，请勿手动修改
-// 生成时间: 2026/11/13 00:32:16
+// 生成时间: 2026/12/10 09:45:53
+// 数据来源: pi-coding-agent/dist/modes/rpc/rpc-types.d.ts
+//           pi-coding-agent/dist/modes/json-event.d.ts
+//
+
+import type {
+  JsonAgentSessionEvent,
+  RpcExtensionUIRequest,
+  RpcResponse,
+} from "@earendil-works/pi-coding-agent";
 
 // =========================================
-// 1. RpcResponse 相关
+//  stdout-type 
 // =========================================
 
 /** RpcResponse 的 type 字段字面量 (通常只有 "response") */
 export const RPC_RESPONSE_TYPES = [
   "response",
 ] as const;
-export type RpcResponseType = typeof RPC_RESPONSE_TYPES[number];
 
-/** RpcResponse 的 command 字段字面量 (具体业务分发) */
-export const RPC_COMMANDS = [
+/** RpcExtensionUIRequest 的 type 字段字面量 (扩展 UI 请求，发生在 stdout 上) */
+export const EXTENSION_UI_REQUEST_TYPES = [
+  "extension_ui_request",
+] as const;
+
+/** JsonAgentSessionEvent 的 type 字段字面量 (流式 session 事件) */
+export const JSON_AGENT_SESSION_EVENT_TYPES = [
+  "agent_end",
+  "agent_settled",
+  "agent_start",
+  "auto_retry_end",
+  "auto_retry_start",
+  "bash_execution_update",
+  "compaction_end",
+  "compaction_start",
+  "entry_appended",
+  "message_end",
+  "message_start",
+  "message_update",
+  "queue_update",
+  "session_info_changed",
+  "summarization_retry_attempt_start",
+  "summarization_retry_finished",
+  "summarization_retry_scheduled",
+  "thinking_level_changed",
+  "tool_execution_end",
+  "tool_execution_start",
+  "tool_execution_update",
+  "turn_end",
+  "turn_start",
+] as const;
+
+
+/** 上面这个联合的运行时白名单 */
+export const PI_STDOUT_TYPES = [
+    ...RPC_RESPONSE_TYPES,
+    ...EXTENSION_UI_REQUEST_TYPES,
+    ...JSON_AGENT_SESSION_EVENT_TYPES,
+    ] as const;
+    
+// =========================================
+//   RpcResponse.command 和 RpcExtensionUIRequest.method
+// =========================================
+
+/**
+ * RpcResponse 的 command 字段字面量 —— 仅成功分支 (success: true)。
+ *
+ * ⚠️ 不包括失败分支 { type: "response"; command: string; success: false; error },
+ */
+export const RPC_RESPONSE_COMMANDS = [
   "abort",
   "abort_bash",
   "abort_retry",
@@ -47,59 +103,43 @@ export const RPC_COMMANDS = [
   "steer",
   "switch_session",
 ] as const;
-export type RpcCommandType = typeof RPC_COMMANDS[number];
 
-// =========================================
-// 2. JsonAgentSessionEvent 相关
-// =========================================
-
-/** JsonAgentSessionEvent 的 type 字段字面量数组 */
-export const JSON_AGENT_SESSION_EVENT_TYPES = [
-  "agent_end",
-  "agent_settled",
-  "agent_start",
-  "auto_retry_end",
-  "auto_retry_start",
-  "bash_execution_update",
-  "compaction_end",
-  "compaction_start",
-  "entry_appended",
-  "message_end",
-  "message_start",
-  "message_update",
-  "queue_update",
-  "session_info_changed",
-  "summarization_retry_attempt_start",
-  "summarization_retry_finished",
-  "summarization_retry_scheduled",
-  "thinking_level_changed",
-  "tool_execution_end",
-  "tool_execution_start",
-  "tool_execution_update",
-  "turn_end",
-  "turn_start",
-] as const;
-export type JsonAgentSessionEventType = typeof JSON_AGENT_SESSION_EVENT_TYPES[number];
-
-// =========================================
-// 3. 联合与校验
-// =========================================
-
-/** 两者联合的 Type */
-export type piPkgType = RpcResponseType | JsonAgentSessionEventType;
-
-/** 两者联合的字符串数组 (用于运行时判断) */
-export const PI_RESPONSE_TYPES = [
-  ...RPC_RESPONSE_TYPES,
-  ...JSON_AGENT_SESSION_EVENT_TYPES,
+ /** RpcExtensionUIRequest 的 method 字段字面量 (UI 请求的九种形态) */
+export const EXTENSION_UI_REQUEST_METHODS = [
+  "confirm",
+  "editor",
+  "input",
+  "notify",
+  "select",
+  "setStatus",
+  "setTitle",
+  "setWidget",
+  "set_editor_text",
 ] as const;
 
-/** 运行时校验：判断任意字符串是否属于 piResponseType */
-export function isPiResponseType(s: string): s is piPkgType {
-  return (PI_RESPONSE_TYPES as readonly string[]).includes(s);
+
+// =========================================
+//  检验 
+// =========================================
+
+
+/** stdout 上可能出现的全部记录 type（以 pi 包的定义为权威） */
+type PiStdoutRecordType =
+      | RpcResponse["type"]
+      | RpcExtensionUIRequest["type"]
+      | JsonAgentSessionEvent["type"];
+      
+/** 运行时校验：该字符串是否可能是一条 stdout 记录 */
+export function isPiStdoutRecordType(s: string): s is PiStdoutRecordType {
+  return (PI_STDOUT_TYPES as readonly string[]).includes(s);
 }
 
-/** 运行时校验：判断是否为合法的 RpcCommand */
-export function isRpcCommand(s: string): s is RpcCommandType {
-  return (RPC_COMMANDS as readonly string[]).includes(s);
+/** 运行时校验：是否为合法的 RpcResponse.command（仅成功分支）。 */
+export function isRpcResponseCommand(s: string): boolean {
+  return (RPC_RESPONSE_COMMANDS as readonly string[]).includes(s);
+}
+
+/** 运行时校验：是否为合法的 RpcExtensionUIRequest.method */
+export function isExtensionUIRequestMethod(s: string): s is RpcExtensionUIRequest["method"] {
+  return (EXTENSION_UI_REQUEST_METHODS as readonly string[]).includes(s);
 }

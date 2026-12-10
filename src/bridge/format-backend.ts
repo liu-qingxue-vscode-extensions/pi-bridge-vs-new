@@ -19,7 +19,7 @@ import type {
     RpcExtensionUIRequest,
     JsonAgentSessionEvent,
 } from "@earendil-works/pi-coding-agent";
-import type { ChatPatch } from "../view/chat-state.js";
+import type { Patch as ChatPatch } from "../../pub-type/backend-chat-msg/patch.js";
 import type { Usage } from "../view/chat-types.js";
 // B39 诊断用(宿主侧 logger 依赖 vscode ⇒ 不能进 webview 包 这里只在宿主用)
 import { logDebug } from "../logger.js";
@@ -101,7 +101,7 @@ const formatMap: Partial<Record<string, BackendFormatter>> = {
             if (!f.callId) return undefined;
             logDebug(
                 `toolResult(message_start) 键=[${Object.keys(message ?? {}).join(",")}] ` +
-                    `details=${f.details ? "有" : "无"}`,
+                `details=${f.details ? "有" : "无"}`,
             );
             return {
                 kind: "toolResult",

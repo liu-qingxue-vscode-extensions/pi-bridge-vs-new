@@ -1,10 +1,10 @@
-import { PiAllEvent } from "./pi-event";
-import { ChatMessage } from "./backend-chat-msg/index";
-import { Draft } from "./backend-cmd-msg"
-import { UiReq as interactionUiReq } from "./backend-interaction-msg"
-import { SessionInfo } from "./backend-session-msg"
-import { FieldView as PiSettingFieldView } from "./backend-setting-msg"
-import { SkillView } from "./backend-skill-msg"
+import { PiAllEvent } from "./pi-event.js";
+import { ChatMessage } from "./backend-chat-msg/index.js";
+import { Draft } from "./backend-cmd-msg.js"
+import { UiReq as interactionUiReq } from "./backend-interaction-msg.js"
+import { SessionInfo } from "./backend-session-msg.js"
+import { FieldView as PiSettingFieldView } from "./backend-setting-msg.js"
+import { SkillView } from "./backend-skill-msg.js"
 export type BackendMessage = DebugMessage | ChatMessage | HistoryMessage
     | CmdCMessage | InteractionMessage | SessionMessage
     | PiSettingMessage | SkillMessage

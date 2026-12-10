@@ -35,14 +35,20 @@ function createProgram() {
 }
 
 /**
- * 💡 升级：支持提取任意指定的属性字段
+ * 提取指定类型的某个属性上的字符串字面量
+ *
+ * @param propName 要提取的属性名（默认 "type"）
+ * @param memberFilter 可选的联合成员筛选器。典型用途：把 RpcResponse 里
+ *        `success: false` 的兜底分支挑出去——它的 `command` 是任意 string，
+ *        不该混进成功分支的 command 白名单。
  */
 function extractLiterals(
     program: ts.Program,
     checker: ts.TypeChecker,
     filePath: string,
     typeName: string,
-    propName: string = "type" // 默认提取 type 字段
+    propName: string = "type",
+    memberFilter?: (memberType: ts.Type) => boolean
 ): string[] {
     const absPath = path.resolve(rootDir, filePath);
     const sourceFile = program.getSourceFile(absPath) || program.getSourceFiles().find(f => f.fileName.endsWith(path.basename(filePath)));
@@ -76,22 +82,24 @@ function extractLiterals(
             return;
         }
 
-        // 💡 核心改动：用传入的 propName 去获取属性
-        const targetProp = type.getProperty(propName);
-        if (targetProp) {
-            const propDeclaration = targetProp.valueDeclaration || targetProp.declarations?.[0];
-            if (propDeclaration) {
-                const propType = checker.getTypeOfSymbolAtLocation(targetProp, propDeclaration);
+        // 联合成员级别的筛选（例如只保留 success: true 的分支）
+        if (memberFilter && !memberFilter(type)) return;
 
-                if (propType.isStringLiteral()) {
-                    literals.add(propType.value);
-                } else if (propType.isUnion()) {
-                    propType.types.forEach(pt => {
-                        if (pt.isStringLiteral()) literals.add(pt.value);
-                    });
-                }
-            }
+        const targetProp = type.getProperty(propName);
+        if (!targetProp) return;
+
+        const propDeclaration = targetProp.valueDeclaration || targetProp.declarations?.[0];
+        if (!propDeclaration) return;
+
+        const propType = checker.getTypeOfSymbolAtLocation(targetProp, propDeclaration);
+        if (propType.isStringLiteral()) {
+            literals.add(propType.value);
+        } else if (propType.isUnion()) {
+            propType.types.forEach(pt => {
+                if (pt.isStringLiteral()) literals.add(pt.value);
+            });
         }
+        // 非字面量（如裸 string）静默跳过，由调用方决定是否需要过滤掉整个成员
     }
 
     traverseType(targetType);
@@ -99,65 +107,118 @@ function extractLiterals(
 }
 
 /**
- * 💡 升级：生成包含 command 的新数组
+ * 判断某个联合成员是否带 `success: true` 字面量属性
+ *
+ * 布尔字面量类型在 TS 里是 intrinsic 类型，flags 带 BooleanLiteral，
+ * 具体取值看 intrinsicName（"true" / "false"）。
  */
-function generateCode(
-    rpcResponseTypes: string[],
-    rpcCommands: string[],
-    sessionTypes: string[]
-): string {
+function hasSuccessTrue(checker: ts.TypeChecker, memberType: ts.Type): boolean {
+    const prop = memberType.getProperty("success");
+    if (!prop) return false;
+    const decl = prop.valueDeclaration || prop.declarations?.[0];
+    if (!decl) return false;
+    const propType = checker.getTypeOfSymbolAtLocation(prop, decl);
+    return (
+        (propType.flags & ts.TypeFlags.BooleanLiteral) !== 0 &&
+        (propType as any).intrinsicName === "true"
+    );
+}
+
+interface GenInput {
+    /** stdout: RpcResponse.type */
+    rpcResponseTypes: string[];
+    /** stdout: RpcResponse.command（仅 success: true 分支） */
+    rpcResponseCommands: string[];
+    /** stdout: RpcExtensionUIRequest.type */
+    uiRequestTypes: string[];
+    /** stdout: RpcExtensionUIRequest.method */
+    uiRequestMethods: string[];
+    /** stdout: JsonAgentSessionEvent.type */
+    sessionEventTypes: string[];
+}
+
+/**
+ * 只生成 stdout 方向（pi -> 客户端）的运行时白名单。
+ *
+ * stdin 方向（RpcCommand / RpcExtensionUIResponse）不生成：
+ * 客户端接线时直接从 pi 包导入权威类型即可，没必要再复制一份。
+ * 同理也不再生成 `typeof X[number]` 这类派生类型声明。
+ */
+function generateCode(input: GenInput): string {
     const formatArray = (arr: string[]) => arr.map(s => `  "${s}",`).join("\n");
+
+    /** 生成单个常量数组声明 */
+    const arrayBlock = (doc: string, constName: string, arr: string[]) => {
+        const body = arr.length > 0 ? formatArray(arr) : "  // ⚠️ 未提取到任何字面量";
+        return `${doc}
+export const ${constName} = [
+${body}
+] as const;
+`;
+    };
 
     return `// ⚠️ 自动生成，请勿手动修改
 // 生成时间: ${new Date().toLocaleString()}
+// 数据来源: pi-coding-agent/dist/modes/rpc/rpc-types.d.ts
+//           pi-coding-agent/dist/modes/json-event.d.ts
+//
+
+import type {
+  JsonAgentSessionEvent,
+  RpcExtensionUIRequest,
+  RpcResponse,
+} from "@earendil-works/pi-coding-agent";
 
 // =========================================
-// 1. RpcResponse 相关
+//  stdout-type 
 // =========================================
 
-/** RpcResponse 的 type 字段字面量 (通常只有 "response") */
-export const RPC_RESPONSE_TYPES = [
-${formatArray(rpcResponseTypes)}
-] as const;
-export type RpcResponseType = typeof RPC_RESPONSE_TYPES[number];
+${arrayBlock('/** RpcResponse 的 type 字段字面量 (通常只有 "response") */', "RPC_RESPONSE_TYPES", input.rpcResponseTypes)}
+${arrayBlock("/** RpcExtensionUIRequest 的 type 字段字面量 (扩展 UI 请求，发生在 stdout 上) */", "EXTENSION_UI_REQUEST_TYPES", input.uiRequestTypes)}
+${arrayBlock("/** JsonAgentSessionEvent 的 type 字段字面量 (流式 session 事件) */", "JSON_AGENT_SESSION_EVENT_TYPES", input.sessionEventTypes)}
 
-/** RpcResponse 的 command 字段字面量 (具体业务分发) */
-export const RPC_COMMANDS = [
-${formatArray(rpcCommands)}
-] as const;
-export type RpcCommandType = typeof RPC_COMMANDS[number];
-
+/** 上面这个联合的运行时白名单 */
+export const PI_STDOUT_TYPES = [
+    ...RPC_RESPONSE_TYPES,
+    ...EXTENSION_UI_REQUEST_TYPES,
+    ...JSON_AGENT_SESSION_EVENT_TYPES,
+    ] as const;
+    
 // =========================================
-// 2. JsonAgentSessionEvent 相关
-// =========================================
-
-/** JsonAgentSessionEvent 的 type 字段字面量数组 */
-export const JSON_AGENT_SESSION_EVENT_TYPES = [
-${formatArray(sessionTypes)}
-] as const;
-export type JsonAgentSessionEventType = typeof JSON_AGENT_SESSION_EVENT_TYPES[number];
-
-// =========================================
-// 3. 联合与校验
+//   RpcResponse.command 和 RpcExtensionUIRequest.method
 // =========================================
 
-/** 两者联合的 Type */
-export type piPkgType = RpcResponseType | JsonAgentSessionEventType;
+${arrayBlock(`/**
+ * RpcResponse 的 command 字段字面量 —— 仅成功分支 (success: true)。
+ *
+ * ⚠️ 不包括失败分支 { type: "response"; command: string; success: false; error },
+ */`, "RPC_RESPONSE_COMMANDS", input.rpcResponseCommands)}
+ ${arrayBlock("/** RpcExtensionUIRequest 的 method 字段字面量 (UI 请求的九种形态) */", "EXTENSION_UI_REQUEST_METHODS", input.uiRequestMethods)}
 
-/** 两者联合的字符串数组 (用于运行时判断) */
-export const PI_RESPONSE_TYPES = [
-  ...RPC_RESPONSE_TYPES,
-  ...JSON_AGENT_SESSION_EVENT_TYPES,
-] as const;
+// =========================================
+//  检验 
+// =========================================
 
-/** 运行时校验：判断任意字符串是否属于 piResponseType */
-export function isPiResponseType(s: string): s is piPkgType {
-  return (PI_RESPONSE_TYPES as readonly string[]).includes(s);
+
+/** stdout 上可能出现的全部记录 type（以 pi 包的定义为权威） */
+type PiStdoutRecordType =
+      | RpcResponse["type"]
+      | RpcExtensionUIRequest["type"]
+      | JsonAgentSessionEvent["type"];
+      
+/** 运行时校验：该字符串是否可能是一条 stdout 记录 */
+export function isPiStdoutRecordType(s: string): s is PiStdoutRecordType {
+  return (PI_STDOUT_TYPES as readonly string[]).includes(s);
 }
 
-/** 运行时校验：判断是否为合法的 RpcCommand */
-export function isRpcCommand(s: string): s is RpcCommandType {
-  return (RPC_COMMANDS as readonly string[]).includes(s);
+/** 运行时校验：是否为合法的 RpcResponse.command（仅成功分支）。 */
+export function isRpcResponseCommand(s: string): boolean {
+  return (RPC_RESPONSE_COMMANDS as readonly string[]).includes(s);
+}
+
+/** 运行时校验：是否为合法的 RpcExtensionUIRequest.method */
+export function isExtensionUIRequestMethod(s: string): s is RpcExtensionUIRequest["method"] {
+  return (EXTENSION_UI_REQUEST_METHODS as readonly string[]).includes(s);
 }
 `;
 }
@@ -166,7 +227,7 @@ const programCli = new Command();
 
 programCli
     .name('gen-pi-types')
-    .description('基于 AST 生成 pi 的通信类型及数组')
+    .description('基于 AST 生成 pi RPC 协议 stdout 方向的运行时白名单')
     .version('1.0.0');
 
 programCli
@@ -177,29 +238,55 @@ programCli
         try {
             const program = createProgram();
             const checker = program.getTypeChecker();
+            const RPC_TYPES = pitypesrc[0];
+            const JSON_EVENT = pitypesrc[1];
 
-            console.log("🔍 正在解析 RpcResponse 的 type 和 command...");
-            // 提取 RpcResponse 的 type 字段
-            const rpcResponseTypes = extractLiterals(program, checker, pitypesrc[0], "RpcResponse", "type");
-            // 提取 RpcResponse 的 command 字段
-            const rpcCommands = extractLiterals(program, checker, pitypesrc[0], "RpcResponse", "command");
+            console.log("🔍 正在解析 RpcResponse (type / command)...");
+            const rpcResponseTypes = extractLiterals(program, checker, RPC_TYPES, "RpcResponse", "type");
+            // 关键：只取 success: true 的分支，把失败兜底分支（command: string）挑出去
+            const rpcResponseCommands = extractLiterals(
+                program, checker, RPC_TYPES, "RpcResponse", "command",
+                (member) => hasSuccessTrue(checker, member)
+            );
 
-            if (rpcCommands.length === 0) throw new Error("RpcResponse 没有提取到任何 command");
+            console.log("🔍 正在解析 RpcExtensionUIRequest (type / method)...");
+            const uiRequestTypes = extractLiterals(program, checker, RPC_TYPES, "RpcExtensionUIRequest", "type");
+            const uiRequestMethods = extractLiterals(program, checker, RPC_TYPES, "RpcExtensionUIRequest", "method");
 
-            console.log("🔍 正在解析 JsonAgentSessionEvent...");
-            const sessionTypes = extractLiterals(program, checker, pitypesrc[1], "JsonAgentSessionEvent", "type");
+            console.log("🔍 正在解析 JsonAgentSessionEvent (type)...");
+            const sessionEventTypes = extractLiterals(program, checker, JSON_EVENT, "JsonAgentSessionEvent", "type");
+
+            // 任何一组为空都说明 AST 提取失效，必须报错而非静默生成空集合
+            const extracted: Array<[string, string[]]> = [
+                ["RpcResponse.type", rpcResponseTypes],
+                ["RpcResponse.command(success)", rpcResponseCommands],
+                ["RpcExtensionUIRequest.type", uiRequestTypes],
+                ["RpcExtensionUIRequest.method", uiRequestMethods],
+                ["JsonAgentSessionEvent.type", sessionEventTypes],
+            ];
+            for (const [name, arr] of extracted) {
+                if (arr.length === 0) throw new Error(`${name} 没有提取到任何字面量`);
+            }
 
             console.log("📦 正在生成代码...");
-            const code = generateCode(rpcResponseTypes, rpcCommands, sessionTypes);
+            const code = generateCode({
+                rpcResponseTypes,
+                rpcResponseCommands,
+                uiRequestTypes,
+                uiRequestMethods,
+                sessionEventTypes,
+            });
 
             const outDir = path.dirname(DEFAULT_TS_PATH);
             fs.mkdirSync(outDir, { recursive: true });
             fs.writeFileSync(DEFAULT_TS_PATH, code, "utf8");
 
             console.log(`\n✅ 成功！提取结果:`);
-            console.log(`   - RpcResponse.type: ${rpcResponseTypes.length} 个`);
-            console.log(`   - RpcResponse.command: ${rpcCommands.length} 个`);
-            console.log(`   - JsonAgentSessionEvent.type: ${sessionTypes.length} 个`);
+            console.log(`   RpcResponse.type:              ${rpcResponseTypes.length} 个`);
+            console.log(`   RpcResponse.command(成功分支): ${rpcResponseCommands.length} 个`);
+            console.log(`   RpcExtensionUIRequest.type:    ${uiRequestTypes.length} 个`);
+            console.log(`   RpcExtensionUIRequest.method:  ${uiRequestMethods.length} 个`);
+            console.log(`   JsonAgentSessionEvent.type:    ${sessionEventTypes.length} 个`);
             console.log(`   - 输出文件: ${DEFAULT_TS_PATH}`);
         } catch (error: any) {
             console.error(`\n❌ 生成失败: ${error.message}`);

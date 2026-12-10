@@ -1,20 +1,18 @@
-import * as piout from "./pi-type-gen.js";
-import type { piPkgType } from "./pi-type-gen.js";
-import { localPiType } from "./pi-local.js"
-export * from "../../pub-type/pi-event.js";
-import { PiLocalType } from "../../pub-type/pi-event.js"
-export type {
-    RpcCommand,
-    RpcResponse,
-    RpcExtensionUIResponse,
-    JsonAgentSessionEvent,
-} from "@earendil-works/pi-coding-agent";
+import { PI_STDOUT_TYPES } from "./pi-type-gen.js";
+export * from "./pi-type-gen.js"
 
+import { PiLocalType } from "../../pub-type/pi-event.js"
+export * from "../../pub-type/pi-event.js";
+
+import { localPiType } from "./pi-local.js"
+
+
+export type piPkgType = (typeof PI_STDOUT_TYPES)[number];
 export type PiAllType = PiLocalType | piPkgType;
 
 /** pi的事件的type的数组值 */
 export const PI_ALL_TYPES = [
-    ...piout.PI_RESPONSE_TYPES,
+    ...PI_STDOUT_TYPES,
     ...localPiType
 ] as const
 /** 运行时校验:判断type字符是否合法 */
