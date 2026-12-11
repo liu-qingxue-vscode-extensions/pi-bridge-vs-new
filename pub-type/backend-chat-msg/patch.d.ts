@@ -1,9 +1,9 @@
 import { ToolData } from "./tool-block.js"
 import { CompactionReason } from "./compaction.js"
 // 将一个巨大的联合类型按一个字段的取值提出其中一个分支。
-export type PatchOf<K extends Patch["kind"]> = Extract<Patch,
+export type PatchOf<K extends ChatPatch["kind"]> = Extract<ChatPatch,
     { kind: K }>;
-export type Patch =
+export type ChatPatch =
     {
         kind: "startBubble";
         role: "user" | "assistant";

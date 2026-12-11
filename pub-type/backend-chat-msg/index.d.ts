@@ -11,7 +11,7 @@ export {
 //snapshot
 export { UiNotice, Usage } from "./snapshot.js"
 // patch
-export { Patch, PatchOf } from "./patch.js"
+export { ChatPatch as Patch, PatchOf } from "./patch.js"
 // commands
 export { PiCommand } from "./pi-cmd.js"
 // styleVars

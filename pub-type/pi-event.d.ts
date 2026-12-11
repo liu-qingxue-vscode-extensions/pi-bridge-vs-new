@@ -2,6 +2,7 @@ export type {
     RpcCommand,
     RpcResponse,
     RpcExtensionUIResponse,
+    RpcExtensionUIRequest,
     JsonAgentSessionEvent,
 } from "@earendil-works/pi-coding-agent";
 import type {
@@ -33,7 +34,11 @@ export type PiLocalEvent = {
 /** pi的`相关非标准事件`的type的联合类型 */
 export type PiLocalType = "pi_stdout_raw" | "pi_exit" | "pi_spawn_error" | "stderr";
 
-/**pi`标准输出`的事件类型 */
+/**pi`标准输出`的事件类型 
+ *   RpcResponse          - 命令回执({type:"response", command, success, ...})
+ *   JsonAgentSessionEvent - 事件流(message_update / tool_execution_end / ...)大头
+ *   RpcExtensionUIRequest - pi 扩展要求 UI 交互(select/confirm/input/notify)
+*/
 export type stdOutEvent = RpcResponse | JsonAgentSessionEvent | RpcExtensionUIResponse;
 
 /**pi`全部输出`的事件类型 */
