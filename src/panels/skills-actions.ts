@@ -24,7 +24,7 @@ import { resolveAgentDir } from "../pi/pi-env.js";
 import { readSkills } from "./skill-scan.js";
 import { deleteSessionFile } from "../pi/session-store.js";
 import { logError, logInfo, logWarn } from "../logger.js";
-import { toErrorMessage } from "../utils.js";
+import { toErrorMessage } from "../utils/fmt-err.js";
 
 export interface SkillsActionsDeps {
     /** 推给技能面板(宿主侧 panel.post )*/

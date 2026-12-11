@@ -2,7 +2,7 @@ import { vscode } from "./vscode.js";
 import { settingDefaults } from "./types/vs-settings.js";
 import type { SettingName, SettingTypeMap } from "./types/vs-settings.js";
 import { createVSLogger } from "./logger.js";
-import { schema } from "./util/simple-schema.js";
+import { schema } from "./utils/simple-schema.js";
 
 const log = createVSLogger("vs-settings")
 const SECTION = "pi-bridge";

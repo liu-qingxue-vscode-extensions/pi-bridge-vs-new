@@ -5,10 +5,17 @@ export interface UiNotice {
     level: string;
     time: number;
 }
+/**
+ * token 用量(来自 message_end / turn_end 的 message.usage)
+ * 实测字段:input / output / cacheRead / cacheWrite / reasoning / totalTokens / cost
+ * totalTokens = input + output + cacheRead + cacheWrite(正好是上下文占用量 )
+ */
 export interface Usage {
     input?: number;
     output?: number;
     cacheRead?: number;
+    cacheWrite?: number;
+    reasoning?: number;
     totalTokens?: number;
-    cost?: { total?: number };
+    cost?: { input?: number; output?: number; cacheRead?: number; cacheWrite?: number; total?: number };
 }

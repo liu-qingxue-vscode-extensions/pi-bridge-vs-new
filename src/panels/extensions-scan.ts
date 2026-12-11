@@ -5,8 +5,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { resolveAgentDir } from "../pi/pi-env.js";
 import { readSettings } from "../pi/settings.js";
-import { logDebug, logInfo } from "../logger.js";
-import { toErrorMessage } from "../utils.js";
+import { toErrorMessage } from "../utils/fmt-err.js";
+import { createVSLogger } from "../logger.js";
+
+const log = createVSLogger("extensions-scan")
 
 export function readInstalledExtensions(): { source: string; enabled: boolean }[] {
     const nm = path.join(resolveAgentDir(), "npm", "node_modules");
@@ -44,7 +46,7 @@ export function readInstalledExtensions(): { source: string; enabled: boolean }[
             }
         }
     } catch (err) {
-        logDebug(`读已装扩展失败: ${toErrorMessage(err)}`);
+        log.debug(`读已装扩展失败: ${toErrorMessage(err)}`);
     }
 
     // git: 开头的包(settings 里声明但不在 npm 目录 )也一并列出
@@ -52,6 +54,6 @@ export function readInstalledExtensions(): { source: string; enabled: boolean }[
         if (src.startsWith("git:")) out.push({ source: src, enabled: true });
     }
     out.sort((a, b) => a.source.localeCompare(b.source));
-    logInfo(`已装扩展:${out.length} 个(启用 ${out.filter((x) => x.enabled).length} )`);
+    log.info(`已装扩展:${out.length} 个(启用 ${out.filter((x) => x.enabled).length} )`);
     return out;
 }

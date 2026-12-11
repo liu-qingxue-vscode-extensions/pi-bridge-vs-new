@@ -22,11 +22,11 @@ import * as vscode from "vscode";
 import { existsSync } from "fs";
 import { readFile } from "fs/promises";
 import * as path from "path";
-import type { Block } from "../view/chat-types.js";
+import type { SnapBlock as Block } from "../types/back-type.js"
 import { reverseApplyPatch } from "../bridge/patch-reverse.js";
 import { registerVirtualDoc } from "../view/virtual-docs.js";
-import { logError, logInfo } from "../logger.js";
-
+import { createVSLogger } from "../logger.js";
+const log = createVSLogger("editor-open")
 /* ───────────────────────── 打开动作 ───────────────────────── */
 
 /** 把块里的 parts 拼成纯文本(用于虚拟文档兜底)*/
@@ -118,14 +118,14 @@ export async function openToolInEditor(blk: Block | undefined): Promise<void> {
             // showPreview(当前组)而不是 showPreviewToSide(会新开一组 用户不要 )
             const uri = registerVirtualDoc("压缩摘要.md", body, blk.compId ? `comp:${blk.compId}` : undefined);
             await vscode.commands.executeCommand("markdown.showPreview", uri);
-            logInfo("送去编辑器:压缩摘要 → Markdown 预览");
+            log.info("送去编辑器:压缩摘要 → Markdown 预览");
             return;
         }
 
         // ① 有真实文件路径的(read / write)→ 直接开真文件
         if ((tool === "read" || tool === "write") && typeof filePath === "string") {
             if (await openRealFile(filePath)) {
-                logInfo(`送去编辑器:${tool} → ${filePath}`);
+                log.info(`送去编辑器:${tool} → ${filePath}`);
                 return;
             }
             // 文件没了 → 落到虚拟文档兜底
@@ -133,7 +133,7 @@ export async function openToolInEditor(blk: Block | undefined): Promise<void> {
 
         // ② edit → 真 diff 视图
         if (tool === "edit" && (await openEditDiff(blk))) {
-            logInfo(`送去编辑器:edit → diff 视图(${filePath})`);
+            log.info(`送去编辑器:edit → diff 视图(${filePath})`);
             return;
         }
 
@@ -143,10 +143,10 @@ export async function openToolInEditor(blk: Block | undefined): Promise<void> {
         const uri = registerVirtualDoc(name, body || "(没有内容)");
         const doc = await vscode.workspace.openTextDocument(uri);
         await vscode.window.showTextDocument(doc, { preview: false });
-        logInfo(`送去编辑器:${tool} → 虚拟文档`);
+        log.info(`送去编辑器:${tool} → 虚拟文档`);
     } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        logError(`送去编辑器失败(${tool}): ${msg}`);
+        log.error(`送去编辑器失败(${tool}): ${msg}`);
         void vscode.window.showErrorMessage(`送去编辑器失败:${msg}`);
     }
 }

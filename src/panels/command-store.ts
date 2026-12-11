@@ -16,7 +16,7 @@
  *     这不是 pi 的配置 是我们扩展自己的界面配置
  *     (跟 skills.clickAction 同一套路 见 B31)
  */
-import * as vscode from "vscode";
+import { vscode } from "../vscode.js";
 
 /** 一个参数位(按钮需要填的东西 ) */
 export interface CmdField {

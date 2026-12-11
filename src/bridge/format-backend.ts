@@ -20,10 +20,12 @@ import type {
     JsonAgentSessionEvent,
 } from "@earendil-works/pi-coding-agent";
 import type { Patch as ChatPatch } from "../../pub-type/backend-chat-msg/patch.js";
-import type { Usage } from "../view/chat-types.js";
+import type { Usage } from "../types/back-type.js";
 // B39 诊断用(宿主侧 logger 依赖 vscode ⇒ 不能进 webview 包 这里只在宿主用)
-import { logDebug } from "../logger.js";
+import { createVSLogger } from "../logger.js";
 import { readToolExecutionEnd, readToolResultMessage } from "./tool-facts.js";
+
+const log = createVSLogger("fmt-b")
 
 /**
  * 后端输出的类型空间(我们讨论过的结论:pi 发给前端的一切都要包含进来)
@@ -99,7 +101,7 @@ const formatMap: Partial<Record<string, BackendFormatter>> = {
             // B40:字段提取收敛到 tool-facts(以前这里手写 ⇒ B39 漏了 details)
             const f = readToolResultMessage(message);
             if (!f.callId) return undefined;
-            logDebug(
+            log.debug(
                 `toolResult(message_start) 键=[${Object.keys(message ?? {}).join(",")}] ` +
                 `details=${f.details ? "有" : "无"}`,
             );

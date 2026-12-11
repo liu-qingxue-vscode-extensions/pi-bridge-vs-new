@@ -20,8 +20,8 @@
  *     那五个是[侧栏聊天页的自由按钮竖条]发的 不是配置页发的
  *     它们走 handleFrontendMessage (别搞混 )
  */
-import { logWarn } from "../logger.js";
-
+import { createVSLogger } from "../logger.js";
+const log = createVSLogger("command-host")
 export interface CommandHostDeps {
     /** 关掉配置页(取消 / 保存完成后 )*/
     closePanel: () => void;
@@ -46,7 +46,7 @@ export function createCommandHost(
                 const item = p?.item;
                 // 形状不对就直接丢 (真校验在 save 里 那儿会 normalize )
                 if (!item || typeof item.label !== "string") {
-                    logWarn("命令配置页:保存请求缺少 label 已忽略");
+                    log.warn("命令配置页:保存请求缺少 label 已忽略");
                     return;
                 }
                 void deps.save(item, typeof p?.parentId === "string" ? p.parentId : undefined);
@@ -55,7 +55,7 @@ export function createCommandHost(
 
             default:
                 // 不静默吞 (前端加了新消息忘在宿主接 → 输出面板能立刻看见 )
-                logWarn(`命令配置页:宿主没接的消息 kind=${kind}`);
+                log.warn(`命令配置页:宿主没接的消息 kind=${kind}`);
                 return;
         }
     };

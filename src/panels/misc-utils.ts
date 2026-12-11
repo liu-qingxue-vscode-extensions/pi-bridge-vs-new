@@ -6,7 +6,7 @@ import path from "node:path";
 import { resolveAgentDir } from "../pi/pi-env.js";
 import { readSettings } from "../pi/settings.js";
 import { logDebug, logWarn } from "../logger.js";
-import { toErrorMessage } from "../utils.js";
+import { toErrorMessage } from "../utils/fmt-err.js";
 
 export function readPiDefaults(): {
     model?: string;

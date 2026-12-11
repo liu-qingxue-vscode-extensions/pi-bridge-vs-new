@@ -9,7 +9,7 @@ import path from "node:path";
 import { resolveAgentDir } from "../pi/pi-env.js";
 import { readSettings } from "../pi/settings.js";
 import { logDebug } from "../logger.js";
-import { toErrorMessage } from "../utils.js";
+import { toErrorMessage } from "../utils/fmt-err.js";
 
 /** 模型目录里的一项 */
 export interface ModelEntry {

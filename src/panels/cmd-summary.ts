@@ -10,7 +10,8 @@
  *   实测下来那是无底洞:for/do/done,if/case,函数,heredoc,$(...)...
  *   修一个冒一个 用 AST 一次到位
  */
-import { logWarn } from "../logger.js";
+import { createVSLogger } from "../logger.js";
+const log = createVSLogger("cmd-summary")
 
 // B43:宿主打成 CJS(esbuild)后,require 就是标准的 CommonJS require
 //   原来用 createRequire(import.meta.url) 而 import.meta 在 CJS 里是 undefined
@@ -27,7 +28,7 @@ const PREFIX = new Set([
 ]);
 
 /** 显示名修正(`[` 其实就是 test 命令)*/
-const RENAME: Record<string, string> = { "[": "test", "[[" : "test" };
+const RENAME: Record<string, string> = { "[": "test", "[[": "test" };
 
 interface Node {
     type?: string;
@@ -84,7 +85,7 @@ export async function extractCommands(cmd: string): Promise<string[]> {
         walk(ast, out);
         return [...new Set(out.filter(Boolean))];
     } catch (err) {
-        logWarn(`命令解析失败(忽略): ${err instanceof Error ? err.message : String(err)}`);
+        log.warn(`命令解析失败(忽略): ${err instanceof Error ? err.message : String(err)}`);
         return [];
     }
 }

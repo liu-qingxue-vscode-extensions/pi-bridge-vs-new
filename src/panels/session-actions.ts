@@ -36,7 +36,7 @@ import {
 import type { ChatState } from "../view/chat-state.js";
 import { logDebug, logError, logInfo, logWarn } from "../logger.js";
 import { toErrorMessage } from "../utils.js";
-import { compactHome } from "../util/paths.js";
+import { compactHome } from "../utils/paths.js";
 import { vsSettings } from "../external-data/vs-settings.js";
 export interface SessionActionsDeps {
     /** pi 子进程客户端(启动 / 切换 / 分叉都靠它 )*/

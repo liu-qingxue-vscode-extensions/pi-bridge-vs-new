@@ -24,7 +24,7 @@ import { removeAuth as removeAuthEntry, setApiKey } from "../pi/auth.js";
 import { readModelCatalog } from "./model-catalog.js";
 import { needsRestartHint } from "./settings-utils.js";
 import { logError, logWarn } from "../logger.js";
-import { toErrorMessage } from "../utils.js";
+import { toErrorMessage } from "../utils/fmt-err.js";
 
 export interface SettingsActionsDeps {
     /** 重读磁盘 + 重推(= createSettingsPoster 的产物 )*/
@@ -117,9 +117,9 @@ export function createSettingsActions(deps: SettingsActionsDeps): SettingsAction
             deps.postSettings();
             void vscode.window.showInformationMessage(
                 "设置已保存 " +
-                    (needsRestartHint(values)
-                        ? "(部分项需重启 pi 生效 点输入区的 ⟳)"
-                        : ""),
+                (needsRestartHint(values)
+                    ? "(部分项需重启 pi 生效 点输入区的 ⟳)"
+                    : ""),
             );
         } catch (err) {
             logError(`保存设置失败: ${toErrorMessage(err)}`);
@@ -137,7 +137,7 @@ export function createSettingsActions(deps: SettingsActionsDeps): SettingsAction
             deps.postSettings(); // 回读重绘
             void vscode.window.showInformationMessage(
                 `已保存 ${provider} 的 API key ` +
-                    "(如果 pi 已在运行,需要重启 pi 才生效 )",
+                "(如果 pi 已在运行,需要重启 pi 才生效 )",
             );
         } catch (err) {
             logError(`保存 API key 失败: ${toErrorMessage(err)}`);

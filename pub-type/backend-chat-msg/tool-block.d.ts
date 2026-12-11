@@ -86,6 +86,6 @@ export type ToolData =
 *   (B39 就是这里和 ToolData 两份手写 ⇒ 漏传 details ⇒ diff 画不出来)
 */
 export interface SnapBlock extends ToolBlockFields, CompactionFields {
-    type: "compaction" | "tool" | "thinking";
+    type: "text" | "thinking" | "tool" | "compaction";
     text?: string;
 }

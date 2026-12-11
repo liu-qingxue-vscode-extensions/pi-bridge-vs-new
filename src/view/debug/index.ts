@@ -11,10 +11,10 @@ import path from "node:path";
 import os from "node:os";
 
 import { vscode } from "../../vscode.js";
-import { RingBuffer } from "../../util/ring-buffer.js";
+import { RingBuffer } from "../../utils/ring-buffer.js";
 import { vsSettings } from "../../vs-settings.js";
 import { loadWebviewHtml } from "../html-loader.js";
-import { formatStamp } from "../../util/format-stamp.js";
+import { formatStamp } from "../../utils/format-stamp.js";
 import { CollapseRule } from "./rule.js";
 import { PiAllEvent } from "../../../pub-type/pi-event.js";
 import { createVSLogger } from "../../logger.js";

@@ -7,7 +7,8 @@
  * 就这一个 因为它是纯只读的(没有输入 / 没有动作 )
  */
 import { logInfo, logWarn } from "../logger.js";
-
+import { createVSLogger } from "../logger.js";
+const log = createVSLogger("history-host")
 export interface HistoryHostDeps {
     /** 推样式变量(面板首次 ready 时要 否则默认折叠开关是死的 )*/
     postStyleVars: () => void;
