@@ -341,7 +341,7 @@ function applyPatch(patch: ApplyPatch): void {
 
         case "toolExecStart": {
             // 工具开始执行
-            const bubble = findTool(patch.callId as string);
+            const bubble = findTool(patch.callId);
             if (bubble) {
                 fillToolBubble(bubble, {
                     executing: true,

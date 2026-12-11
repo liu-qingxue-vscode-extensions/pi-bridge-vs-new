@@ -109,8 +109,8 @@ export function appendStopNote(reason: EndBubble["stopReason"]): void {
     const MAP: Record<string, { icon: string; text: string; cls: string }> = {
         length: { icon: "⚠", text: "输出达到长度上限,已截断", cls: "warn" },
         aborted: { icon: "■", text: "已中断", cls: "info" },
-        unknown: { icon: "???", text: "未知的错误导致中断", cls: "error" },
         error: { icon: "✖", text: "生成出错", cls: "error" },
+        unknown: { icon: "???", text: "未知的错误导致中断", cls: "error" },
     };
     const m = MAP[reason] ?? { icon: "•", text: reason, cls: "info" };
     const el = document.createElement("div");

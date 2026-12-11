@@ -11,12 +11,12 @@ export {
 //snapshot
 export { UiNotice, Usage } from "./snapshot.js"
 // patch
-export { ChatPatch as Patch, PatchOf } from "./patch.js"
+export { ChatPatch, PatchOf } from "./patch.js"
 // commands
 export { PiCommand } from "./pi-cmd.js"
 // styleVars
 export { StyleVarsName, toggle } from "./style-vars.js"
-import { CmdItem, ProposalItem, SnapBlock, Patch, UiNotice, Usage, PiCommand } from "./index";
+import { CmdItem, ProposalItem, SnapBlock, ChatPatch, UiNotice, Usage, PiCommand } from "./index";
 import { StyleVarsName, toggle } from "./style-vars.js"
 export type ChatMessage =
     { kind: "railCommands"; payload: CmdItem[] }
@@ -48,7 +48,7 @@ export type ChatMessage =
         }
     }
     //??????????
-    | { kind: "patch"; payload: Patch }
+    | { kind: "patch"; payload: ChatPatch }
     | {
         kind: "modelInfo"; payload: {
             model?: string;

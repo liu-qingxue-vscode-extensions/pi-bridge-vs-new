@@ -15,32 +15,31 @@
  * - 前端 → 后端(format-frontend):不认识 = 危险 → 抛错(别给 pi 发非法命令)
  */
 import type { stdOutEvent } from "../types/pi-type.js";
-import type { ChatPatch } from "../../pub-type/backend-chat-msg/patch.js";
+import type { BackMsg, ChatPatch, PatchOf } from "../types/back-type.js";
 import type { Usage } from "../types/back-type.js";
 // B39 诊断用(宿主侧 logger 依赖 vscode ⇒ 不能进 webview 包 这里只在宿主用)
 import { createVSLogger } from "../logger.js";
-import { readToolExecutionEnd, readToolResultMessage } from "./tool-facts.js";
 
 const log = createVSLogger("fmt-b")
 
 /**
  * 统一入口:后端对象 → 聊天渲染指令
- * 找不到处理器 → undefined(表示“这个事件与聊天渲染无关”)
+ * 找不到处理器 → false(表示“这个事件与聊天渲染无关”)
  */
-export function toChatPatch(raw: stdOutEvent, post: (msg: ChatPatch) => void): boolean {
-    const type = raw.type;
+export function toChatPatch(piEvent: stdOutEvent, post: (msg: ChatPatch) => void): boolean {
+    const type = piEvent.type;
     switch (type) {
         // 消息开始 → 新建气泡 / 填回工具结果
-        // user / assistant:建气泡(内容在 message.content 里)
-        // toolResult:不建气泡,而是按 toolCallId 填回对应的工具块
         // (视觉上它们要拼成一个“工具气泡”)
         case "message_start": {
-            const message = raw.message;
+            const message = piEvent.message;
             const role = message.role;
+            // user / assistant:建气泡(内容在 message.content 里)
             if (role === "user" || role === "assistant") {
                 post({ kind: "startBubble", role, text: extractText(message.content) });
                 return true
             }
+            // toolResult:不建气泡,而是按 toolCallId 填回对应的工具块
             if (role === "toolResult") {
                 message
                 // B40:字段提取收敛到 tool-facts(以前这里手写 ⇒ B39 漏了 details)
@@ -60,40 +59,49 @@ export function toChatPatch(raw: stdOutEvent, post: (msg: ChatPatch) => void): b
                 });
                 return true;
             }
-            return undefined;
+            return false;
         }
 
         case "message_update": {
             /** 流式更新 → 增量 / 工具块生命周期 */
-            const ev = (raw as {
-                assistantMessageEvent?: { type?: unknown; delta?: unknown; toolName?: unknown };
-            }).assistantMessageEvent;
-            const type = ev?.type;
+            const ev = piEvent.assistantMessageEvent;
+            const type = ev.type;
 
-            // 增量包(带 delta)
-            if (typeof ev?.delta === "string") {
-                if (type === "text_delta") return { kind: "append", block: "text", text: ev.delta };
-                if (type === "thinking_delta")
-                    return { kind: "append", block: "thinking", text: ev.delta };
-                if (type === "toolcall_delta") return { kind: "toolArgs", text: ev.delta };
+            // ===== 三个增量包(带 delta) ===========
+            if (type === "text_delta") {
+                post({ kind: "append", block: "text", text: ev.delta })
+                return true
+            };
+            if (type === "thinking_delta") {
+                post({ kind: "append", block: "thinking", text: ev.delta })
+                return true
+            }
+            if (type === "toolcall_delta") {
+                post({ kind: "toolArgs", text: ev.delta })
+                return true
             }
 
-            // 工具调用边界(RPC 模式下 toolcall_start 带 id + toolName)
-            const evId = (ev as { id?: unknown } | undefined)?.id;
-            if (type === "toolcall_start" && typeof ev?.toolName === "string" && typeof evId === "string") {
-                return { kind: "toolStart", name: ev.toolName, callId: evId };
+            //  工具调用边界(RPC 模式下 toolcall_start 带 id + toolName)
+            if (type === "toolcall_start") {
+                post({ kind: "toolStart", name: ev.toolName, callId: ev.id })
+                return true
             }
             // 参数拼完:直接取[解析好的对象](toolCall.arguments),交给前端渲染成键值对
             if (type === "toolcall_end") {
-                const toolCall = (ev as { toolCall?: { arguments?: unknown } } | undefined)?.toolCall;
-                return { kind: "toolEnd", args: toolCall?.arguments };
+                post({ kind: "toolEnd", args: ev.toolCall.arguments })
+                return true
             }
 
             // 思考边界(前端用它计时:正在思考... → 已思考(用时 X 秒))
-            if (type === "thinking_start") return { kind: "thinkStart" };
-            if (type === "thinking_end") return { kind: "thinkEnd" };
-
-            return undefined; // 其余边界包(*_start / *_end)暂不处理
+            if (type === "thinking_start") {
+                post({ kind: "thinkStart" })
+                return true
+            }
+            if (type === "thinking_end") {
+                post({ kind: "thinkEnd" })
+                return true
+            }
+            return false; // 其余边界包(*_start / *_end)暂不处理
         }
 
         case "tool_execution_start": {
@@ -108,65 +116,73 @@ export function toChatPatch(raw: stdOutEvent, post: (msg: ChatPatch) => void): b
              * tool_execution_update.partialResult 是[累积全文](实测 不是增量)
              *   → 前端每次[替换]而不是追加
              */
-            const ev = raw as { toolCallId?: unknown; toolName?: unknown };
-            if (typeof ev.toolCallId !== "string") return undefined;
-            return {
+            const ev = piEvent;
+            post({
                 kind: "toolExecStart",
                 callId: ev.toolCallId,
-                name: typeof ev.toolName === "string" ? ev.toolName : "",
-            };
+                // args: { toolName: ev.toolName },
+            })
+            return true;
         }
         case "tool_execution_update": {
-            const ev = raw as { toolCallId?: unknown; partialResult?: { content?: unknown } };
-            if (typeof ev.toolCallId !== "string") return undefined;
-            return {
+            const ev = piEvent;
+            post({
                 kind: "toolExecUpdate",
                 callId: ev.toolCallId,
                 // 结构与 toolResult.message.content [完全同构]→ 渲染层可复用
-                parts: Array.isArray(ev.partialResult?.content) ? ev.partialResult.content : [],
-            };
+                args: { partialParts: ev.partialResult.content },
+            });
+            return true
         }
         case "tool_execution_end": {
             // B40:同上,走统一读取器(这里没有 content 渲染用 toolResult 消息那份)
-            const f = readToolExecutionEnd(raw);
-            if (!f.callId) return undefined;
-            return {
+            const f = (piEvent);
+            post({
                 kind: "toolExecEnd",
-                callId: f.callId,
-                isError: f.isError,
-                details: f.details,
-            };
+                callId: f.toolCallId,
+                args: {
+                    resultIsError: f.isError,
+                    details: f.result.details,
+                }
+            })
+            return true
         }
 
         /** 消息结束 → 封口气泡(工具结果不需要,它已在 message_start 填回去了) */
         case "message_end": {
-            const m = (raw as {
-                message?: {
-                    role?: unknown;
-                    stopReason?: unknown;
-                    usage?: Usage;
-                    model?: unknown;
-                };
-            }).message;
-            const role = m?.role;
-            if (role !== "user" && role !== "assistant") return undefined;
+            const m = piEvent.message;
+            const role = m.role;
+            if (role !== "user" && role !== "assistant") return false;
             // 只把[用户需要知道的]异常带出来:length(截断)/ aborted(中断)
-            //
+
             // [为什么不带 error?]实测(test_date/pi-debug-1.json):
             //   pi 在自动重试时,会对[每一次失败的尝试]都发一条
             //   message_end(stopReason="error"),且内容为空(len=0)
             //   这些是中间产物 → 它们的错误已经由 auto_retry 气泡呈现
             //   若再挂“生成出错”,它会贴到[上一条正常回复]底部
-            const sr = typeof m?.stopReason === "string" ? m.stopReason : undefined;
-            const abnormal = sr === "length" || sr === "aborted" ? sr : undefined;
-            return {
-                kind: "endBubble",
-                role,
-                stopReason: abnormal,
-                // token 用量 + 模型名(顶部状态栏的数据源 )
-                usage: m?.usage,
-                model: typeof m?.model === "string" ? m.model : undefined,
-            };
+
+            // 这里有stopReason
+            let abnormal: PatchOf<"endBubble">["stopReason"]
+            if (role === "assistant") {
+                const sr = m.stopReason;
+                abnormal = sr === "length" || sr === "aborted" ? sr : "unknown";
+                post({
+                    kind: "endBubble",
+                    stopReason: abnormal,
+                    // token 用量 + 模型名(顶部状态栏的数据源 )
+                    usage: m.usage,
+                    model: m.model,
+                })
+            } else {
+                abnormal = "unknown";
+                post({
+                    kind: "endBubble",
+                    stopReason: abnormal,
+                    // token 用量 + 模型名(顶部状态栏的数据源 )
+                    usage: {},
+                })
+            }
+            return true;
         }
 
         /**
@@ -175,7 +191,10 @@ export function toChatPatch(raw: stdOutEvent, post: (msg: ChatPatch) => void): b
          * - agent_settled:彻底空闲(重试/队列都空了)→ idle
          * (agent_end 不单独处理:它后面几乎总跟 settled)
          */
-        case "agent_start": return { kind: "agentState", state: "working" }
+        case "agent_start": {
+            post({ kind: "agentState", state: "working" })
+            return true
+        }
         case "agent_settled": return { kind: "agentState", state: "idle" }
 
         /**
@@ -254,7 +273,7 @@ export function toChatPatch(raw: stdOutEvent, post: (msg: ChatPatch) => void): b
          *   auto_retry_end:   { success, attempt, finalError }
          */
         case "auto_retry_start": {
-            const ev = raw as {
+            const ev = piEvent as {
                 attempt?: unknown;
                 maxAttempts?: unknown;
                 delayMs?: unknown;
@@ -269,7 +288,7 @@ export function toChatPatch(raw: stdOutEvent, post: (msg: ChatPatch) => void): b
             };
         }
         case "auto_retry_end": {
-            const ev = raw as { success?: unknown; attempt?: unknown; finalError?: unknown };
+            const ev = piEvent as { success?: unknown; attempt?: unknown; finalError?: unknown };
             return {
                 kind: "retryNotice",
                 attempt: typeof ev.attempt === "number" ? ev.attempt : undefined,
@@ -290,7 +309,7 @@ export function toChatPatch(raw: stdOutEvent, post: (msg: ChatPatch) => void): b
          *   目前样本里没出现过;以后遇到再扩展 )
          */
         case "extension_ui_request": {
-            const ev = raw as { method?: unknown; message?: unknown; notifyType?: unknown };
+            const ev = piEvent as { method?: unknown; message?: unknown; notifyType?: unknown };
             if (ev.method !== "notify") return undefined;
             const text = typeof ev.message === "string" ? ev.message.trim() : "";
             if (!text) return undefined;
@@ -307,7 +326,7 @@ export function toChatPatch(raw: stdOutEvent, post: (msg: ChatPatch) => void): b
          *   一律当 error 会干扰用户判断;用 warn(黄)更中性
          */
         case "stderr": {
-            const ev = raw as { text?: unknown };
+            const ev = piEvent as { text?: unknown };
             const text = typeof ev.text === "string" ? ev.text.trim() : "";
             if (!text) return undefined;
             return { kind: "notice", text, level: "warn" };

@@ -17,6 +17,7 @@
  * 以后 pi 改字段名 / 加字段 ⇒ 只改这里 ⇒ 不可能只改一半
  */
 
+import { ChatPatch, PatchOf } from "../types/back-type.js"
 /** 工具结果里我们关心的那几个字段(语义统一,与通道无关)*/
 export interface ToolResultFacts {
     callId: string | undefined;
@@ -48,27 +49,5 @@ export function readToolResultMessage(message: unknown): ToolResultFacts {
     };
 }
 
-/**
- * 读[执行结束型](tool_execution_end 事件)
- *
- * 形状不同:内容和错误在顶层 details 却埋在 result 里
- *   (实测:pi 的 tool_execution_end = { toolCallId, toolName, isError, result: { content, details } })
- * 注意这里[没有 content]:执行结束的 content 与随后 toolResult 消息重复
- *   实际渲染用的是 toolResult 消息那份 这里只取 details + isError
- */
-export function readToolExecutionEnd(ev: unknown): {
-    callId: string | undefined;
-    isError: boolean;
-    details: unknown;
-} {
-    const e = ev as {
-        toolCallId?: unknown;
-        isError?: unknown;
-        result?: { details?: unknown };
-    } | null;
-    return {
-        callId: typeof e?.toolCallId === "string" ? e.toolCallId : undefined,
-        isError: e?.isError === true,
-        details: e?.result?.details,
-    };
-}
+
+

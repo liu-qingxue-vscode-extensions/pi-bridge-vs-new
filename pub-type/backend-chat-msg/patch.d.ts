@@ -25,7 +25,7 @@ export type ChatPatch =
             cost?: { total?: number };
         };
         /** 没用????? */
-        model: string;
+        model?: string;
     }
     | {
         kind: "retryNotice";
@@ -65,13 +65,13 @@ export type ChatPatch =
             tokensAfter?: number;
         }
     }
-    | { kind: "toolStart"; callId: string; name: string }
     | { kind: "thinkStart" }
     | { kind: "thinkEnd" }
-    | { kind: "toolArgs"; text: string }
+    | { kind: "toolStart"; callId: string; name: string }
     | { kind: "toolEnd"; args: ToolData }
+    | { kind: "toolArgs"; text: string }
     | { kind: "toolResult"; callId: string; args: ToolData }
-    | { kind: "toolExecStart"; callId: string; args: ToolData }
+    | { kind: "toolExecStart"; callId: string; args?: ToolData }
     | { kind: "toolExecUpdate"; callId: string; args: ToolData }
     | { kind: "toolExecEnd"; callId: string; args: ToolData }
     | {
