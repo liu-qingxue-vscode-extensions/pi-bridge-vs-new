@@ -38,6 +38,26 @@ export type ChatPatch =
             final?: boolean;
             success?: boolean;
         }
+    } | {
+        kind: "retryNoticeTrue";
+        /** retryNotice 补丁的字段 */
+        retryPatch: {
+            attempt: number;
+            maxAttempts: number;
+            delayMs: number;
+            message: string;
+            final: boolean;
+            success: boolean;
+        }
+    } | {
+        kind: "retryNoticeFalse";
+        /** retryNotice 补丁的字段 */
+        retryPatch: {
+            attempt: number;
+            maxAttempts: number;
+            delayMs: number;
+            message: string;
+        }
     }
     | {
         kind: "compactionBubble";

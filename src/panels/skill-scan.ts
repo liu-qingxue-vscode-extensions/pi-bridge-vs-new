@@ -8,8 +8,11 @@
 import fs, { existsSync } from "node:fs";
 import path from "node:path";
 import { resolveAgentDir } from "../pi/pi-env.js";
-import { logDebug, logInfo } from "../logger.js";
+import { createVSLogger } from "../logger.js";
 import { toErrorMessage } from "../utils/fmt-err.js";
+
+const log = createVSLogger("skill-scan")
+
 
 /** 技能条目 */
 export interface SkillEntry {
@@ -108,10 +111,10 @@ export function readSkills(): { dir: string; skills: SkillEntry[] } {
             }
         }
     } catch (err) {
-        logDebug(`扫扩展技能失败: ${toErrorMessage(err)}`);
+        log.debug(`扫扩展技能失败: ${toErrorMessage(err)}`);
     }
 
     out.sort((a, b) => a.name.localeCompare(b.name));
-    logInfo(`技能:${out.length} 个(` + out.map((s) => s.name).join(", ") + `)`);
+    log.info(`技能:${out.length} 个(` + out.map((s) => s.name).join(", ") + `)`);
     return { dir: userDir, skills: out };
 }

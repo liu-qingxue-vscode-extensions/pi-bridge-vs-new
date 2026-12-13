@@ -17,7 +17,10 @@
  */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { logInfo, logWarn } from "../logger.js";
+import { createVSLogger } from "../logger.js";
+
+const log = createVSLogger("pi/version-check")
+
 
 const execFileAsync = promisify(execFile);
 
@@ -33,7 +36,7 @@ export async function fetchLatestVersion(pkg: string, timeoutMs = 20000): Promis
         return v || undefined;
     } catch (err) {
         // 失败是[正常]的 (离线 / 代理挂了 )不打扰用户
-        logWarn(`版本检测失败(忽略): ${(err as Error).message.split("\n")[0]}`);
+        log.warn(`版本检测失败(忽略): ${(err as Error).message.split("\n")[0]}`);
         return undefined;
     }
 }
@@ -68,6 +71,6 @@ export async function checkPiVersion(
     const latest = await fetchLatestVersion(pkg);
     if (!latest) return { current, hasUpdate: false };
     const hasUpdate = compareVersion(latest, current) > 0;
-    logInfo(`版本检测:本地 ${current} · npm 最新 ${latest} · ${hasUpdate ? "有新版 " : "已是最新 "}`);
+    log.info(`版本检测:本地 ${current} · npm 最新 ${latest} · ${hasUpdate ? "有新版 " : "已是最新 "}`);
     return { current, latest, hasUpdate };
 }

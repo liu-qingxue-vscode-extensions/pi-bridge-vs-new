@@ -23,8 +23,11 @@ import { setByPath } from "../pi/settings-schema.js";
 import { removeAuth as removeAuthEntry, setApiKey } from "../pi/auth.js";
 import { readModelCatalog } from "./model-catalog.js";
 import { needsRestartHint } from "./settings-utils.js";
-import { logError, logWarn } from "../logger.js";
+import { createVSLogger } from "../logger.js";
 import { toErrorMessage } from "../utils/fmt-err.js";
+
+const log = createVSLogger("settings-actions")
+
 
 export interface SettingsActionsDeps {
     /** 重读磁盘 + 重推(= createSettingsPoster 的产物 )*/
@@ -98,7 +101,7 @@ export function createSettingsActions(deps: SettingsActionsDeps): SettingsAction
                         // 只给了 id(无 provider)→ 只写模型
                         patch.defaultModel = v;
                     } else {
-                        logWarn(`默认模型:目录里找不到 "${v}" 本次不写入 `);
+                        log.warn(`默认模型:目录里找不到 "${v}" 本次不写入 `);
                     }
                     continue;
                 }
@@ -122,7 +125,7 @@ export function createSettingsActions(deps: SettingsActionsDeps): SettingsAction
                     : ""),
             );
         } catch (err) {
-            logError(`保存设置失败: ${toErrorMessage(err)}`);
+            log.error(`保存设置失败: ${toErrorMessage(err)}`);
             void vscode.window.showErrorMessage(`保存设置失败:${toErrorMessage(err)}`);
         }
     };
@@ -140,7 +143,7 @@ export function createSettingsActions(deps: SettingsActionsDeps): SettingsAction
                 "(如果 pi 已在运行,需要重启 pi 才生效 )",
             );
         } catch (err) {
-            logError(`保存 API key 失败: ${toErrorMessage(err)}`);
+            log.error(`保存 API key 失败: ${toErrorMessage(err)}`);
             void vscode.window.showErrorMessage(`保存失败:${toErrorMessage(err)}`);
         }
     };
@@ -158,7 +161,7 @@ export function createSettingsActions(deps: SettingsActionsDeps): SettingsAction
             deps.postSettings();
             void vscode.window.showInformationMessage(`已删除 ${provider} 的凭据 `);
         } catch (err) {
-            logError(`删除凭据失败: ${toErrorMessage(err)}`);
+            log.error(`删除凭据失败: ${toErrorMessage(err)}`);
             void vscode.window.showErrorMessage(`删除失败:${toErrorMessage(err)}`);
         }
     };

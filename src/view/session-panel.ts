@@ -16,7 +16,7 @@
  *                exportSession / importSession / deleteSession
  */
 import * as vscode from "vscode";
-import { loadWebviewHtml } from "../external-data/html-loader.js";
+import { loadWebviewHtml } from "./html-loader.js";
 import { classNamesFromVars, readStyleVars, styleVarsToCss } from "./style-config.js";
 
 export class SessionPanel {

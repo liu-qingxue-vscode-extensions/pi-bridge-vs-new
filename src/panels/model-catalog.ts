@@ -8,8 +8,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { resolveAgentDir } from "../pi/pi-env.js";
 import { readSettings } from "../pi/settings.js";
-import { logDebug } from "../logger.js";
+import { createVSLogger } from "../logger.js";
 import { toErrorMessage } from "../utils/fmt-err.js";
+
+const log = createVSLogger("model-catalog")
 
 /** 模型目录里的一项 */
 export interface ModelEntry {
@@ -54,7 +56,7 @@ export function readModelCatalog(): { provider: string; id: string; name?: strin
         };
         for (const [prov, v] of Object.entries(d.providers ?? {})) addFrom(prov, v.models);
     } catch (err) {
-        logDebug(`读 models.json 失败: ${toErrorMessage(err)}`);
+        log.debug(`读 models.json 失败: ${toErrorMessage(err)}`);
     }
 
     // ② models-store.json(pi 的内置目录 没有 providers 包装)
@@ -68,10 +70,10 @@ export function readModelCatalog(): { provider: string; id: string; name?: strin
             if (v && typeof v === "object" && !Array.isArray(v)) addFrom(prov, v.models);
         }
     } catch (err) {
-        logDebug(`读 models-store.json 失败: ${toErrorMessage(err)}`);
+        log.debug(`读 models-store.json 失败: ${toErrorMessage(err)}`);
     }
 
-    logDebug(`模型目录(合并两个文件):${out.length} 个 · ${[...new Set(out.map((m) => m.provider))].length} 个供应商`);
+    log.debug(`模型目录(合并两个文件):${out.length} 个 · ${[...new Set(out.map((m) => m.provider))].length} 个供应商`);
     return out;
 }
 

@@ -28,7 +28,7 @@ import type {
 } from "../types/pi-type.js";
 import type { PiStartError } from "../types/view-event-type.js";
 import { OwnRpcClient } from "./rpc-client.js";
-import { vsSettings } from "../external-data/vs-settings.js";
+import { vsSettings } from "../vs-settings.js";
 
 const log = createVSLogger("pi-client")
 export class PiClient {

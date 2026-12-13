@@ -8,17 +8,19 @@
  * [迭代方向]
  * 随着调试板里的数据被逐个"消灭",这里会逐步长出真正的 UI 渲染.
  */
-import { logInfo } from "../logger.js";
 import { openToolInEditor } from "../panels/editor-open.js";
 import * as vscode from "vscode";
-import { loadWebviewHtml } from "../external-data/html-loader.js";
+import { loadWebviewHtml } from "./html-loader.js";
 import { readStyleVars, styleVarsToCss, classNamesFromVars, onStyleChange } from "./style-config.js";
 import { getModelContextWindowsObject } from "../pi/model-limits.js";
 import { getCurrentTheme } from "../pi/theme-loader.js";
 // B32 图标排查要用日志
-import { logDebug, logWarn } from "../logger.js";
-import type { FrontendMessage } from "../bridge/format-frontend.js";
+import { createVSLogger } from "../logger.js";
+import type { FrontendMessage } from "../../pub-type/frontend-msg.js";
 import type { ChatState } from "./chat-state.js";
+
+const log = createVSLogger("chat-view")
+
 
 export class ChatView implements vscode.WebviewViewProvider {
     /** 视图 id:必须和 package.json 的 contributes.views 里声明的一致 */
@@ -94,14 +96,14 @@ export class ChatView implements vscode.WebviewViewProvider {
         //     (原话:“你说你设了 设上了吗?”)
         try {
             const roots = webviewView.webview.options.localResourceRoots ?? [];
-            logDebug(
+            log.debug(
                 `webview 白名单(${roots.length} 个):\n` +
                 roots.map((u) => `  · ${u.fsPath}`).join("\n"),
             );
-            logDebug(`globalStorage 应该是:${this.globalStorageUri.fsPath}`);
-            logDebug(`webview.cspSource = ${webviewView.webview.cspSource}`);
+            log.debug(`globalStorage 应该是:${this.globalStorageUri.fsPath}`);
+            log.debug(`webview.cspSource = ${webviewView.webview.cspSource}`);
         } catch (err) {
-            logWarn(`读白名单失败:${String(err)}`);
+            log.warn(`读白名单失败:${String(err)}`);
         }
         // 从 media/chat.html 读取 + 注入 CSP nonce + 注入样式变量
         // B32:把开关类也[静态写好]否则首屏居中/折叠全部失效
@@ -152,7 +154,7 @@ export class ChatView implements vscode.WebviewViewProvider {
                 const compId = (msg as { compId?: unknown }).compId;
                 if (typeof compId === "string") {
                     const blk = this.chatState.findCompactionBlock(compId);
-                    logInfo(`宿主收到 openCompaction:compId=${compId} 找到=${!!blk}`);
+                    log.info(`宿主收到 openCompaction:compId=${compId} 找到=${!!blk}`);
                     void openToolInEditor(blk);
                 }
                 return;
@@ -160,10 +162,10 @@ export class ChatView implements vscode.WebviewViewProvider {
 
             if (kind === "openInEditor") {
                 const callId = (msg as { callId?: unknown }).callId;
-                logInfo(`宿主收到 openInEditor:callId=${String(callId)}`);
+                log.info(`宿主收到 openInEditor:callId=${String(callId)}`);
                 if (typeof callId === "string") {
                     const blk = this.chatState.findToolBlock(callId);
-                    logInfo(`  找到块:${blk ? `${blk.toolName}(args=${JSON.stringify(blk.args)?.slice(0, 60)})` : "没找到"}`);
+                    log.info(`  找到块:${blk ? `${blk.toolName}(args=${JSON.stringify(blk.args)?.slice(0, 60)})` : "没找到"}`);
                     void openToolInEditor(blk);
                 }
                 return;

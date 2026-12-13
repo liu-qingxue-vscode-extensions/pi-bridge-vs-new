@@ -5,9 +5,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { resolveAgentDir } from "../pi/pi-env.js";
 import { readSettings } from "../pi/settings.js";
-import { logDebug, logWarn } from "../logger.js";
+import { createVSLogger } from "../logger.js";
 import { toErrorMessage } from "../utils/fmt-err.js";
-
+const log = createVSLogger("misc-utils")
 export function readPiDefaults(): {
     model?: string;
     provider?: string;
@@ -23,7 +23,7 @@ export function readPiDefaults(): {
                 typeof d.defaultThinkingLevel === "string" ? d.defaultThinkingLevel : undefined,
         };
     } catch (err) {
-        logDebug(`读 settings.json 默认值失败(忽略): ${toErrorMessage(err)}`);
+        log.debug(`读 settings.json 默认值失败(忽略): ${toErrorMessage(err)}`);
         return {};
     }
 }

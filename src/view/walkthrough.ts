@@ -18,7 +18,10 @@
 import * as vscode from "vscode";
 import * as path from "node:path";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { logInfo, logWarn } from "../logger.js";
+import { createVSLogger } from "../logger.js";
+
+const log = createVSLogger("view/walkthrough")
+
 
 const CONTROLLER_ID = "pi-bridge-tour";
 const TOUR_DIR = ".pi-tours";
@@ -266,7 +269,7 @@ export class Walkthrough implements vscode.Disposable {
         this.dropOrphanFrames(index, oldSteps);
 
         this.saveIndex(index);
-        logInfo(
+        log.info(
             `讲解已${existing ? "覆盖" : "保存"}:${payload.title}(${frames.length} 帧,涉及 ${new Set(frames.map((f) => f.file)).size} 个文件)`,
         );
         return this.play(tourId);
@@ -462,7 +465,7 @@ export class Walkthrough implements vscode.Disposable {
         if (startStepId) {
             const at = tour.steps.indexOf(startStepId);
             if (at < 0) {
-                logWarn(`返回点 ${startStepId} 已不在剧本 ${tour.title} 里,从头开始`);
+                log.warn(`返回点 ${startStepId} 已不在剧本 ${tour.title} 里,从头开始`);
             } else {
                 idx = at;
             }
@@ -573,7 +576,7 @@ export class Walkthrough implements vscode.Disposable {
                 vscode.TextEditorRevealType.InCenterIfOutsideViewport,
             );
         } catch (err) {
-            logWarn(`打开 ${frame.file} 失败:${String(err)}`);
+            log.warn(`打开 ${frame.file} 失败:${String(err)}`);
         }
 
         this.status.text = `$(book) ${tour.title} ${p.index + 1}/${tour.steps.length}`;
@@ -700,7 +703,7 @@ export class Walkthrough implements vscode.Disposable {
             writeFileSync(this.indexPath(), JSON.stringify(index, null, 2) + "\n", "utf8");
             this.rebuildEdgeIndex(index);
         } catch (err) {
-            logWarn(`写剧本索引失败:${String(err)}`);
+            log.warn(`写剧本索引失败:${String(err)}`);
         }
     }
 

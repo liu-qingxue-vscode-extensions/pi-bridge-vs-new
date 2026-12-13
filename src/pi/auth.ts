@@ -22,7 +22,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { resolveAgentDir } from "./pi-env.js";
-import { logInfo, logWarn } from "../logger.js";
+import { createVSLogger } from "../logger.js";
+
+const log = createVSLogger("auth")
+
 
 export function authPath(): string {
     return path.join(resolveAgentDir(), "auth.json");
@@ -51,7 +54,7 @@ function readRaw(): Record<string, unknown> {
         return {};
     } catch (err) {
         const e = err as NodeJS.ErrnoException;
-        if (e.code !== "ENOENT") logWarn(`读 auth.json 失败: ${e.message}`);
+        if (e.code !== "ENOENT") log.warn(`读 auth.json 失败: ${e.message}`);
         return {};
     }
 }
@@ -116,7 +119,7 @@ export function setApiKey(provider: string, key: string): void {
     raw[p] = { ...(typeof cur === "object" && cur ? cur : {}), type: "api_key", key: k };
     writeRaw(raw);
     // 只记 provider 绝不记 key
-    logInfo(`auth.json 已写入 api_key:${p}`);
+    log.info(`auth.json 已写入 api_key:${p}`);
 }
 
 /**
@@ -140,7 +143,7 @@ export function removeAuth(provider: string): void {
     }
     delete raw[provider];
     writeRaw(raw);
-    logInfo(`auth.json 已删除凭据:${provider}(= 登出 )`);
+    log.info(`auth.json 已删除凭据:${provider}(= 登出 )`);
 }
 
 /** 原子写(和 settings.ts 同一套 )*/
@@ -158,7 +161,7 @@ function writeRaw(data: Record<string, unknown>): void {
         }
         fs.renameSync(tmp, file);
     } catch (err) {
-        logWarn(`写 auth.json 失败: ${(err as Error).message}`);
+        log.warn(`写 auth.json 失败: ${(err as Error).message}`);
         try {
             fs.unlinkSync(tmp);
         } catch {

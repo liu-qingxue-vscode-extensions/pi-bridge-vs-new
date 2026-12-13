@@ -6,7 +6,6 @@
  *
  * 就这一个 因为它是纯只读的(没有输入 / 没有动作 )
  */
-import { logInfo, logWarn } from "../logger.js";
 import { createVSLogger } from "../logger.js";
 const log = createVSLogger("history-host")
 export interface HistoryHostDeps {
@@ -24,12 +23,12 @@ export function createHistoryHost(
 ): (kind: string, payload?: unknown) => void {
     return (kind) => {
         if (kind === "ready") {
-            logInfo("完整历史面板:收到 ready ⇒ 推配置 + 全量历史");
+            log.info("完整历史面板:收到 ready ⇒ 推配置 + 全量历史");
             // 先推配置(默认折叠 / 折叠规则都在里面 )
             deps.postStyleVars();
             deps.renderFullHistory();
             return;
         }
-        logWarn(`完整历史面板:宿主没接的消息 kind=${kind}`);
+        log.warn(`完整历史面板:宿主没接的消息 kind=${kind}`);
     };
 }

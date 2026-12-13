@@ -23,8 +23,11 @@ import * as path from "node:path";
 import { resolveAgentDir } from "../pi/pi-env.js";
 import { readSkills } from "./skill-scan.js";
 import { deleteSessionFile } from "../pi/session-store.js";
-import { logError, logInfo, logWarn } from "../logger.js";
+import { createVSLogger } from "../logger.js";
 import { toErrorMessage } from "../utils/fmt-err.js";
+
+const log = createVSLogger("skills-actions")
+
 
 export interface SkillsActionsDeps {
     /** 推给技能面板(宿主侧 panel.post )*/
@@ -63,7 +66,7 @@ export function createSkillsActions(deps: SkillsActionsDeps): SkillsActions {
             const visible = data.skills.filter((x) => !hidden.has(x.name));
             deps.post("skills", { ...data, skills: visible, clickAction });
         } catch (err) {
-            logError(`扫技能失败: ${toErrorMessage(err)}`);
+            log.error(`扫技能失败: ${toErrorMessage(err)}`);
         }
     };
 
@@ -78,7 +81,7 @@ export function createSkillsActions(deps: SkillsActionsDeps): SkillsActions {
     const openFile = async (name: string, reveal: boolean): Promise<void> => {
         const hit = readSkills().skills.find((x) => x.name === name);
         if (!hit?.path) {
-            logWarn(`打开技能文件:找不到 ${name}`);
+            log.warn(`打开技能文件:找不到 ${name}`);
             return;
         }
         const uri = vscode.Uri.file(hit.path);
@@ -127,10 +130,10 @@ export function createSkillsActions(deps: SkillsActionsDeps): SkillsActions {
         const dir = path.dirname(hit.path);
         const r = await deleteSessionFile(dir);
         if (r.ok) {
-            logInfo(`删除技能:${name}(${r.method})`);
+            log.info(`删除技能:${name}(${r.method})`);
             deps.post("skillToast", { text: `已删除:${name}` });
         } else {
-            logError(`删除技能失败:${r.error}`);
+            log.error(`删除技能失败:${r.error}`);
             deps.post("skillToast", { text: `删除失败:${r.error}`, err: true });
         }
         await refresh();
@@ -199,13 +202,13 @@ export function createSkillsActions(deps: SkillsActionsDeps): SkillsActions {
                 ].join("\n"),
                 "utf8",
             );
-            logInfo(`新建技能:${file}`);
+            log.info(`新建技能:${file}`);
             // 直接打开让它开写
             await vscode.window.showTextDocument(vscode.Uri.file(file), { preview: false });
             deps.post("skillToast", { text: `已创建:${name.trim()}(改完保存即可 )` });
             await refresh();
         } catch (err) {
-            logError(`新建技能失败:${toErrorMessage(err)}`);
+            log.error(`新建技能失败:${toErrorMessage(err)}`);
             deps.post("skillToast", { text: `新建失败:${toErrorMessage(err)}`, err: true });
         }
     };
@@ -220,14 +223,14 @@ export function createSkillsActions(deps: SkillsActionsDeps): SkillsActions {
     const insertToChat = (name: string): void => {
         const hit = readSkills().skills.find((x) => x.name === name);
         if (!hit?.path) {
-            logWarn(`技能注入:找不到 ${name}`);
+            log.warn(`技能注入:找不到 ${name}`);
             return;
         }
         try {
             deps.postChat("insertToInput", { text: fs.readFileSync(hit.path, "utf8") });
-            logInfo(`技能注入输入框:${name}`);
+            log.info(`技能注入输入框:${name}`);
         } catch (err) {
-            logError(`读技能内容失败: ${toErrorMessage(err)}`);
+            log.error(`读技能内容失败: ${toErrorMessage(err)}`);
         }
     };
 
@@ -241,7 +244,7 @@ export function createSkillsActions(deps: SkillsActionsDeps): SkillsActions {
      */
     const sendAsCommand = (name: string): void => {
         const text = `/skill:${name}`;
-        logInfo(`技能作为命令发送:${text}`);
+        log.info(`技能作为命令发送:${text}`);
         deps.postChat("sendText", { text });
     };
 

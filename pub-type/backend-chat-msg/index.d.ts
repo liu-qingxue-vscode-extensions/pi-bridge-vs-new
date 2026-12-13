@@ -99,7 +99,12 @@ export type ChatMessage =
             current?: string
         }
     }
-    | { kind: "queueUpdate"; payload: { steering?: string[] } }
+    | {
+        kind: "queueUpdate"; payload: {
+            steering?: string[]
+            followUp: string[]
+        }
+    }
     | { kind: "inserting"; payload: { text: string } }
     | { kind: "toggleNotices" }
     | { kind: "sessionTitle"; payload: string }

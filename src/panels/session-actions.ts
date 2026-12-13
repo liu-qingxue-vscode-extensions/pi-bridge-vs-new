@@ -34,10 +34,14 @@ import {
     type SessionStore,
 } from "../pi/session-store.js";
 import type { ChatState } from "../view/chat-state.js";
-import { logDebug, logError, logInfo, logWarn } from "../logger.js";
-import { toErrorMessage } from "../utils.js";
+import { createVSLogger } from "../logger.js";
+import { toErrorMessage } from "../utils/fmt-err.js";
 import { compactHome } from "../utils/paths.js";
-import { vsSettings } from "../external-data/vs-settings.js";
+import { vsSettings } from "../vs-settings.js";
+
+const log = createVSLogger("session-actions")
+
+
 export interface SessionActionsDeps {
     /** pi 子进程客户端(启动 / 切换 / 分叉都靠它 )*/
     pi: PiClient;
@@ -125,7 +129,7 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
         const scope = vsSettings.get("pi-bridge.sessions.scope")
         const cur = pi.getCwd();
         const filtered = scope === "current" ? all.filter((s) => s.cwd === cur || !s.cwd) : all;
-        logInfo(
+        log.info(
             `会话列表:scope=${scope} → ${filtered.length}/${all.length} 条` +
             (scope === "current" ? `(当前 cwd=${cur})` : ""),
         );
@@ -134,7 +138,7 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
         if (scope === "current" && all.length > 0 && filtered.length === 0) {
             const dist = new Map<string, number>();
             for (const s of all) dist.set(s.cwd || "(空)", (dist.get(s.cwd || "(空)") ?? 0) + 1);
-            logWarn(
+            log.warn(
                 `当前 cwd 一个会话都匹配不上.\n` +
                 `   当前 cwd = ${JSON.stringify(cur)}\n` +
                 `   会话里的 cwd 分布 = ${JSON.stringify([...dist.entries()].slice(0, 12))}`,
@@ -161,7 +165,7 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
     const refresh = async (): Promise<void> => {
         const stat = await sessionStore.refresh();
         void list();
-        logInfo(`会话刷新完成:${stat.total} 个(${stat.named} 有名字 / ${stat.broken} 异常)`);
+        log.info(`会话刷新完成:${stat.total} 个(${stat.named} 有名字 / ${stat.broken} 异常)`);
     };
 
     /**
@@ -182,7 +186,7 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
                 error?: string;
                 data?: { cancelled?: boolean };
             };
-            logInfo(
+            log.info(
                 `新建会话:success=${r.success} cancelled=${r.data?.cancelled}` +
                 (r.error ? ` error=${r.error}` : ""),
             );
@@ -198,9 +202,9 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
             deps.postChat("snapshot", chatState.snapshot());
             // 标题更新:新会话还没名字
             void deps.pushTitle("");
-            logInfo("新建会话完成(文件将在首条消息时创建 )");
+            log.info("新建会话完成(文件将在首条消息时创建 )");
         } catch (err) {
-            logError(`新建会话失败: ${toErrorMessage(err)}`);
+            log.error(`新建会话失败: ${toErrorMessage(err)}`);
             void vscode.window.showErrorMessage(`新建会话失败:${toErrorMessage(err)}`);
         }
     };
@@ -232,9 +236,9 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
             // B35:统一走 list (它会推给独立面板 )
             void list();
             void deps.pushTitle(trimmed);
-            logInfo(`会话已改名:${trimmed}`);
+            log.info(`会话已改名:${trimmed}`);
         } catch (err) {
-            logError(`改名失败: ${toErrorMessage(err)}`);
+            log.error(`改名失败: ${toErrorMessage(err)}`);
             void vscode.window.showErrorMessage(`改名失败:${toErrorMessage(err)}`);
         }
     };
@@ -271,7 +275,7 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
             //   · 生效逻辑见 main.ts 的 applyPendingSession(同 cwd → switch 跨 cwd → reload )
             deps.setPendingSession(sessionPath);
 
-            logInfo(`预览会话(改参数 不启动 pi):${sessionPath}`);
+            log.info(`预览会话(改参数 不启动 pi):${sessionPath}`);
             // 清空当前界面 + 读文件重放该会话历史(零子进程 )
             chatState.reset();
             await deps.replay(sessionPath);
@@ -292,7 +296,7 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
                 `已切换到会话 ${info.name ?? info.id.slice(0, 8)}`,
             );
         } catch (err) {
-            logError(`切换会话失败: ${toErrorMessage(err)}`);
+            log.error(`切换会话失败: ${toErrorMessage(err)}`);
             void vscode.window.showErrorMessage(`切换会话失败:${toErrorMessage(err)}`);
         }
     };
@@ -316,13 +320,13 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
                 const msgs = fm?.data?.messages ?? [];
                 const target = msgs[opts.userIndex ?? -1];
                 if (!target) {
-                    logWarn(
+                    log.warn(
                         `分叉失败:没有下标为 ${opts.userIndex} 的用户消息(共 ${msgs.length} 条)`,
                     );
                     void vscode.window.showWarningMessage("分叉失败:找不到对应的分界点");
                     return;
                 }
-                logInfo(`分叉锚点 [${opts.userIndex}]:${target.text.slice(0, 40)}`);
+                log.info(`分叉锚点 [${opts.userIndex}]:${target.text.slice(0, 40)}`);
                 cmd.entryId = target.entryId;
             }
 
@@ -333,7 +337,7 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
             };
             if (res?.success === false) throw new Error(res.error ?? "未知错误");
             if (res?.data?.cancelled) {
-                logInfo(`${label}被取消`);
+                log.info(`${label}被取消`);
                 return;
             }
 
@@ -347,10 +351,10 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
             // 列表要重扫:新文件刚生成
             await list();
             void deps.pushTitle();
-            logInfo(`${label}完成`);
+            log.info(`${label}完成`);
             void vscode.window.showInformationMessage(`已${label}为新会话`);
         } catch (err) {
-            logError(`${label}失败: ${toErrorMessage(err)}`);
+            log.error(`${label}失败: ${toErrorMessage(err)}`);
             void vscode.window.showErrorMessage(`${label}失败:${toErrorMessage(err)}`);
         }
     };
@@ -398,18 +402,18 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
                 "删除",
             );
             if (pick !== "删除") {
-                logInfo("删除会话:用户取消");
+                log.info("删除会话:用户取消");
                 return;
             }
 
             // ④ 执行(trash 优先 → unlink 回落 )
             const result = await deleteSessionFile(sessionPath);
             if (!result.ok) {
-                logError(`删除会话失败: ${result.error}`);
+                log.error(`删除会话失败: ${result.error}`);
                 void vscode.window.showErrorMessage(`删除失败:${result.error}`);
                 return;
             }
-            logInfo(`已删除会话(${result.method}):${sessionPath}`);
+            log.info(`已删除会话(${result.method}):${sessionPath}`);
             void vscode.window.showInformationMessage(
                 result.method === "unlink"
                     ? "会话已永久删除(系统没有可用的回收站命令 ⚠)"
@@ -419,7 +423,7 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
             // ⑤ 列表刷新(后端自己扫 )
             await list();
         } catch (err) {
-            logError(`删除会话异常: ${toErrorMessage(err)}`);
+            log.error(`删除会话异常: ${toErrorMessage(err)}`);
             void vscode.window.showErrorMessage(`删除失败:${toErrorMessage(err)}`);
         }
     };
@@ -439,7 +443,7 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
             const file = st?.data?.sessionFile;
             return typeof file === "string" && file ? file : undefined;
         } catch (err) {
-            logDebug(`取当前会话文件失败(忽略): ${toErrorMessage(err)}`);
+            log.debug(`取当前会话文件失败(忽略): ${toErrorMessage(err)}`);
             return undefined;
         }
     };
@@ -497,7 +501,7 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
             });
             if (!target) return;
             await fs.promises.copyFile(sessionPath, target.fsPath);
-            logInfo(`导出会话(jsonl):${sessionPath} → ${target.fsPath}`);
+            log.info(`导出会话(jsonl):${sessionPath} → ${target.fsPath}`);
             void vscode.window
                 .showInformationMessage(`已导出到 ${target.fsPath}`, "打开所在目录")
                 .then((p) => {
@@ -514,7 +518,7 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
         //       (用户看到的就是"流程走完了但文件没出现/不对")
         //   教训:UI 的禁用[永远不可信]真正的约束必须在逻辑层
         if (!isCurrent) {
-            logWarn("导出 HTML 被拒:不是当前会话");
+            log.warn("导出 HTML 被拒:不是当前会话");
             void vscode.window.showWarningMessage(
                 "HTML 只能导出[当前正在使用的会话]\n先切到它,再导出 ",
             );
@@ -535,7 +539,7 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
             void vscode.window.showErrorMessage(`导出失败:${r.error ?? "未知错误"}`);
             return;
         }
-        logInfo(`导出会话(html):${target.fsPath}`);
+        log.info(`导出会话(html):${target.fsPath}`);
         void vscode.window.showInformationMessage(`已导出到 ${target.fsPath}`);
     };
 
@@ -565,7 +569,7 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
         // 入库前校验(不做的话会造出"垃圾会话")
         const check = await validateSessionFile(src);
         if (!check.ok) {
-            logWarn(`导入被拒:${check.reason}`);
+            log.warn(`导入被拒:${check.reason}`);
             void vscode.window.showErrorMessage(`这不是一个可用的 pi 会话文件:${check.reason}`);
             return;
         }
@@ -580,7 +584,7 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
             target = path.join(dir, path.basename(src).replace(/\.jsonl$/, `-${short}.jsonl`));
         }
         await fs.promises.copyFile(src, target);
-        logInfo(`导入会话:${src} → ${target}`);
+        log.info(`导入会话:${src} → ${target}`);
 
         await list();
         void vscode.window.showInformationMessage(`已导入到当前工作目录的会话列表 `);

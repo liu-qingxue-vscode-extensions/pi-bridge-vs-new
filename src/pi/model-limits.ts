@@ -18,7 +18,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { vsSettings } from "../external-data/vs-settings.js";
+import { vsSettings } from "../vs-settings.js";
 
 /** 缓存(避免每个 message_end 都读磁盘) */
 let cache: Map<string, number> | undefined;

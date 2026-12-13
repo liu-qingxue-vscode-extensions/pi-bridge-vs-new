@@ -16,8 +16,11 @@
  *                    (它要的是"打开面板",不是"面板自己要数据" )
  *   styleVars      ← 那是[宿主 → 前端]的方向 不是前端发来的
  */
-import { logWarn } from "../logger.js";
+import { createVSLogger } from "../logger.js";
 import type { SettingsActions } from "./settings-actions.js";
+
+const log = createVSLogger("settings-host")
+
 
 export interface SettingsHostDeps {
     /** 设置领域的动作集(见 settings-actions.ts )*/
@@ -53,7 +56,7 @@ export function createSettingsHost(
             case "addApiKey": {
                 const p = payload as { provider?: string; key?: string } | undefined;
                 if (typeof p?.provider !== "string" || typeof p?.key !== "string") {
-                    logWarn("设置面板:加 key 的请求形状不对 已忽略");
+                    log.warn("设置面板:加 key 的请求形状不对 已忽略");
                     return;
                 }
                 void deps.actions.addKey(p.provider, p.key);
@@ -63,7 +66,7 @@ export function createSettingsHost(
             case "removeAuth": {
                 const p = payload as { provider?: string } | undefined;
                 if (typeof p?.provider !== "string") {
-                    logWarn("设置面板:删凭据的请求形状不对 已忽略");
+                    log.warn("设置面板:删凭据的请求形状不对 已忽略");
                     return;
                 }
                 void deps.actions.removeKey(p.provider);
@@ -72,7 +75,7 @@ export function createSettingsHost(
 
             default:
                 // 不静默吞 (前端加了新消息忘在宿主接 → 输出面板能立刻看见 )
-                logWarn(`设置面板:宿主没接的消息 kind=${kind}`);
+                log.warn(`设置面板:宿主没接的消息 kind=${kind}`);
                 return;
         }
     };

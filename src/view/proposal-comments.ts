@@ -15,8 +15,8 @@
  */
 import * as vscode from "vscode";
 import * as path from "node:path";
-import { logInfo } from "../logger.js";
-import { vsSettings } from "../external-data/vs-settings.js";
+import { createVSLogger } from "../logger.js";
+import { vsSettings } from "../vs-settings.js";
 import {
     buildDiff,
     locateInText,
@@ -24,6 +24,9 @@ import {
     normalizeEol,
     type WriteProposal,
 } from "../bridge/proposal.js";
+
+const log = createVSLogger("view/proposal-comments")
+
 
 const CONTROLLER_ID = "pi-bridge-proposal";
 
@@ -153,7 +156,7 @@ export class ProposalComments implements vscode.Disposable {
         thread.range = range;
         thread.comments = this.buildComments(p);
 
-        logInfo(
+        log.info(
             `提案 ${p.proposalId} 挂在 ${p.file}:${anchorLine + 1}` +
             `(${loc.ok ? `${loc.startLine}-${loc.endLine}` : `定位失败:${loc.error}`})` +
             `,活跃 ${this.threads.size} 个`,

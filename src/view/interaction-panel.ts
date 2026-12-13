@@ -23,8 +23,8 @@
  *   → 所以它有队列,有握手,有生命周期
  */
 import * as vscode from "vscode";
-import { loadWebviewHtml } from "../external-data/html-loader.js";
-import { vsSettings } from "../external-data/vs-settings.js";
+import { loadWebviewHtml } from "./html-loader.js";
+import { vsSettings } from "../vs-settings.js";
 export interface UiReq {
     id: string;
     method: "select" | "confirm" | "input" | "editor";

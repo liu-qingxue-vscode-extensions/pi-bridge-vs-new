@@ -24,7 +24,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { resolveAgentDir } from "./pi-env.js";
-import { logInfo, logWarn, logDebug } from "../logger.js";
+import { createVSLogger } from "../logger.js";
+
+const log = createVSLogger("pi/settings")
+
 
 /** settings.json 的路径(global scope 我们只碰 global 不碰 project )*/
 export function settingsPath(): string {
@@ -40,11 +43,11 @@ export function readSettings(): PiSettings {
         const raw = fs.readFileSync(settingsPath(), "utf8");
         const obj = JSON.parse(raw) as unknown;
         if (obj && typeof obj === "object" && !Array.isArray(obj)) return obj as PiSettings;
-        logWarn(`settings.json 不是一个对象(忽略)`);
+        log.warn(`settings.json 不是一个对象(忽略)`);
         return {};
     } catch (err) {
         const e = err as NodeJS.ErrnoException;
-        if (e.code !== "ENOENT") logWarn(`读 settings.json 失败: ${e.message}`);
+        if (e.code !== "ENOENT") log.warn(`读 settings.json 失败: ${e.message}`);
         return {};
     }
 }
@@ -77,10 +80,10 @@ export function patchSettings(patch: PiSettings): PiSettings {
         }
         fs.writeFileSync(tmp, JSON.stringify(next, null, 4) + "\n", "utf8");
         fs.renameSync(tmp, file); // 原子替换
-        logInfo(`settings.json 已更新:${Object.keys(patch).join(", ")}`);
+        log.info(`settings.json 已更新:${Object.keys(patch).join(", ")}`);
         return next;
     } catch (err) {
-        logWarn(`写 settings.json 失败: ${(err as Error).message}`);
+        log.warn(`写 settings.json 失败: ${(err as Error).message}`);
         try {
             fs.unlinkSync(tmp);
         } catch {
@@ -112,7 +115,7 @@ export function resolveSessionRoot(launchArgs: readonly string[] = []): string {
     if (typeof s === "string" && s.trim()) {
         const v = s.trim();
         const abs = v.startsWith("~") ? path.join(process.env.HOME ?? "", v.slice(1)) : v;
-        logDebug(`会话根目录来自 settings.sessionDir: ${abs}`);
+        log.debug(`会话根目录来自 settings.sessionDir: ${abs}`);
         return path.resolve(abs);
     }
     // ③ 默认

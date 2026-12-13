@@ -19,8 +19,11 @@
  *   cloneSession / forkSession ← 聊天页气泡下那把"刀"走 chat-host
  *   但注意:它们最终都调[同一个 actions]实现只有一份
  */
-import { logWarn } from "../logger.js";
+import { createVSLogger } from "../logger.js";
 import type { SessionActions } from "./session-actions.js";
+
+const log = createVSLogger("session-host")
+
 
 export interface SessionHostDeps {
     /** 会话领域的动作集(见 session-actions.ts )*/
@@ -49,7 +52,7 @@ export function createSessionHost(
             case "switchSession": {
                 const p = payload as { path?: string } | undefined;
                 if (typeof p?.path !== "string") {
-                    logWarn("会话面板:切会话的请求缺 path 已忽略");
+                    log.warn("会话面板:切会话的请求缺 path 已忽略");
                     return;
                 }
                 void deps.actions.switchTo(p.path);
@@ -59,7 +62,7 @@ export function createSessionHost(
             case "deleteSession": {
                 const p = payload as { path?: string; name?: string } | undefined;
                 if (typeof p?.path !== "string") {
-                    logWarn("会话面板:删除请求缺 path 已忽略");
+                    log.warn("会话面板:删除请求缺 path 已忽略");
                     return;
                 }
                 void deps.actions.remove(p.path, typeof p.name === "string" ? p.name : undefined);
@@ -69,7 +72,7 @@ export function createSessionHost(
             case "exportSession": {
                 const p = payload as { path?: string; name?: string } | undefined;
                 if (typeof p?.path !== "string") {
-                    logWarn("会话面板:导出请求缺 path 已忽略");
+                    log.warn("会话面板:导出请求缺 path 已忽略");
                     return;
                 }
                 void deps.actions.exportOne(
@@ -87,7 +90,7 @@ export function createSessionHost(
             case "openFullHistory": {
                 const p = payload as { path?: string; name?: string } | undefined;
                 if (typeof p?.path !== "string") {
-                    logWarn("会话面板:全量渲染请求缺 path 已忽略");
+                    log.warn("会话面板:全量渲染请求缺 path 已忽略");
                     return;
                 }
                 deps.actions.showFullHistory(p.path, typeof p.name === "string" ? p.name : undefined);
@@ -96,7 +99,7 @@ export function createSessionHost(
 
             default:
                 // 不静默吞 (前端加了新消息忘在宿主接 → 输出面板能立刻看见 )
-                logWarn(`会话面板:宿主没接的消息 kind=${kind}`);
+                log.warn(`会话面板:宿主没接的消息 kind=${kind}`);
                 return;
         }
     };

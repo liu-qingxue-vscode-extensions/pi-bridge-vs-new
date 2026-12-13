@@ -11,7 +11,7 @@
  *   ⇒ 所以没有输入框 / 没有发送 / 没有工具按钮(HTML 里根本没放 )
  */
 import * as vscode from "vscode";
-import { loadWebviewHtml } from "../external-data/html-loader.js";
+import { loadWebviewHtml } from "./html-loader.js";
 import { classNamesFromVars, readStyleVars, styleVarsToCss } from "./style-config.js";
 
 export class HistoryPanel {

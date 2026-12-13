@@ -31,7 +31,10 @@ import path from "node:path";
 import * as vscode from "vscode";
 import { resolveAgentDir } from "./pi-env.js";
 import { compactHome } from "../utils/paths.js";
-import { logDebug, logInfo, logError } from "../logger.js";
+import { createVSLogger } from "../logger.js";
+
+const log = createVSLogger("session-store")
+
 
 /** 一条会话的元信息(界面列表用 ) */
 export interface SessionInfo {
@@ -271,7 +274,7 @@ export class SessionStore {
     /** 由外部注入(B24 )- 通常来自 settings.json 的 sessionDir */
     setRoot(dir: string): void {
         this.sessionRoot = dir;
-        logInfo(`会话根目录 → ${dir}`);
+        log.info(`会话根目录 → ${dir}`);
     }
 
     private root(): string {
@@ -327,7 +330,7 @@ export class SessionStore {
 
     setExtraDirs(dirs: string[]): void {
         this.extraDirs = dirs.filter((d) => typeof d === "string" && d.trim()).map((d) => d.trim());
-        if (this.extraDirs.length) logInfo(`额外会话目录:${this.extraDirs.join(", ")}`);
+        if (this.extraDirs.length) log.info(`额外会话目录:${this.extraDirs.join(", ")}`);
     }
 
     /** 给人看的根目录说明(空列表时告诉用户"我在哪儿找过")*/
@@ -365,8 +368,8 @@ export class SessionStore {
                     .map((d) => String(d.name));
             } catch {
                 // 主目录读不到要报(那是"前提"之一)额外目录读不到就算了(用户随手配的)
-                if (root === this.root()) logError(`[sessions] 读不到会话目录: ${root}`);
-                else logDebug(`[sessions] 额外目录读不到(忽略): ${root}`);
+                if (root === this.root()) log.error(`[sessions] 读不到会话目录: ${root}`);
+                else log.debug(`[sessions] 额外目录读不到(忽略): ${root}`);
                 continue;
             }
             for (const dir of dirs) pairs.push({ root, dir, full: path.join(root, dir) });
@@ -451,7 +454,7 @@ export class SessionStore {
         if (cleaned) await this.persist();
 
         out.sort((a, b) => b.createdAt - a.createdAt);
-        logInfo(
+        log.info(
             `[sessions] 条目 ${out.length} 个(根目录 ${roots.length} 个 / 补 cwd ${cwdAdded} / 清理 ${cleaned})` +
             `零内容 IO `,
         );
@@ -513,7 +516,7 @@ export class SessionStore {
         }
         await this.persist();
 
-        logInfo(
+        log.info(
             `[sessions] 刷新完成:${files.length} 个文件 / ${named} 有名字 / ${broken} 异常`,
         );
         return { total: files.length, named, broken };
@@ -547,7 +550,7 @@ export class SessionStore {
         if (!changed) return;
         this.data.files[file] = next;
         void this.persist();
-        logInfo(`[sessions] 读全文补全元信息:${path.basename(file)} name=${next.name ?? "-"}`);
+        log.info(`[sessions] 读全文补全元信息:${path.basename(file)} name=${next.name ?? "-"}`);
     }
 }
 

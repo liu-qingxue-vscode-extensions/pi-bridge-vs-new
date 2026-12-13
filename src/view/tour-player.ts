@@ -10,7 +10,10 @@
  */
 import * as vscode from "vscode";
 import * as path from "node:path";
-import { logInfo, logWarn } from "../logger.js";
+import { createVSLogger } from "../logger.js";
+
+const log = createVSLogger("view/tour-player")
+
 
 const CODETOUR_ID = "vsls-contrib.codetour";
 
@@ -97,10 +100,10 @@ export async function playTour(root: string, payload: TourPayload): Promise<Play
         return { ok: false, error: `播放失败:${String(err)}` };
     }
 
-    logInfo(`讲解剧本已播放:${payload.title}(${payload.steps.length} 帧)-> ${file}`);
-    logWarn(
+    log.info(`讲解剧本已播放:${payload.title}(${payload.steps.length} 帧)-> ${file}`);
+    log.warn(
         "提示:CodeTour 默认快捷键是 ctrl+up ctrl+up 启动 / ctrl+左右 翻页," +
-            "可能与编辑器冲突",
+        "可能与编辑器冲突",
     );
     return { ok: true };
 }

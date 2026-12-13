@@ -23,8 +23,11 @@
  *   skillAsCommand ← 单击(当单击行为 = send)/ 右侧反向按钮
  *   原来还有个 skillDetail 前端[根本没有发送方]已删(B36 )
  */
-import { logWarn } from "../logger.js";
+import { createVSLogger } from "../logger.js";
 import type { SkillsActions } from "./skills-actions.js";
+
+const log = createVSLogger("skills-host")
+
 
 export interface SkillsHostDeps {
     /** 技能领域的动作集(见 skills-actions.ts )*/
@@ -82,7 +85,7 @@ export function createSkillsHost(deps: SkillsHostDeps): (kind: string, payload?:
                 // 不认识的消息[不静默吞掉]记一笔
                 //   为什么?→ 前端加了新消息但宿主忘了接
                 //   症状是"点了没反应"极难查 输出面板留一句就能立刻定位
-                logWarn(`技能面板:宿主没接的消息 kind=${kind}`);
+                log.warn(`技能面板:宿主没接的消息 kind=${kind}`);
                 return;
         }
     };
