@@ -30,12 +30,6 @@ import { createCLogger, Logger } from "../logger.js";
 
 const conLog = createCLogger("test-pi-client")
 
-/**
- *   日志由上层注入(PiClient 传 logger 的方法 )
- *   → 可以不启动 VS Code 就单独跑(scripts/smoke-own-rpc.mjs )
- */
-
-
 /** 等待回执的超时(与官方一致:30s ) */
 const REQUEST_TIMEOUT_MS = 30_000;
 /** 停止时的宽限:先 SIGTERM,这么久还没退再 SIGKILL */
