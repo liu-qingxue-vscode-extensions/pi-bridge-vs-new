@@ -20,7 +20,7 @@ interface PendingRequest {
 }
 
 type PiProcStatus = { status: "dead", err: string | null }
-    | { status: "starting", resolve(): void, reject(): void }
+    | { status: "starting" }
     | { status: "alive", proc: ChildProcess };
 
 interface RunPiInfo {
@@ -71,8 +71,8 @@ export class OwnRpcClient {
         if (this.pi.status === "starting") {
             throw new Error("正在启动中，再次触发了启动行为");
         }
-        if (this.pi.err) this.log.warn(`上次启动失败:${this.pi.err}`);
-        this.pi.err = null;
+        if (this.pi.err) this.log.debug(`上次启动失败:${this.pi.err}`);
+        this.pi = { status: "starting" };
         const { cwd, cliPath, args, env } = this.runPiInfo;
         const proc = spawn("node", [cliPath, ...args], {
             cwd: cwd,
@@ -83,48 +83,40 @@ export class OwnRpcClient {
             this.pi = { status: "dead", err: "Pi启动失败!stdin不可写?" }
             return false
         }
-        this.listen(proc)
-        return new Promise<boolean>((resolve, reject) => {
-            const timer = setTimeout(() => {
-                this.pi = { status: "dead", err: "启动超时!" }
-                this.log.error("pi启动超时")
-                reject(false)
-            }, START_TIMEOUT_MS);
-
-            this.pi = {
-                status: "starting",
-                resolve: () => {
-                    clearTimeout(timer);
-                    resolve(true);
-                },
-                reject: () => {
-                    clearTimeout(timer);
-                    reject(false);
-                },
-            };
-
-            try {
-                proc.stdin.write(JSON.stringify({ type: "get_state", id: "startSuccese" }) + "\n")
-                this.handlers.stdout = (msg: stdOutEvent) => {
-                    if (this.pi.status !== "starting") throw new Error("代码错误!")
-                    const startSuccese = msg.type === "response" && msg.command === "get_state" && msg.success === true && msg.id === "startSuccese";
-                    if (startSuccese) {
-                        this.pi.resolve()
-                        this.pi = { status: "alive", proc: proc }
-                    } else {
-                        const msg = `启动Pi时的探测错误,Pi启动失败`
-                        this.log.error(msg)
-                        this.pi.reject()
-                        this.pi = { status: "dead", err: msg }
-                    }
-                }
-            } catch (err) {
-                this.pi = { status: "dead", err: `pi在启动时的探测阶段stdin写入失败:${err}` }
-                clearTimeout(timer);
-                reject(err instanceof Error ? err : new Error(String(err)));
+        this.handlers.stdout = (msg: stdOutEvent) => {
+            if (this.pi.status !== "starting") return
+            if (msg.type !== "response") return;
+            if (this.pending.size !== 1) throw new Error("代码错误!")
+            const f = this.pending.values().next().value as PendingRequest;
+            const startSuccese = msg.command === "get_state" && msg.success === true && msg.id === "req_1";
+            if (startSuccese) {
+                f.resolve(msg)
+                this.pi = { status: "alive", proc: proc }
+            } else {
+                const errMsg = `启动Pi时的探测错误,Pi启动失败`
+                // this.log.error(msg)
+                f.reject(new Error(errMsg))
+                this.pi = { status: "dead", err: errMsg }
             }
-        });
-
+        }
+        this.handlers.local = (msg: PiLocalEvent) => {
+            this.pi = {
+                status: "dead",
+                err: `启动Pi时get_state收到了:${msg}`
+            }
+        }
+        this.handlers.stderr = () => { }
+        this.listen(proc);
+        try {
+            await this._send(proc.stdin.write, { type: "get_state" });
+        } catch (err) {
+            this.pi = { status: "dead", err: err instanceof Error ? err.message : String(err) };
+            return false;
+        }
+        // _send resolve 说明收到了响应；此时 stdout handler 应已把状态改成 alive/dead
+        if (this.pi.status === "dead") return false;
+        if (this.pi.status === "alive") return true;
+        return false;
     }
     private async _send(
         stdinW: (chunk: any, callback?: ((error: Error | null | undefined) => void) | undefined) => boolean,
@@ -193,7 +185,7 @@ export class OwnRpcClient {
                 status: "dead",
                 err: err
             }
-            this.rejectAll(this.exitError);
+            this.rejectAll(err || "Pi被用户退出了");
             this.handlers.local({ type: "pi_exit", code, signal });
         });
         proc.once("error", (err) => {
@@ -201,7 +193,7 @@ export class OwnRpcClient {
                 status: "dead",
                 err: (`启动 pi 的子进程层面: ${err.message}`)
             }
-            this.rejectAll(this.exitError);
+            this.rejectAll(err.message);
             this.handlers.local({ type: "pi_spawn_error", text: err.message });
         });
     }
@@ -228,5 +220,10 @@ export class OwnRpcClient {
     private dataOf(response: RpcResponse): unknown {
         if (response.success) return (response as { data?: unknown }).data;
         throw new Error((response as { error?: string }).error ?? "命令失败(无错误信息)");
+    }
+    /** 所有挂起请求立即失败 */
+    private rejectAll(error: string): void {
+        for (const pending of this.pending.values()) pending.reject(new Error(error));
+        this.pending.clear();
     }
 }
