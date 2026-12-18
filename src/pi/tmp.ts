@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from "node:child_process";
 import type {
     RpcCommand,
     RpcResponse,
@@ -73,7 +73,6 @@ export class OwnRpcClient {
         }
         if (this.pi.err) this.log.warn(`上次启动失败:${this.pi.err}`);
         this.pi.err = null;
-        this.pi = { status: "starting" };
         const { cwd, cliPath, args, env } = this.runPiInfo;
         const proc = spawn("node", [cliPath, ...args], {
             cwd: cwd,
@@ -82,10 +81,13 @@ export class OwnRpcClient {
         });
         if (!proc.stdin.writable) {
             this.pi = { status: "dead", err: "Pi启动失败!stdin不可写?" }
+            return false
         }
+        this.listen(proc)
         return new Promise<boolean>((resolve, reject) => {
             const timer = setTimeout(() => {
                 this.pi = { status: "dead", err: "启动超时!" }
+                this.log.error("pi启动超时")
                 reject(false)
             }, START_TIMEOUT_MS);
 
@@ -94,7 +96,6 @@ export class OwnRpcClient {
                 resolve: () => {
                     clearTimeout(timer);
                     resolve(true);
-                    alive()
                 },
                 reject: () => {
                     clearTimeout(timer);
@@ -104,60 +105,26 @@ export class OwnRpcClient {
 
             try {
                 proc.stdin.write(JSON.stringify({ type: "get_state", id: "startSuccese" }) + "\n")
+                this.handlers.stdout = (msg: stdOutEvent) => {
+                    if (this.pi.status !== "starting") throw new Error("代码错误!")
+                    const startSuccese = msg.type === "response" && msg.command === "get_state" && msg.success === true && msg.id === "startSuccese";
+                    if (startSuccese) {
+                        this.pi.resolve()
+                        this.pi = { status: "alive", proc: proc }
+                    } else {
+                        const msg = `启动Pi时的探测错误,Pi启动失败`
+                        this.log.error(msg)
+                        this.pi.reject()
+                        this.pi = { status: "dead", err: msg }
+                    }
+                }
             } catch (err) {
-                this.pending.delete(id);
+                this.pi = { status: "dead", err: `pi在启动时的探测阶段stdin写入失败:${err}` }
                 clearTimeout(timer);
                 reject(err instanceof Error ? err : new Error(String(err)));
             }
         });
-        const alive = () => {
-            // ── stdout:逐行解析 ──
-            proc.stdout?.on("data", (chunk: Buffer) => {
-                this.stdoutBuffer += chunk.toString();
-                let idx: number;
-                while ((idx = this.stdoutBuffer.indexOf("\n")) >= 0) {
-                    const line = this.stdoutBuffer.slice(0, idx);
-                    this.stdoutBuffer = this.stdoutBuffer.slice(idx + 1);
-                    if (!line.trim()) return;
-                    let data: stdOutEvent;
-                    try {
-                        data = JSON.parse(line) as stdOutEvent;
-                        this.handlers.stdout(data)
-                    } catch {
-                        // 不是 JSON 的行(pi 偶尔会混入非协议输出)→ 不当错误
-                        this.log.error(` 非 JSON 行: ${line.slice(0, 120)}`);
-                        this.handlers.local({ type: "pi_stdout_raw", text: line });
-                        return;
-                    }
-                }
-            })
-            // ── stderr:累积 + 事件式分发(官方没有的能力)──
-            proc.stderr?.on("data", (chunk: Buffer) => {
-                const text = chunk.toString();
-                this.stderrText += text;
-                this.handlers.stderr(text);
-            });
 
-            // ── 退出:让所有挂起的请求立即失败(而不是干等到超时 )──
-            proc.once("exit", (code, signal) => {
-                let err: string | null = `pi 进程退出 (code=${code} signal=${signal})`;
-                if (code === 0 && signal === null) err = null
-                this.pi = {
-                    status: "dead",
-                    err: err
-                }
-                this.rejectAll(this.exitError);
-                this.handlers.local({ type: "pi_exit", code, signal });
-            });
-            proc.once("error", (err) => {
-                this.pi = {
-                    status: "dead",
-                    err: (`启动 pi 的子进程层面: ${err.message}`)
-                }
-                this.rejectAll(this.exitError);
-                this.handlers.local({ type: "pi_spawn_error", text: err.message });
-            });
-        }
     }
     private async _send(
         stdinW: (chunk: any, callback?: ((error: Error | null | undefined) => void) | undefined) => boolean,
@@ -206,7 +173,57 @@ export class OwnRpcClient {
     async getState(): Promise<unknown> {
         return this.dataOf(await this.send({ type: "get_state" }));
     }
+    private listen(proc: ChildProcessWithoutNullStreams) {
+        // ── stdout:逐行解析 ──
+        proc.stdout?.on("data", (chunk: Buffer) => {
+            this.resolveStdout(chunk)
+        })
+        // ── stderr:累积 + 事件式分发(官方没有的能力)──
+        proc.stderr?.on("data", (chunk: Buffer) => {
+            const text = chunk.toString();
+            this.stderrText += text;
+            this.handlers.stderr(text);
+        });
 
+        // ── 退出:让所有挂起的请求立即失败(而不是干等到超时 )──
+        proc.once("exit", (code, signal) => {
+            let err: string | null = `pi 进程退出 (code=${code} signal=${signal})`;
+            if (code === 0 && signal === null) err = null
+            this.pi = {
+                status: "dead",
+                err: err
+            }
+            this.rejectAll(this.exitError);
+            this.handlers.local({ type: "pi_exit", code, signal });
+        });
+        proc.once("error", (err) => {
+            this.pi = {
+                status: "dead",
+                err: (`启动 pi 的子进程层面: ${err.message}`)
+            }
+            this.rejectAll(this.exitError);
+            this.handlers.local({ type: "pi_spawn_error", text: err.message });
+        });
+    }
+    private resolveStdout(chunk: Buffer) {
+        this.stdoutBuffer += chunk.toString();
+        let idx: number;
+        while ((idx = this.stdoutBuffer.indexOf("\n")) >= 0) {
+            const line = this.stdoutBuffer.slice(0, idx);
+            this.stdoutBuffer = this.stdoutBuffer.slice(idx + 1);
+            if (!line.trim()) return;
+            let data: stdOutEvent;
+            try {
+                data = JSON.parse(line) as stdOutEvent;
+                this.handlers.stdout(data)
+            } catch {
+                // 不是 JSON 的行(pi 偶尔会混入非协议输出)→ 不当错误
+                this.log.error(` 非 JSON 行: ${line.slice(0, 120)}`);
+                this.handlers.local({ type: "pi_stdout_raw", text: line });
+                return;
+            }
+        }
+    }
     /** 从回执里取 data;失败则抛错(与官方 getData 行为一致 ) */
     private dataOf(response: RpcResponse): unknown {
         if (response.success) return (response as { data?: unknown }).data;
