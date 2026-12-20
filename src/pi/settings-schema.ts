@@ -82,7 +82,7 @@ export const SETTINGS_GROUPS: GroupDef[] = [
                 //   → UI 上[只暴露这一个]选完我们[同时写两个字段]
                 //     默认供应商那个字段[已删]
                 label: "默认模型",
-                desc: "pi 启动时用的模型(只影响启动 不影响当前会话 )选完会自动写 provider 字段 ",
+                desc: "新建会话的默认模型(只影响新会话; 已打开的会话按自己记录的模型走 )选完会自动写 provider 字段 ",
                 kind: "select",
                 needsRestart: true,
             },

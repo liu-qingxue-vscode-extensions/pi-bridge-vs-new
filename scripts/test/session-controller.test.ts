@@ -9,6 +9,7 @@ import path from "node:path";
 import { SessionController } from "../../src/view/session/controller.js";
 import { PiClient, buildPiBootArgs } from "../../src/pi/client.js";
 import { ChatState } from "../../src/view/chat/state.js";
+import { ChatStatus } from "../../src/view/chat/status.js";
 import { AgentRuntime } from "../../src/runtime/agent-runtime.js";
 import { vsSettings } from "../../src/vs-settings.js";
 import { resetConfig, setConfig } from "./vscode-stub.js";
@@ -42,6 +43,7 @@ const runtime = new AgentRuntime({
 });
 const chatState = new ChatState();
 const posted: Array<{ kind: string; payload?: unknown }> = [];
+const status = new ChatStatus(pi, (kind, payload) => posted.push({ kind, payload }));
 const controller = new SessionController({
     extensionUri: { fsPath: tmpDir } as never,
     context: fakeContext as never,
@@ -51,10 +53,13 @@ const controller = new SessionController({
     focusChatInput: () => {},
     showPanel: () => {},
     runtime,
+    status,
 });
 
-test("replay(读文件) → ChatState 还原气泡", async () => {
+test("replay(读文件) → ChatState 还原气泡, 且不逐条广播 patch(只推全量快照)", async () => {
+    posted.length = 0;
     await controller.replay(sessionFile);
+    assert.equal(posted.some((p) => p.kind === "patch"), false, "重放历史不应广播 patch 流");
     const bubbles = chatState.snapshot().bubbles;
     assert.equal(bubbles.length, 2);
     assert.equal(bubbles[0].role, "user");
@@ -244,11 +249,11 @@ test("showFullHistory 开关: 重放模式在 完整历史(raw) 与 压缩后上
         posted.length = 0;
         await controller.reloadRenderedHistory();
         const full = chatState.snapshot().bubbles;
-        assert.equal(full.length, 4, "完整历史: 旧问 + 旧答 + 保留问 + 摘要");
+        assert.equal(full.length, 3, "完整历史: 旧问 + 旧答 + 保留问(不含压缩摘要块)");
         assert.equal(full[0].compacted, true, "旧消息应标为已压缩");
         assert.equal(full[1].compacted, true, "旧回答应标为已压缩");
         assert.equal(full[2].compacted, undefined, "保留消息不标");
-        assert.equal(full[3].role, "compaction");
+        assert.equal(full.some((b) => b.role === "compaction"), false, "完整历史不应出现压缩块");
         assert.ok(posted.some((x) => x.kind === "snapshot"), "切换开关要推快照重画");
 
         // 关掉开关 → 重新塌缩
@@ -260,6 +265,37 @@ test("showFullHistory 开关: 重放模式在 完整历史(raw) 与 压缩后上
         resetConfig();
         vsSettings.refresh();
     }
+});
+
+test("replay: 模型/思考等级跟随所渲染会话文件(而不是默认模型)", async () => {
+    const file = path.join(tmpDir, "2026-01-07_model.jsonl");
+    fs.writeFileSync(
+        file,
+        [
+            JSON.stringify({ type: "session", id: "s7", cwd: tmpDir }),
+            JSON.stringify({
+                type: "model_change",
+                id: "mc1",
+                parentId: null,
+                provider: "prov-b",
+                modelId: "model-b",
+            }),
+            JSON.stringify({
+                type: "thinking_level_change",
+                id: "tl1",
+                parentId: "mc1",
+                thinkingLevel: "high",
+            }),
+            JSON.stringify({ type: "message", id: "u1", parentId: "tl1", message: { role: "user", content: "问" } }),
+        ].join("\n"),
+        "utf8",
+    );
+    posted.length = 0;
+    await controller.replay(file);
+    const mi = posted.filter((p) => p.kind === "modelInfo").at(-1);
+    assert.deepEqual(mi?.payload, { model: "model-b", provider: "prov-b", thinkingLevel: "high" });
+    assert.equal(status.currentModelKey, "prov-b/model-b");
+    assert.equal(status.currentThinkingLevel, "high");
 });
 
 test("clearCurrent: 回到空会话后 pushTitle 不再推旧会话名", async () => {

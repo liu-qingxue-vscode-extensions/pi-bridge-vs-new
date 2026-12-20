@@ -77,3 +77,73 @@ test("pushDefaults: 读 settings.json 默认值; force 也会重发", () => {
     else process.env.PI_CODING_AGENT_DIR = oldEnv;
     fs.rmSync(tmpDir, { recursive: true, force: true });
 });
+
+
+test("showSessionLive: 以会话文件 live 状态为准; 覆盖默认值并去重", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-chat-status-"));
+    const oldEnv = process.env.PI_CODING_AGENT_DIR;
+    process.env.PI_CODING_AGENT_DIR = tmpDir;
+    fs.writeFileSync(
+        path.join(tmpDir, "settings.json"),
+        JSON.stringify({
+            defaultProvider: "def-prov",
+            defaultModel: "def-model",
+            defaultThinkingLevel: "low",
+        }),
+    );
+    snapshot = null;
+    posted.length = 0;
+    const s3 = new ChatStatus(fakePi as never, (kind, payload) => posted.push({ kind, payload }));
+
+    s3.showSessionLive(
+        { model: "sess-model", provider: "sess-prov", thinkingLevel: "high", records: 3 },
+        "/tmp/s1.jsonl",
+    );
+    assert.deepEqual(posted.at(-1), {
+        kind: "modelInfo",
+        payload: { model: "sess-model", provider: "sess-prov", thinkingLevel: "high" },
+    });
+    // 同值不重复推
+    s3.showSessionLive(
+        { model: "sess-model", provider: "sess-prov", thinkingLevel: "high", records: 4 },
+        "/tmp/s1.jsonl",
+    );
+    assert.equal(posted.length, 1);
+
+    // 会话文件没记录模型/思考 → 按 pi 恢复规则落回默认值
+    posted.length = 0;
+    s3.showSessionLive({ records: 0 }, "/tmp/s2.jsonl");
+    assert.deepEqual(posted.at(-1), {
+        kind: "modelInfo",
+        payload: { model: "def-model", provider: "def-prov", thinkingLevel: "low" },
+    });
+
+    // 预览会话时, pi 仍停在旧会话 → get_state 不能覆盖预览的模型
+    posted.length = 0;
+    s3.showSessionLive(
+        { model: "sess-model", provider: "sess-prov", thinkingLevel: "high", records: 1 },
+        "/tmp/s1.jsonl",
+    );
+    posted.length = 0;
+    snapshot = { model: { id: "old-model", provider: "old-prov" }, thinkingLevel: "low", sessionFile: "/tmp/old.jsonl" };
+    assert.equal(s3.syncFromPi(), true);
+    assert.equal(posted.length, 0, "不匹配当前显示会话的 pi 状态应被忽略");
+    // force 时把当前预览状态重发(webview 重建)
+    assert.equal(s3.syncFromPi(true), true);
+    assert.deepEqual(posted.at(-1), {
+        kind: "modelInfo",
+        payload: { model: "sess-model", provider: "sess-prov", thinkingLevel: "high" },
+    });
+
+    // repost: 有状态时原样重发
+    posted.length = 0;
+    assert.equal(s3.repost(true), true);
+    assert.deepEqual(posted.at(-1), {
+        kind: "modelInfo",
+        payload: { model: "sess-model", provider: "sess-prov", thinkingLevel: "high" },
+    });
+
+    if (oldEnv === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = oldEnv;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+});

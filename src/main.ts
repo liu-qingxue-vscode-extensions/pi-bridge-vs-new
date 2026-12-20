@@ -94,6 +94,7 @@ export function activate(context: vscode.ExtensionContext) {
         focusChatInput: () => chat.focusInput(),
         showPanel: () => panelSwitch.show("session", true),
         runtime,
+        status,
     });
     panelSwitch.register("session", {
         isVisible: () => sessions.isVisible(),
@@ -161,9 +162,9 @@ export function activate(context: vscode.ExtensionContext) {
     chat.onReady = () => {
         const snap = chatState.snapshot();
         chat.post("snapshot", snap);
-        // 握手缓存就绪就读它; 否则显示 settings.json 默认值(不拉起 pi)
+        // 顺序: pi 状态(已启动) → host 已有的会话预览状态 → settings 默认值(仅空/新会话)
         //   force=true: webview 重建后新页面是空的, 值没变也必须重发
-        if (!status.syncFromPi(true)) status.pushDefaults(true);
+        if (!status.syncFromPi(true) && !status.repost(true)) status.pushDefaults(true);
         commands.push();
         // webview 重建后前端 cmdCache 是空的 → 已有 bash 块的摘要重推一遍
         void pushCmdSummaries(bashCallsOfBubbles(snap.bubbles), postToChat);

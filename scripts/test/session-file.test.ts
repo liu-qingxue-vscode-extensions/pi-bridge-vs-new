@@ -110,7 +110,7 @@ test("指针失效 → 安全回落(摘要 + 全部消息都保留, 不丢内容
     assert.deepEqual(texts(f), ["C:摘要", "user:旧问", "assistant:旧答"]);
 });
 
-test("raw 模式: 压缩边界前标 compacted; 无压缩时一个都不标", () => {
+test("raw 模式: 只放真实消息(不含压缩摘要块), 压缩边界前标 compacted; 无压缩时一个都不标", () => {
     const f = writeSession([
         userMsg("u1", null, "旧问"),
         asstMsg("a1", "u1", "旧答"),
@@ -118,11 +118,11 @@ test("raw 模式: 压缩边界前标 compacted; 无压缩时一个都不标", ()
         compaction("c1", "u2", "摘要", "u2"),
     ]);
     const msgs = readSessionFile(f, { raw: true }).messages;
-    assert.deepEqual(texts(f, true), ["user:旧问", "assistant:旧答", "user:保留问", "C:摘要"]);
+    assert.deepEqual(texts(f, true), ["user:旧问", "assistant:旧答", "user:保留问"]);
+    assert.equal(msgs.some((m) => m.role === "__compaction"), false, "完整历史不应有压缩块");
     assert.equal(msgs[0].compacted, true);
     assert.equal(msgs[1].compacted, true);
     assert.equal(msgs[2].compacted, undefined, "保留段不算已压缩");
-    assert.equal(msgs[3].compacted, false, "最新摘要不算已压缩");
 
     const plain = writeSession([userMsg("u1", null, "问")]);
     const rawPlain = readSessionFile(plain, { raw: true }).messages;

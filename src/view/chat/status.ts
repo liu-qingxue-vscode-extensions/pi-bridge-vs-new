@@ -16,6 +16,7 @@ import type { PiClient } from "../../pi/client.js";
 import type { PiAllEvent } from "../../types/pi-type.js";
 import type { ThinkingLevel } from "../../../pub-type/frontend-msg.js";
 import { readPiDefaults } from "../../pi/settings.js";
+import type { SessionLiveState } from "../../bridge/session-file.js";
 
 export type ChatPost = (kind: string, payload: unknown) => void;
 
@@ -39,6 +40,10 @@ export class ChatStatus {
     private model = "";
     private provider = "";
     private thinkingLevel: ThinkingLevel | null = null;
+    /** 当前界面显示的是哪个会话文件(用来拒绝 pi 旧会话状态的覆盖) */
+    private displayedFile: string | null = null;
+    /** 是否已经有过至少一次状态(webview 重建时原样重发, 不落回默认值) */
+    private hasState = false;
 
     constructor(
         private readonly pi: PiClient,
@@ -63,15 +68,50 @@ export class ChatStatus {
     syncFromPi(force = false): boolean {
         const st = this.pi.getStateSnapshot();
         if (!st) return false;
+        // 界面正在预览另一个会话(或 reload 后新起的空进程): pi 的状态不属于当前显示
+        //   ⇒ 不能拿它覆盖会话自己的模型; force 时把当前状态原样重发即可
+        if (this.displayedFile && st.sessionFile && st.sessionFile !== this.displayedFile) {
+            if (force) this.repost(true);
+            return true;
+        }
+        if (!this.displayedFile && st.sessionFile) this.displayedFile = st.sessionFile;
         this.setState(st.model?.id ?? "", st.model?.provider ?? "", st.thinkingLevel, force);
         return true;
     }
 
-    /** pi 未启动时: 显示 settings.json 的默认值(不拉起 pi) */
+    /**
+     * 渲染/切换到某个会话文件: 以该会话自己记录的模型/思考等级为准
+     *   (会话文件里没有记录时按 pi 的恢复规则落到 settings 默认值)
+     */
+    showSessionLive(live: SessionLiveState, file: string, force = false): void {
+        this.displayedFile = file;
+        const d = readPiDefaults();
+        const hasModel = typeof live.model === "string" && live.model.length > 0;
+        const model = hasModel ? live.model! : (d.model ?? "");
+        const provider = hasModel ? (live.provider ?? d.provider ?? "") : (d.provider ?? "");
+        const level =
+            toThinkingLevel(live.thinkingLevel) ?? toThinkingLevel(d.thinkingLevel);
+        this.setState(model, provider, level, force);
+    }
+
+    /** 回到空会话/新会话: 不再绑定某个会话文件(之后由 pi 状态或默认值决定) */
+    clearDisplayedSession(): void {
+        this.displayedFile = null;
+    }
+
+    /** pi 未启动/新建空会话: 显示 settings.json 的默认值(不拉起 pi; 只用于新会话) */
     pushDefaults(force = false): void {
+        this.displayedFile = null;
         const d = readPiDefaults();
         if (!d.model && !d.thinkingLevel) return;
         this.setState(d.model ?? "", d.provider ?? "", toThinkingLevel(d.thinkingLevel), force);
+    }
+
+    /** 把当前已显示的模型/思考原样重发(webview 重建时用; 没有状态返回 false) */
+    repost(force = false): boolean {
+        if (!this.hasState) return false;
+        this.setState(this.model, this.provider, this.thinkingLevel, force);
+        return true;
     }
 
     /** pi 事件 → 增量更新(只处理会改变这两个字段的事件) */
@@ -105,6 +145,7 @@ export class ChatStatus {
         this.model = model;
         this.provider = provider;
         this.thinkingLevel = level;
+        this.hasState = true;
         this.post("modelInfo", { model, provider, thinkingLevel: level });
     }
 }

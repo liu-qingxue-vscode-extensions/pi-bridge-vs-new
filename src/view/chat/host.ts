@@ -360,6 +360,8 @@ export class ChatHost {
                     // 重启(用新 cwd)+ 清空界面(新目录 = 新会话)
                     await this.deps.pi.reload();
                     this.deps.sessions.clearCurrent();
+                    // 新 cwd = 新空会话 → 模型显示跟随 pi 新进程的 get_state(默认模型)
+                    this.deps.status.syncFromPi(true);
                     this.deps.chatState.reset();
                     this.deps.chatState.clearNotices();
                     const cwd = this.deps.pi.getCwd();

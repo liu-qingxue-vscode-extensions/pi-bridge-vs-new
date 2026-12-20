@@ -114,6 +114,19 @@ export class ChatState {
 
     /** 统一入口: 应用一条渲染指令(format 层翻译后由上层调用) */
     apply(patch: ChatPatch): void {
+        this.applyToState(patch);
+        this.emit(patch);
+    }
+
+    /**
+     * 静默应用(只更新权威状态, 不广播 patch)
+     *   用于历史重放: 重建完直接推 snapshot 全量, 避免同一批历史被 patch 流 + snapshot 渲染两遍
+     */
+    applySilent(patch: ChatPatch): void {
+        this.applyToState(patch);
+    }
+
+    private applyToState(patch: ChatPatch): void {
         switch (patch.kind) {
             case "startBubble": {
                 // 用户消息可能自带内容 → 包成一个 text 块; AI 一般空串靠后续 append
@@ -281,7 +294,6 @@ export class ChatState {
                 return never;
             }
         }
-        this.emit(patch);
     }
 
     private emit(patch: ChatPatch): void {

@@ -139,9 +139,12 @@ function applyCompaction(path: Entry[]): ReplayMessage[] {
 }
 
 /**
- * B45:完整历史(raw)模式 - 全都放出来 但标注"哪些已经被压掉了"
+ * B45:完整历史(raw)模式 - 放出全部真实消息, 标注"哪些已经被压掉了"
  *   边界 = 最新压缩的 firstKeptEntryId; 它之前的条目标 compacted:true
  *   (没有压缩 ⇒ 全都不算已压缩)
+ *
+ * 注意: 完整历史里[不渲染压缩摘要气泡]—— 摘要不是对话消息, 只是 pi 压缩后的
+ * 上下文替代品; 旧消息本身已经完整显示在这里, 再插一个摘要只会重复/错位
  */
 function rawMessages(path: Entry[]): ReplayMessage[] {
     const compIdx = latestCompactionIndex(path);
@@ -153,13 +156,11 @@ function rawMessages(path: Entry[]): ReplayMessage[] {
     const all: ReplayMessage[] = [];
     for (let i = 0; i < path.length; i++) {
         const e = path[i];
+        if (e.kind === "compaction") continue; // 完整历史跳过压缩摘要条目
+        if (e.kind !== "message" || !e.msg) continue;
         const compacted = i < boundary;
-        if (e.kind === "compaction" && e.comp) {
-            all.push({ role: "__compaction", compaction: e.comp, compacted });
-        } else if (e.kind === "message" && e.msg) {
-            // 不污染原对象(它可能被别处引用) ⇒ 浅拷贝加标记
-            all.push(compacted ? { ...e.msg, compacted: true } : e.msg);
-        }
+        // 不污染原对象(它可能被别处引用) ⇒ 浅拷贝加标记
+        all.push(compacted ? { ...e.msg, compacted: true } : e.msg);
     }
     return all;
 }

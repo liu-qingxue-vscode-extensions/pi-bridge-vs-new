@@ -198,7 +198,10 @@ webview ready:
 - 完整历史：删除完整历史面板及菜单/文件；开关 `pi-bridge.sessions.showFullHistory`（默认 false）；raw 重放旧消息 `compacted` 标注（紫色底/左书脊/分界线）；配置变化热重画；`compactedBg/compactedSplitBg` 复用于该模式
 - 交互前端：自定义整页滚动条（`scrollbar.ts`：常显、点击轨道跳转、拖动、左边界高亮、不被 mask/输入区遮挡）；debug 板只在贴底时自动跟随；追/插话恢复 `inserting` 提示；会话切换 busy/压缩确认
 - 设置面板：所有分组默认收起；新增「VS Code」顶层分组（**排在最后**）按 `contributes.configuration` 自动生成 16 个分类子分组；递归分组渲染复用 buildRow；支持 enum 下拉/字符串列表/JSON 文本（commands.buttons）；`getConfiguration("pi-bridge")` 分段读写；删除 pi schema 中重复的 6 个 pi-bridge.* 字段与自由按钮组；删除 historyCollapsed 配置
-- 测试：132 个用例全绿（node:test + esbuild + vscode-stub）；已 compile + pack
+- 模型/思考显示跟随会话：`ChatStatus.showSessionLive(live, file)` 在 replay 读会话文件时用会话记录的模型/思考（缺省才回落 settings 默认）；`syncFromPi` 只认与当前展示会话匹配的 `get_state`（防止预览旧会话时被 pi 旧会话状态盖掉）；`clearCurrent` 清显示绑定；webview 重建优先重发当前状态而非默认值；设置面板「默认模型」仅用于新会话
+- 完整历史：raw 模式跳过 `compaction` 条目，不再渲染压缩摘要块（旧消息仅标 `compacted` 区段）
+- 历史加载性能：`ChatState.applySilent` 重放时不广播 patch（避免 patch 流 + snapshot 双渲染）；`webview-src/TS/chat/snapshot-render.ts` 长快照（>40 气泡）先渲染尾部 16 条并滚到底，再按 40 条一批向头部前插（每批让出绘制；用户未上翻时持续钉底，上翻则保持视野）；快照轮次防旧任务收尾；replay 默认滚到底
+- 测试：134 个用例全绿（node:test + esbuild + vscode-stub）；已 compile + pack
 
 ## 5. 用户偏好（协作）
 

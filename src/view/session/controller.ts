@@ -30,6 +30,7 @@ import { compactHome } from "../../utils/paths.js";
 import { vsSettings } from "../../vs-settings.js";
 import { createVSLogger } from "../../logger.js";
 import type { AgentRuntime } from "../../runtime/agent-runtime.js";
+import type { ChatStatus } from "../chat/status.js";
 
 const log = createVSLogger("session-controller");
 
@@ -44,6 +45,8 @@ export interface SessionControllerDeps {
     showPanel: () => void;
     /** 活跃作业仲裁(统一中断闸门) */
     runtime: AgentRuntime;
+    /** 模型/思考等级显示状态(渲染会话时同步该会话的 live 状态) */
+    status: ChatStatus;
 }
 
 export class SessionController implements vscode.Disposable {
@@ -198,6 +201,7 @@ export class SessionController implements vscode.Disposable {
         if (sessionPath && fs.existsSync(sessionPath)) {
             const data = readSessionFile(sessionPath, { raw: this.fullHistory() });
             messages = data.messages;
+            this.deps.status.showSessionLive(data.live, sessionPath);
             this.rememberFullRead(sessionPath, data.live.name, messages);
             log.info(`重放历史(读文件): ${messages.length} 条 [${compactHome(sessionPath)}]`);
         }
@@ -217,6 +221,7 @@ export class SessionController implements vscode.Disposable {
             if (file && fs.existsSync(file)) {
                 const data = readSessionFile(file, { raw: this.fullHistory() });
                 messages = data.messages;
+                this.deps.status.showSessionLive(data.live, file);
                 this.rememberFullRead(file, data.live.name, messages);
                 this.store.setRenderedFile(file);
                 log.info(`重放历史(读文件): ${messages.length} 条 [${compactHome(file)}]`);
@@ -240,8 +245,9 @@ export class SessionController implements vscode.Disposable {
             log.debug("会话没有历史消息");
             return;
         }
-        // 走 ChatState.apply: 与实时流同一条渲染路径
-        for (const patch of messagesToPatches(messages)) this.deps.chatState.apply(patch);
+        // 走 ChatState.applySilent: 与实时流同一条状态规则, 但不逐条广播 patch
+        //   (调用方随后会推 snapshot 全量; 不静默的话同一批历史会被渲染两遍)
+        for (const patch of messagesToPatches(messages)) this.deps.chatState.applySilent(patch);
         // 历史里的 bash 调用 → 命令摘要(前端 cmdCache 靠它显示摘要行)
         void pushCmdSummaries(bashCallsOfMessages(messages), this.deps.postChat);
     }
@@ -355,6 +361,9 @@ export class SessionController implements vscode.Disposable {
         this.store.setRenderedFile(null);
         // 未启动时挂的 --session 也要清掉(否则下一条普通消息会莫名回到旧会话)
         this.deps.pi.setBootSession(null);
+        // 空会话 = 不再绑定某个预览会话; pi 没启动时显示默认模型(新会话的默认)
+        this.deps.status.clearDisplayedSession();
+        if (!this.deps.pi.isStarted()) this.deps.status.pushDefaults();
     }
 
     /** 切换/新建会话后面板自动关(配置 pi-bridge.sessions.closeAfterAction) */
