@@ -193,14 +193,14 @@ window.addEventListener("message", (e: MessageEvent) => {
     const msg = e.data as BackendMessage;
     if (msg?.kind === "skills") {
         const p = msg.payload;
-        skills = p.skills ?? [];
+        skills = p.skills;
         if (p.clickAction === "send" || p.clickAction === "insert") clickAction = p.clickAction;
         render();
         return;
     }
     if (msg?.kind === "skillToast") {
-        const p = msg.payload as { text?: string; err?: boolean };
-        toast(p.text ?? "", p.err === true);
+        const p = msg.payload;
+        toast(p.text, p.err);
         return;
     }
     // 新建成功 → 刷新列表(并让新那条被看见 )

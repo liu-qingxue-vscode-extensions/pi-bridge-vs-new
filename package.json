@@ -37,6 +37,21 @@
         "command": "pi-bridge.showDebug",
         "title": "打开调试板",
         "category": "pi-bridge"
+      },
+      {
+        "command": "pi-bridge.showSessions",
+        "title": "打开会话面板",
+        "category": "pi-bridge"
+      },
+      {
+        "command": "pi-bridge.showSettings",
+        "title": "打开设置面板",
+        "category": "pi-bridge"
+      },
+      {
+        "command": "pi-bridge.showSkills",
+        "title": "打开技能面板",
+        "category": "pi-bridge"
       }
     ],
     "viewsContainers": {

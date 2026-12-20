@@ -1,0 +1,258 @@
+/**
+ * 设置领域单元测试
+ *   ① settings-host 消息路由(5 个 kind + 非法 payload + 未知 kind)
+ *   ② 真实读出/写入(临时 PI_CODING_AGENT_DIR, 不碰用户磁盘)
+ *      postSettings / save(拆 defaultModel / 空串删字段 / vscode 分流) / addKey / removeKey
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createSettingsHost } from "../../src/view/settings/host.js";
+import { createSettingsPoster } from "../../src/view/settings/post.js";
+import { createSettingsActions } from "../../src/view/settings/actions.js";
+import { listAuth } from "../../src/pi/auth.js";
+import { settingsPath } from "../../src/pi/settings.js";
+import type { FieldView } from "../../../pub-type/backend-setting-msg.js";
+import {
+    clearMessages,
+    getConfig,
+    getInfoMessages,
+    setConfig,
+    setWarningAnswer,
+} from "./vscode-stub.js";
+
+// ═══════════════════════════════════════════════════════
+//  ① 消息路由
+// ═══════════════════════════════════════════════════════
+
+test("settings-host: 5 个 kind 路由到对应动作", async () => {
+    const calls: string[] = [];
+    const handle = createSettingsHost({
+        actions: {
+            open: () => calls.push("open"),
+            reload: () => calls.push("reload"),
+            save: async (v) => calls.push(`save:${JSON.stringify(v)}`),
+            addKey: async (p, k) => calls.push(`addKey:${p}:${k}`),
+            removeKey: async (p) => calls.push(`removeKey:${p}`),
+        },
+        onReady: () => calls.push("ready"),
+    });
+
+    handle("settingsReady");
+    handle("reloadSettings");
+    handle("saveSettings", { values: { a: 1 } });
+    handle("addApiKey", { provider: "p", key: "k" });
+    handle("removeAuth", { provider: "p" });
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(calls, ["ready", "reload", 'save:{"a":1}', "addKey:p:k", "removeKey:p"]);
+});
+
+test("settings-host: 非法 payload 与未知 kind 不抛错、不误触发", async () => {
+    const calls: string[] = [];
+    const handle = createSettingsHost({
+        actions: {
+            open: () => calls.push("open"),
+            reload: () => calls.push("reload"),
+            save: async (v) => calls.push(`save:${JSON.stringify(v)}`),
+            addKey: async (p, k) => calls.push(`addKey:${p}:${k}`),
+            removeKey: async (p) => calls.push(`removeKey:${p}`),
+        },
+        onReady: () => calls.push("ready"),
+    });
+
+    handle("addApiKey", { provider: "p" }); // 缺 key
+    handle("addApiKey", { provider: "p", key: 123 }); // key 不是 string
+    handle("removeAuth", {}); // 缺 provider
+    handle("nope"); // 未知 kind
+    handle("saveSettings"); // 没有 payload → values 缺省为空对象
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(calls, ["save:{}"]);
+});
+
+// ═══════════════════════════════════════════════════════
+//  ② 真实文件读写(临时 agent 目录)
+// ═══════════════════════════════════════════════════════
+
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-settings-test-"));
+const oldEnv = process.env.PI_CODING_AGENT_DIR;
+process.env.PI_CODING_AGENT_DIR = tmpDir;
+
+const sessionDirTmp = path.join(tmpDir, "my-sessions");
+fs.mkdirSync(sessionDirTmp, { recursive: true });
+fs.writeFileSync(
+    path.join(tmpDir, "settings.json"),
+    JSON.stringify(
+        {
+            defaultProvider: "old",
+            defaultModel: "old-model",
+            compaction: "on",
+            lastChangelogVersion: "1.0.0",
+        },
+        null,
+        4,
+    ),
+    "utf8",
+);
+fs.writeFileSync(
+    path.join(tmpDir, "models.json"),
+    JSON.stringify({
+        providers: {
+            "local-model": { models: [{ id: "other" }, { id: "deepseek/v4" }] },
+        },
+    }),
+    "utf8",
+);
+
+const posted: Array<{ kind: string; payload: unknown }> = [];
+const postSettings = createSettingsPoster({
+    post: (kind, payload) => posted.push({ kind, payload }),
+});
+const lastSettingsPayload = () => {
+    const msg = posted.filter((x) => x.kind === "settings").at(-1);
+    assert.ok(msg, "还没推过 settings 消息");
+    return msg.payload as {
+        path: string;
+        groups: { title: string; items: FieldView[] }[];
+    };
+};
+const fieldOf = (key: string): FieldView => {
+    for (const g of lastSettingsPayload().groups) {
+        const f = g.items.find((x) => x.key === key);
+        if (f) return f;
+    }
+    throw new Error(`没找到设置项 ${key}`);
+};
+
+test("postSettings: 现读磁盘 + defaultModel 合成 provider/id + 选项/分组", () => {
+    setConfig("pi-bridge", "skills.clickAction", "insert");
+    clearMessages();
+    postSettings();
+
+    const payload = lastSettingsPayload();
+    assert.equal(payload.path, path.join(tmpDir, "settings.json"));
+    assert.ok(payload.groups.length >= 4);
+
+    const dm = fieldOf("defaultModel");
+    assert.equal(dm.value, "old/old-model");
+    assert.deepEqual(dm.options, [
+        { value: "local-model/deepseek/v4", label: "local-model/deepseek/v4" },
+        { value: "local-model/other", label: "local-model/other" },
+    ]);
+    assert.equal(dm.needsRestart, true);
+    assert.equal(dm.min, null);
+    assert.equal(typeof dm.desc, "string");
+
+    // vscode 作用域的字段从 VS Code 配置读
+    const click = fieldOf("pi-bridge.skills.clickAction");
+    assert.equal(click.value, "insert");
+
+    // providers 伪键:值给凭据列表(不含原始 key)
+    const prov = fieldOf("__providers");
+    assert.equal(prov.kind, "providers");
+    assert.deepEqual(prov.value, []);
+    assert.equal(prov.exists, true);
+});
+
+test("save:拆 defaultModel / 空串删字段 / vscode 分流 / sessionDir 回调", async () => {
+    let dirChanged = 0;
+    const actions = createSettingsActions({
+        postSettings,
+        showPanel: () => {},
+        onSessionDirChanged: async () => {
+            dirChanged += 1;
+        },
+    });
+
+    const postedBefore = posted.length;
+    clearMessages();
+    await actions.save({
+        defaultModel: "local-model/deepseek/v4",
+        defaultThinkingLevel: "high",
+        compaction: "",
+        sessionDir: sessionDirTmp,
+        "pi-bridge.skills.clickAction": "send",
+    });
+
+    const onDisk = JSON.parse(fs.readFileSync(settingsPath(), "utf8")) as Record<string, unknown>;
+    assert.equal(onDisk.defaultProvider, "local-model");
+    assert.equal(onDisk.defaultModel, "deepseek/v4");
+    assert.equal(onDisk.defaultThinkingLevel, "high");
+    assert.equal("compaction" in onDisk, false, "空串 = 删掉该字段");
+    assert.equal(onDisk.lastChangelogVersion, "1.0.0", "未知字段原样保留");
+    assert.equal(onDisk.sessionDir, sessionDirTmp);
+    assert.equal("pi-bridge.skills.clickAction" in onDisk, false, "vscode 配置不能写进 pi 的 settings.json");
+    assert.equal(getConfig("pi-bridge", "skills.clickAction"), "send");
+    assert.equal(dirChanged, 1);
+    assert.equal(posted.length, postedBefore + 1, "保存后要重推一次");
+    const infos = getInfoMessages();
+    assert.ok(infos.some((x) => x.includes("设置已保存")));
+    assert.ok(infos.some((x) => x.includes("重启")), "含 needsRestart 项要提示重启");
+
+    // 回读的 defaultModel 已是新值
+    assert.equal(fieldOf("defaultModel").value, "local-model/deepseek/v4");
+});
+
+test("save:目录里查不到的 defaultModel 不写入(保留旧值)", async () => {
+    const actions = createSettingsActions({
+        postSettings,
+        showPanel: () => {},
+        onSessionDirChanged: async () => {},
+    });
+    await actions.save({ defaultModel: "unknown/xyz" });
+    const onDisk = JSON.parse(fs.readFileSync(settingsPath(), "utf8")) as Record<string, unknown>;
+    assert.equal(onDisk.defaultProvider, "local-model");
+    assert.equal(onDisk.defaultModel, "deepseek/v4");
+});
+
+test("addKey / removeKey:写的是 auth.json, 删要二次确认", async () => {
+    let panelShown = 0;
+    const actions = createSettingsActions({
+        postSettings,
+        showPanel: () => {
+            panelShown += 1;
+        },
+        onSessionDirChanged: async () => {},
+    });
+
+    await actions.addKey("local-model", "sk-secret-123456");
+    const listed = listAuth();
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0].provider, "local-model");
+    assert.equal(listed[0].type, "api_key");
+    assert.equal(listed[0].masked, "sk-s...3456");
+    assert.equal(fieldOf("__providers").value instanceof Array, true);
+
+    // 取消确认 → 保留
+    setWarningAnswer(undefined);
+    await actions.removeKey("local-model");
+    assert.equal(listAuth().length, 1);
+
+    // 点「删除」→ 删掉
+    setWarningAnswer("删除");
+    clearMessages();
+    await actions.removeKey("local-model");
+    assert.equal(listAuth().length, 0);
+    assert.ok(getInfoMessages().some((x) => x.includes("已删除")));
+    assert.equal(panelShown, 0, "open 与 addKey 都不应直接 showPanel");
+});
+
+test("reload: 只重推, 不改磁盘", () => {
+    const actions = createSettingsActions({
+        postSettings,
+        showPanel: () => {},
+        onSessionDirChanged: async () => {},
+    });
+    const before = posted.length;
+    const diskBefore = fs.readFileSync(settingsPath(), "utf8");
+    actions.reload();
+    assert.equal(posted.length, before + 1);
+    assert.equal(fs.readFileSync(settingsPath(), "utf8"), diskBefore);
+});
+
+test.after(() => {
+    if (oldEnv === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = oldEnv;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+});

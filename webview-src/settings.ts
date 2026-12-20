@@ -116,8 +116,8 @@ function buildRow(f: FieldView): HTMLElement {
     } else if (f.kind === "number") {
         const inp = document.createElement("input");
         inp.type = "number";
-        if (f.min !== undefined) inp.min = String(f.min);
-        if (f.max !== undefined) inp.max = String(f.max);
+        if (f.min !== null) inp.min = String(f.min);
+        if (f.max !== null) inp.max = String(f.max);
         inp.value = f.value === undefined || f.value === null ? "" : String(f.value);
         inp.addEventListener("input", () => {
             const v = inp.value.trim();
@@ -323,18 +323,18 @@ function buildRow(f: FieldView): HTMLElement {
 
 /** 收到宿主推来的设置 → 渲染 */
 export function renderSettings(p: {
-    path?: string;
-    groups?: { title: string; items: FieldView[] }[];
+    path: string;
+    groups: { title: string; items: FieldView[] }[];
 }): void {
-    settingsPath.textContent = p.path ?? "";
-    settingsPath.title = p.path ?? "";
+    settingsPath.textContent = p.path;
+    settingsPath.title = p.path;
     dirty.clear();
     original = new Map();
     settingsSave.disabled = true;
     settingsSave.textContent = "保存";
     settingsBody.textContent = "";
 
-    for (const g of p.groups ?? []) {
+    for (const g of p.groups) {
         const t = document.createElement("div");
         t.className = "sg-title";
         t.textContent = g.title;

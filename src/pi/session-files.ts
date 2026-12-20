@@ -48,8 +48,11 @@ export async function deleteSessionFile(
     if (!existsSync(filePath)) return { ok: true, method: "gio" };
 
     // ③ 回落:真删(⚠ 不可恢复 所以调用方必须已二次确认 )
+    //   目录(如技能目录)用 rm -r, unlink 对目录会 EISDIR
     try {
-        await fs.unlink(filePath);
+        const st = await fs.lstat(filePath);
+        if (st.isDirectory()) await fs.rm(filePath, { recursive: true, force: true });
+        else await fs.unlink(filePath);
         return { ok: true, method: "unlink" };
     } catch (err) {
         const unlinkErr = err instanceof Error ? err.message : String(err);

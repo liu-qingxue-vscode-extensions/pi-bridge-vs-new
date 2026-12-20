@@ -17,67 +17,12 @@
  *     (跟 skills.clickAction 同一套路 见 B31)
  */
 import { vscode } from "../../vscode.js";
+import type { CmdItem } from "../../../pub-type/backend-chat-msg/rail-cmd.js";
 
-/** 一个参数位(按钮需要填的东西 ) */
-export interface CmdField {
-    /** 稳定标识(拼装顺序靠数组下标 不靠它 它只用来定位 )*/
-    id: string;
-    /** 界面上显示的标签("操作" / "路径" )*/
-    label: string;
-    /**
-     * 三种类型(用户定的 )
-     *   fixed  = 固定值(这个位置恒等于某段文本 )
-     *   select = 有限值可选(下拉框 )
-     *   any    = 任意值(输入框 )
-     */
-    kind: "fixed" | "select" | "any";
-    /** fixed 用:那个固定值 */
-    value?: string;
-    /** select 用:可选清单 */
-    options?: string[];
-    /** any 用:子类型(先只做校验提示 不做强校验 )*/
-    subType?: "text" | "number";
-}
+export type { CmdItem };
 
-/** 容器里的一个条目(按钮 或 收纳器 ) */
-export interface CmdItem {
-    /** 稳定标识(删除 / 更新时用它定位 )*/
-    id: string;
-    /** 按钮上显示的名字(也是首字图标的来源 )*/
-    label: string;
-    /** 悬停提示(说明这个按钮干什么 )*/
-    hint?: string;
-    /** 图标:emoji 或 codicon 名 留空则用 label 首字 */
-    icon?: string;
-
-    /**
-     * 类型:button = 按钮 group = 收纳器
-     *   收纳器点开会在气泡区上方弹出一横排按钮
-     */
-    type: "button" | "group";
-
-    /** 要注入的斜杠命令(不带 / ) */
-    command?: string;
-    /**
-     * 只有收纳器才有:预设命令 + 是否强制
-     *   true  = 强制 里面加进来的按钮命令被锁死必须是它
-     *   false = 软 只是预填 可以改
-     */
-    lockCommand?: boolean;
-
-    /** 只有按钮才有:参数列表(0..N 见设计文档 )*/
-    fields?: CmdField[];
-
-    /**
-     * 有参数时的收集方式
-     *   serial = 串行弹窗(VS Code 原生 QuickPick / InputBox )
-     *   panel  = 独立窗口一次填完
-     */
-    inputMode?: "serial" | "panel";
-
-    /** 只有收纳器才有:子项 */
-    children?: CmdItem[];
-}
+/** 一个参数位(从 pub-type 的 CmdItem 派生, 不重复声明) */
+export type CmdField = NonNullable<CmdItem["fields"]>[number];
 
 /** 配置键(集中一处 免得字符串散落 )*/
 const CFG_KEY = "commands.buttons";
@@ -222,8 +167,19 @@ function findSiblingArray(
 
 // ── 下面是最小校验(配置是用户手改得动的 不能信 )──
 
+function asRecord(x: unknown): Record<string, unknown> {
+    return x && typeof x === "object" && !Array.isArray(x)
+        ? (x as Record<string, unknown>)
+        : {};
+}
+
+/** 像不像一个条目(至少要有个字符串 label ) */
 function isCmdItem(x: unknown): x is CmdItem {
-    return !!x && typeof x === "object" && typeof (x as CmdItem).label === "string";
+    return !!x && typeof x === "object" && typeof (x as { label?: unknown }).label === "string";
+}
+
+function isFieldLike(x: unknown): boolean {
+    return !!x && typeof x === "object" && typeof (x as { label?: unknown }).label === "string";
 }
 
 /**
@@ -232,41 +188,39 @@ function isCmdItem(x: unknown): x is CmdItem {
  * 为什么导出?→ 配置页面保存时要用它 (不信前端传来的形状 )
  *   而且没有 id 的会自动补一个 新建时正好省事
  */
-export function normalizeItem(x: CmdItem): CmdItem {
+export function normalizeItem(x: unknown): CmdItem {
     return normalize(x);
 }
 
-function normalize(x: CmdItem): CmdItem {
+function normalize(x: unknown): CmdItem {
+    const o = asRecord(x);
     const item: CmdItem = {
-        id: typeof x.id === "string" && x.id ? x.id : newId(),
-        label: x.label,
-        type: x.type === "group" ? "group" : "button",
+        id: typeof o.id === "string" && o.id ? o.id : newId(),
+        label: typeof o.label === "string" ? o.label : "",
+        type: o.type === "group" ? "group" : "button",
     };
-    if (typeof x.hint === "string") item.hint = x.hint;
-    if (typeof x.icon === "string") item.icon = x.icon;
-    if (typeof x.command === "string") item.command = x.command;
-    if (x.lockCommand === true) item.lockCommand = true;
-    if (x.inputMode === "panel") item.inputMode = "panel";
-    if (Array.isArray(x.fields)) item.fields = x.fields.filter(isField).map(normalizeField);
-    if (Array.isArray(x.children)) item.children = x.children.filter(isCmdItem).map(normalize);
+    if (typeof o.hint === "string") item.hint = o.hint;
+    if (typeof o.icon === "string") item.icon = o.icon;
+    if (typeof o.command === "string") item.command = o.command;
+    if (o.lockCommand === true) item.lockCommand = true;
+    if (o.inputMode === "panel") item.inputMode = "panel";
+    if (Array.isArray(o.fields)) item.fields = o.fields.filter(isFieldLike).map(normalizeField);
+    if (Array.isArray(o.children)) item.children = o.children.filter(isCmdItem).map(normalize);
     return item;
 }
 
-function isField(x: unknown): x is CmdField {
-    return !!x && typeof x === "object" && typeof (x as CmdField).label === "string";
-}
-
-function normalizeField(x: CmdField): CmdField {
+function normalizeField(x: unknown): CmdField {
+    const o = asRecord(x);
     const kind: CmdField["kind"] =
-        x.kind === "select" || x.kind === "any" ? x.kind : "fixed";
+        o.kind === "select" || o.kind === "any" ? o.kind : "fixed";
     const f: CmdField = {
-        id: typeof x.id === "string" && x.id ? x.id : newId(),
-        label: x.label,
+        id: typeof o.id === "string" && o.id ? o.id : newId(),
+        label: typeof o.label === "string" ? o.label : "",
         kind,
     };
-    if (typeof x.value === "string") f.value = x.value;
-    if (Array.isArray(x.options)) f.options = x.options.filter((o) => typeof o === "string");
-    if (x.subType === "number") f.subType = "number";
+    if (typeof o.value === "string") f.value = o.value;
+    if (Array.isArray(o.options)) f.options = o.options.filter((v): v is string => typeof v === "string");
+    if (o.subType === "number") f.subType = "number";
     return f;
 }
 

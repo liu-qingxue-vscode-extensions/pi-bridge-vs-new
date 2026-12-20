@@ -42,8 +42,9 @@
 | `changeCwd` | ChatHost → 输入框 → pi.setCwd + reload | ✅ |
 | `newSession` / `renameSession` / `openSessions` / `cloneSession` / `forkSession` | ChatHost → SessionController → sessionActions | ✅ |
 | `interactionFocus` | ChatHost → InteractionHost.focus | ✅ |
-| `openSettings` / `openSkills` | 旧 main → 各面板 | ⬜ |
-| `command*`（按钮容器） | 旧 main → commandStore / command-host | ⬜ |
+| `openSettings` | ChatHost → 设置面板（互斥协调器） | ✅ |
+| `openSkills` | ChatHost → 技能面板（panelSwitch + refresh） | ✅ |
+| `command*`（按钮容器） | ChatHost → CommandController（rail / 配置页 / 参数收集） | ✅ |
 
 ### pi 事件 → 聊天渲染（format-backend）
 
@@ -94,22 +95,41 @@
 
 | 项 | 状态 |
 |---|---|
-| `SettingsPanel` + `settings-host` + `settings-actions` + `settings-post` | ⬜ |
-| `addApiKey` / `removeAuth` / `saveSettings` / `reloadSettings` | ⬜ |
+| `SettingsPanel` + `settings-host` + `settings-actions` + `settings-post` + `settings/extensions` | ✅ |
+| `settingsReady` / `reloadSettings` / `saveSettings` / `addApiKey` / `removeAuth` | ✅ |
+| `openSettings`（侧栏 ⚙ → ChatHost → actions.open） | ✅ |
+| `pi-bridge.showSettings` / `pi-bridge.showSessions` 命令入口 | ✅ |
+| 面板互斥（`view/panel-switch.ts`：会话 / 设置 / 技能，含侧栏 toggle） | ✅（skills ⑥ 注册后自动生效） |
+| 样式配置变化 → `settingsPanel.refreshStyle()` 热刷新 | ✅ |
+| 前端打包入口 `webview-src/settings.ts` → `dist/webview/settings.js`（此前 build 清单漏了它） | ✅ |
+| `FieldView` / `settings` 消息按 pub-type 收紧为必填 + `null` | ✅ |
 
 ## ⑥ 技能面板
 
 | 项 | 状态 |
 |---|---|
-| `SkillsPanel` + `skills-host` + `skills-actions` + `skill-scan` | ⬜ |
+| `SkillsPanel` + `skills-host` + `skills-actions` + `skill-scan` | ✅ |
+| `openSkills`（侧栏 → ChatHost → panelSwitch + refresh） | ✅ |
+| `skillOpenFile` / `skillDelete` / `skillHide` / `skillCreate` / `skillInsert` / `skillAsCommand` | ✅ |
+| `closeAfterAction`（注入/发送后关面板 + 焦点回输入框） | ✅ |
+| `pi-bridge.skills` 配置变化 → 已打开面板重扫 | ✅ |
+| `pi-bridge.showSkills` 命令入口 | ✅ |
+| 前端打包入口 `webview-src/skills.ts` → `dist/webview/skills.js`（此前 build 清单漏了它） | ✅ |
+| `SkillView` / `SkillMessage` 按 pub-type 收紧为必填 + `null` | ✅ |
+| 修复：`deleteSessionFile` 对目录(技能目录)回落时用 `fs.rm -r` 而非 `unlink`(会 EISDIR) | ✅ |
 
 ## ⑦ 自由按钮容器 + 配置页
 
 | 项 | 状态 |
 |---|---|
-| `readCommands` → `railCommands` 推送 | ⬜ |
-| `CommandPanel` + `command-host` + `command-store` | ⬜ |
-| `commandRun`（串行收集参数） | ⬜ |
+| `readCommands` → `railCommands` 推送（ready + 配置变化 + 增删改后；托管图标转 webview URI + data URI 兜底） | ✅ |
+| `CommandPanel` + `command-host` + `command-store` + `command/controller` | ✅ |
+| `commandNew` / `commandEdit` / `commandDelete` / `commandMove`（同容器拖拽重排） | ✅ |
+| `commandRun`（无参 / 全固定值直发 / 串行弹窗 / 独立窗口经交互面板） | ✅ |
+| 独立窗口参数收集（`command/params.ts`：pushMany / dropTask / resolved；`InteractionHost` 本地答复分流） | ✅ |
+| 图标物化（复制进 globalStorage/icons/、换图清旧图、删除清图标） | ✅ |
+| 配置页保存（父亲约束二次校验 + normalizeItem） | ✅ |
+| 前端打包入口 `webview-src/cmd-config.ts` → `dist/webview/cmd-config.js`；面板加载 `cmd-config.html` | ✅（原来加载不存在的 `command.html`、build 清单也漏了） |
 
 ## ⑧ 完整历史 / 编辑器 / 讲解
 

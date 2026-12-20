@@ -76,8 +76,12 @@ export function createSettingsPoster(deps: {
                 return {
                     key: f.key,
                     label: f.label,
-                    desc: f.desc,
+                    desc: f.desc ?? null,
                     kind: f.kind,
+                    options: null,
+                    min: null,
+                    max: null,
+                    needsRestart: f.needsRestart ?? false,
                     value: listAuth(),
                     exists: true,
                 };
@@ -85,12 +89,12 @@ export function createSettingsPoster(deps: {
             return {
                 key: f.key,
                 label: f.label,
-                desc: f.desc,
+                desc: f.desc ?? null,
                 kind: f.kind,
                 options,
-                min: f.min,
-                max: f.max,
-                needsRestart: f.needsRestart,
+                min: f.min ?? null,
+                max: f.max ?? null,
+                needsRestart: f.needsRestart ?? false,
                 value,
                 exists: getByPath(all, f.key) !== undefined,
             };

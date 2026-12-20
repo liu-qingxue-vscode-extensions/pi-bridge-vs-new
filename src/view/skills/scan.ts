@@ -17,9 +17,9 @@ const log = createVSLogger("skill-scan")
 /** 技能条目 */
 export interface SkillEntry {
     name: string;
-    description?: string;
-    source?: string;
-    path?: string;
+    description: string | null;
+    source: string;
+    path: string;
     /**
      * 用户自己的(可改可删 )还是扩展包提供的(只读 )
      *
@@ -67,7 +67,7 @@ export function readSkills(): { dir: string; skills: SkillEntry[] } {
             const meta = parse(file);
             out.push({
                 name: meta.name ?? e.name,
-                description: meta.description,
+                description: meta.description ?? null,
                 source,
                 path: file,
                 // 这个字段后面漏过一次(B31 )

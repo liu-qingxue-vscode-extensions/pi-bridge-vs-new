@@ -60,7 +60,8 @@ export function createSkillsActions(deps: SkillsActionsDeps): SkillsActions {
         try {
             const data = readSkills();
             const cfg = vscode.workspace.getConfiguration("pi-bridge");
-            const clickAction = cfg.get<string>("skills.clickAction", "insert");
+            const rawClick = cfg.get<string>("skills.clickAction", "insert");
+            const clickAction: "insert" | "send" = rawClick === "send" ? "send" : "insert";
             // 过滤掉被隐藏的(B31 )
             const hidden = new Set(cfg.get<string[]>("skills.hidden", []));
             const visible = data.skills.filter((x) => !hidden.has(x.name));
@@ -80,7 +81,7 @@ export function createSkillsActions(deps: SkillsActionsDeps): SkillsActions {
      */
     const openFile = async (name: string, reveal: boolean): Promise<void> => {
         const hit = readSkills().skills.find((x) => x.name === name);
-        if (!hit?.path) {
+        if (!hit) {
             log.warn(`打开技能文件:找不到 ${name}`);
             return;
         }
@@ -116,7 +117,7 @@ export function createSkillsActions(deps: SkillsActionsDeps): SkillsActions {
      */
     const remove = async (name: string): Promise<void> => {
         const hit = readSkills().skills.find((x) => x.name === name);
-        if (!hit?.path || !hit.mine) {
+        if (!hit || !hit.mine) {
             deps.post("skillToast", { text: "只读技能不能删除 ", err: true });
             return;
         }
@@ -131,7 +132,7 @@ export function createSkillsActions(deps: SkillsActionsDeps): SkillsActions {
         const r = await deleteSessionFile(dir);
         if (r.ok) {
             log.info(`删除技能:${name}(${r.method})`);
-            deps.post("skillToast", { text: `已删除:${name}` });
+            deps.post("skillToast", { text: `已删除:${name}`, err: false });
         } else {
             log.error(`删除技能失败:${r.error}`);
             deps.post("skillToast", { text: `删除失败:${r.error}`, err: true });
@@ -151,7 +152,7 @@ export function createSkillsActions(deps: SkillsActionsDeps): SkillsActions {
         const cur = cfg.get<string[]>("skills.hidden", []);
         if (cur.includes(name)) return;
         await cfg.update("skills.hidden", [...cur, name], vscode.ConfigurationTarget.Global);
-        deps.post("skillToast", { text: `已隐藏:${name}(可在设置里恢复 )` });
+        deps.post("skillToast", { text: `已隐藏:${name}(可在设置里恢复 )`, err: false });
         await refresh();
     };
 
@@ -205,7 +206,7 @@ export function createSkillsActions(deps: SkillsActionsDeps): SkillsActions {
             log.info(`新建技能:${file}`);
             // 直接打开让它开写
             await vscode.window.showTextDocument(vscode.Uri.file(file), { preview: false });
-            deps.post("skillToast", { text: `已创建:${name.trim()}(改完保存即可 )` });
+            deps.post("skillToast", { text: `已创建:${name.trim()}(改完保存即可 )`, err: false });
             await refresh();
         } catch (err) {
             log.error(`新建技能失败:${toErrorMessage(err)}`);
@@ -222,7 +223,7 @@ export function createSkillsActions(deps: SkillsActionsDeps): SkillsActions {
      */
     const insertToChat = (name: string): void => {
         const hit = readSkills().skills.find((x) => x.name === name);
-        if (!hit?.path) {
+        if (!hit) {
             log.warn(`技能注入:找不到 ${name}`);
             return;
         }

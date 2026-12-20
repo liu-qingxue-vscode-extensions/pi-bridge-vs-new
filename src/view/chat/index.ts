@@ -112,6 +112,12 @@ export class Chat implements vscode.WebviewViewProvider, vscode.Disposable {
         }
     }
 
+    /** 磁盘绝对路径 → webview 可加载 URI(视图未就绪时返回 "") */
+    toWebviewUri(absPath: string): string {
+        if (!this.view) return "";
+        return this.view.webview.asWebviewUri(vscode.Uri.file(absPath)).toString();
+    }
+
     /** 焦点回到输入框(交互面板关闭 / 答完问题后) */
     focusInput(): void {
         this.view?.show?.(true);

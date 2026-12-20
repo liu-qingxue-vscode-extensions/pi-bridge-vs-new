@@ -33,6 +33,12 @@ const options = {
         { in: "webview-src/interaction.ts", out: "interaction" },
         // 会话面板(编辑器区)
         { in: "webview-src/session.ts", out: "session" },
+        // 设置面板(编辑器区)
+        { in: "webview-src/settings.ts", out: "settings" },
+        // 技能面板(编辑器区)
+        { in: "webview-src/skills.ts", out: "skills" },
+        // 自由按钮配置页(编辑器区)
+        { in: "webview-src/cmd-config.ts", out: "cmd-config" },
         // // mermaid 单独打包变开关:它约 2MB 不能拖累主包
         // //   (只有消息里真出现 ```mermaid 时才由主程序动态注入 )
         // { in: "webview-src/mermaid-entry.ts", out: "mermaid" },

@@ -15,6 +15,7 @@ import * as vscode from "vscode";
 import { InteractionPanel, type UiRes } from "./index.js";
 import type { PiClient } from "../../pi/client.js";
 import type { PiAllEvent } from "../../types/pi-type.js";
+import type { UiReq } from "../../../pub-type/backend-interaction-msg.js";
 import { createVSLogger } from "../../logger.js";
 
 const log = createVSLogger("interaction-host");
@@ -28,6 +29,8 @@ type SidebarUiResponse = {
 
 export class InteractionHost {
     private readonly panel: InteractionPanel;
+    /** 本地任务(命令参数收集)的答复分流器: 返回 true = 已被消费 */
+    private localReplyHandler: ((id: string, res: UiRes) => boolean) | null = null;
 
     constructor(
         extensionUri: vscode.Uri,
@@ -114,11 +117,33 @@ export class InteractionHost {
         this.panel.show();
     }
 
+    /** 注册本地任务的答复分流器(命令参数收集用; 传 null 注销) */
+    setLocalReplyHandler(handler: ((id: string, res: UiRes) => boolean) | null): void {
+        this.localReplyHandler = handler;
+    }
+
+    /** 一次推入多个本地请求(命令参数收集) */
+    pushMany(reqs: UiReq[]): void {
+        this.panel.pushMany(reqs);
+    }
+
+    /** 撒掉某任务的待答请求(命令参数收集被取消) */
+    dropTask(taskId: string): void {
+        this.panel.dropTask(taskId);
+    }
+
+    /** 标记某个请求已答复(本地任务用) */
+    resolved(id: string): void {
+        this.panel.resolved(id);
+    }
+
     /**
      * 扩展交互回复的唯一出口
      *   pi 对 extension_ui_response 不发回执 → 直接写 stdin(pi.reply), 不走 send
      */
     private reply(id: string, res: UiRes, from: "panel" | "sidebar"): void {
+        // 本地任务(命令参数收集)的答复不归 pi
+        if (this.localReplyHandler?.(id, res)) return;
         if (res.cancelled) {
             this.pi.reply({ type: "extension_ui_response", id, cancelled: true });
         } else if (typeof res.confirmed === "boolean") {

@@ -41,6 +41,7 @@ const controller = new SessionController({
     chatState,
     postChat: (kind, payload) => posted.push({ kind, payload }),
     focusChatInput: () => {},
+    showPanel: () => {},
 });
 
 test("replay(读文件) → ChatState 还原气泡", async () => {

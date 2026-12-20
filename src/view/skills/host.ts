@@ -71,14 +71,17 @@ export function createSkillsHost(deps: SkillsHostDeps): (kind: string, payload?:
 
             // 两个"用了就走"的动作 先关面板再干活
             //   (用户定的:点击即关 不等结果 见 B35 )
+            //   没有 name 的畸形请求直接忽略: 不要因为一条坏消息把面板关掉
             case "skillInsert":
+                if (!name) return;
                 deps.closePanelAfterAction();
-                if (name) deps.actions.insertToChat(name);
+                deps.actions.insertToChat(name);
                 return;
 
             case "skillAsCommand":
+                if (!name) return;
                 deps.closePanelAfterAction();
-                if (name) deps.actions.sendAsCommand(name);
+                deps.actions.sendAsCommand(name);
                 return;
 
             default:

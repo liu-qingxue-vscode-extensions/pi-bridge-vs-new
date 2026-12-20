@@ -38,6 +38,8 @@ export interface SessionControllerDeps {
     chatState: ChatState;
     postChat: (kind: string, payload?: unknown) => void;
     focusChatInput: () => void;
+    /** 打开/切到会话面板(来自 panel-switch, 负责与设置/技能互斥) */
+    showPanel: () => void;
 }
 
 export class SessionController implements vscode.Disposable {
@@ -63,7 +65,7 @@ export class SessionController implements vscode.Disposable {
             chatState: deps.chatState,
             postChat: (kind, payload) => deps.postChat(kind, payload),
             postPanel: (kind, payload) => this.panel.post(kind, payload),
-            showPanel: () => this.open(true),
+            showPanel: () => deps.showPanel(),
             closePanelAfterAction: () => this.closeAfterAction(),
             replay: (sessionPath?: string) => this.replay(sessionPath),
             pushTitle: (overrideName?: string) => this.pushTitle(overrideName),
@@ -95,13 +97,17 @@ export class SessionController implements vscode.Disposable {
     //  给 ChatHost / main 用
     // ═══════════════════════════════════════════════════════
 
-    /** 打开/再点关闭会话面板(侧栏按钮与互斥协调器都走它) */
-    open(toggle = true): void {
-        if (toggle && this.panel.isVisible()) {
-            this.panel.hide();
-            return;
-        }
+    /** 面板本体(给 panel-switch 注册用) */
+    show(): void {
         this.panel.show();
+    }
+
+    hide(): void {
+        this.panel.hide();
+    }
+
+    isVisible(): boolean {
+        return this.panel.isVisible();
     }
 
     /** 侧栏 [☰ 会话] → actions.open()(内部会 showPanel + 刷标题) */
@@ -123,6 +129,13 @@ export class SessionController implements vscode.Disposable {
 
     list(): Promise<void> {
         return this.actions.list();
+    }
+
+    /** sessionDir 改了 → 重设扫描根目录再刷新列表(设置面板保存后调) */
+    async refreshRoot(): Promise<void> {
+        this.store.setRoot(resolveSessionRoot(vsSettings.get("pi-bridge.launchArgs")));
+        this.store.setExtraDirs(vsSettings.get("pi-bridge.sessions.extraDirs"));
+        await this.actions.list();
     }
 
     /**

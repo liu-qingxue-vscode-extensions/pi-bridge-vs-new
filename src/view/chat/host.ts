@@ -20,6 +20,7 @@ import type { ChatStatus } from "./status.js";
 import type { ChatState } from "./state.js";
 import type { InteractionHost } from "../interaction/host.js";
 import type { SessionController } from "../session/controller.js";
+import type { CommandController } from "../command/controller.js";
 import { getEnabledModels, readModelCatalog, sortCatalog } from "../../pi/model-catalog.js";
 import { compactHome, expandHome } from "../../utils/paths.js";
 import { createVSLogger } from "../../logger.js";
@@ -38,6 +39,12 @@ export interface ChatHostDeps {
     chatState: ChatState;
     /** 会话领域(新建/改名/切换/克隆分叉 + 待生效会话参数) */
     sessions: SessionController;
+    /** 侧栏 ⚙ → 打开/切到设置面板(走互斥协调器) */
+    openSettings: () => void;
+    /** 侧栏技能按钮 → 打开/切到技能面板并重新扫描 */
+    openSkills: () => void;
+    /** 自由按钮容器(railCommands / 配置页 / 参数收集) */
+    commands: CommandController;
 }
 
 export class ChatHost {
@@ -97,6 +104,24 @@ export class ChatHost {
                 return this.reloadPi();
             case "changeCwd":
                 return this.changeCwd();
+            case "openSettings":
+                this.deps.openSettings();
+                return;
+            case "openSkills":
+                this.deps.openSkills();
+                return;
+            case "commandNew":
+                this.deps.commands.newDraft(msg.parentId);
+                return;
+            case "commandEdit":
+                this.deps.commands.edit(msg.id);
+                return;
+            case "commandRun":
+                return this.deps.commands.run(msg.id);
+            case "commandDelete":
+                return this.deps.commands.remove(msg.id);
+            case "commandMove":
+                return this.deps.commands.move(msg.id, msg.targetId, msg.before);
             default:
                 log.debug(`chat 暂未处理的前端消息: ${msg.kind}`);
                 return;

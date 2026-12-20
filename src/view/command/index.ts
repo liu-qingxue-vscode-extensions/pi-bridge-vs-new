@@ -52,7 +52,7 @@ export class CommandPanel {
 
             panel.webview.html = loadWebviewHtml(
                 this.extensionUri,
-                "command.html",
+                "cmd-config.html",
                 panel.webview,
             );
 

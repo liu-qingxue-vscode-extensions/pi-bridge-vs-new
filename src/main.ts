@@ -8,6 +8,15 @@ import { toChatPatch } from "./bridge/format-backend.js";
 import { DebugPanel } from "./view/debug/index.js";
 import { InteractionHost } from "./view/interaction/host.js";
 import { SessionController } from "./view/session/controller.js";
+import { SettingsPanel } from "./view/settings/index.js";
+import { SkillsPanel } from "./view/skills/index.js";
+import { createSkillsHost } from "./view/skills/host.js";
+import { createSkillsActions } from "./view/skills/actions.js";
+import { CommandController } from "./view/command/controller.js";
+import { createSettingsHost } from "./view/settings/host.js";
+import { createSettingsActions } from "./view/settings/actions.js";
+import { createSettingsPoster } from "./view/settings/post.js";
+import { createPanelSwitch } from "./view/panel-switch.js";
 import { PiClient } from "./pi/client.js";
 import { vsSettings } from "./vs-settings.js";
 
@@ -32,17 +41,14 @@ export function activate(context: vscode.ExtensionContext) {
     chatState.onChange((patch) => postToChat("patch", patch));
 
     const status = new ChatStatus(pi, postToChat);
-    // webview 就绪 → 重放全量快照 + 模型/思考等级
-    chat.onReady = () => {
-        chat.post("snapshot", chatState.snapshot());
-        // 握手缓存就绪就读它; 否则显示 settings.json 默认值(不拉起 pi)
-        if (!status.syncFromPi()) status.pushDefaults();
-    };
 
     // ── 交互回复桥(编辑器区面板 + 侧栏提示) ──
     const interaction = new InteractionHost(
         context.extensionUri, pi, postToChat, () => chat.focusInput(),
     );
+
+    // ── 面板互斥协调器(会话 / 设置 / 技能: 同一时刻只留一个) ──
+    const panelSwitch = createPanelSwitch();
 
     // ── 会话领域(面板 + 动作 + 重放 + 待生效会话参数) ──
     const sessions = new SessionController({
@@ -52,7 +58,76 @@ export function activate(context: vscode.ExtensionContext) {
         chatState,
         postChat: postToChat,
         focusChatInput: () => chat.focusInput(),
+        showPanel: () => panelSwitch.show("session", true),
     });
+    panelSwitch.register("session", {
+        isVisible: () => sessions.isVisible(),
+        show: () => sessions.show(),
+        hide: () => sessions.hide(),
+    });
+
+    // ── 设置领域(面板 + 消息路由 + 动作 + 推数据) ──
+    // 面板消息处理器要等 actions 建好才能确定 → 先委托给可变引用
+    let handleSettingsMessage: (kind: string, payload?: unknown) => void = () => {};
+    const settingsPanel = new SettingsPanel(context.extensionUri, (kind, payload) => {
+        handleSettingsMessage(kind, payload);
+    });
+    const postSettings = createSettingsPoster({
+        post: (kind, payload) => settingsPanel.post(kind, payload),
+    });
+    const settingsActions = createSettingsActions({
+        postSettings,
+        showPanel: () => panelSwitch.show("settings", true),
+        onSessionDirChanged: () => sessions.refreshRoot(),
+    });
+    handleSettingsMessage = createSettingsHost({ actions: settingsActions, onReady: postSettings });
+    panelSwitch.register("settings", {
+        isVisible: () => settingsPanel.isVisible(),
+        show: () => settingsPanel.show(),
+        hide: () => settingsPanel.hide(),
+    });
+
+    // ── 技能领域(面板 + 消息路由 + 动作) ──
+    let handleSkillsMessage: (kind: string, payload?: unknown) => void = () => {};
+    const skillsPanel = new SkillsPanel(context.extensionUri, (kind, payload) => {
+        handleSkillsMessage(kind, payload);
+    });
+    const skillsActions = createSkillsActions({
+        post: (kind, payload) => skillsPanel.post(kind, payload),
+        postChat: (kind, payload) => postToChat(kind, payload),
+    });
+    handleSkillsMessage = createSkillsHost({
+        actions: skillsActions,
+        // 注入 / 直接发送后关面板 + 焦点回输入框(配置 pi-bridge.skills.closeAfterAction)
+        closePanelAfterAction: () => {
+            if (!skillsPanel.isOpen()) return;
+            if (!vsSettings.get("pi-bridge.skills.closeAfterAction")) return;
+            skillsPanel.hide();
+            chat.focusInput();
+        },
+    });
+    panelSwitch.register("skills", {
+        isVisible: () => skillsPanel.isVisible(),
+        show: () => skillsPanel.show(),
+        hide: () => skillsPanel.hide(),
+    });
+
+    // ── 自由按钮容器(railCommands 推送 + 配置页 + 参数收集) ──
+    const commands = new CommandController({
+        extensionUri: context.extensionUri,
+        storageDir: context.globalStorageUri.fsPath,
+        postChat: postToChat,
+        interaction,
+        toWebviewUri: (absPath) => chat.toWebviewUri(absPath),
+    });
+
+    // webview 就绪 → 重放全量快照 + 模型/思考等级 + 自由按钮
+    chat.onReady = () => {
+        chat.post("snapshot", chatState.snapshot());
+        // 握手缓存就绪就读它; 否则显示 settings.json 默认值(不拉起 pi)
+        if (!status.syncFromPi()) status.pushDefaults();
+        commands.push();
+    };
 
     const chatHost = new ChatHost({
         pi,
@@ -61,6 +136,12 @@ export function activate(context: vscode.ExtensionContext) {
         interaction,
         chatState,
         sessions,
+        openSettings: () => settingsActions.open(),
+        openSkills: () => {
+            panelSwitch.show("skills", true);
+            void skillsActions.refresh();
+        },
+        commands,
     });
     chat.onMessage = (msg) => chatHost.handle(msg);
 
@@ -96,12 +177,29 @@ export function activate(context: vscode.ExtensionContext) {
         debug,
         sessions,
         vsSettings.getDispose(),
+        // 配置变了 → 技能面板重扫(单击行为 / 隐藏清单) / 设置面板刷新 CSS 变量
+        vscode.workspace.onDidChangeConfiguration((e) => {
+            if (e.affectsConfiguration("pi-bridge.skills") && skillsPanel.isOpen()) {
+                void skillsActions.refresh();
+            }
+            if (e.affectsConfiguration("pi-bridge.style") && settingsPanel.isOpen()) {
+                settingsPanel.refreshStyle();
+            }
+            // 自由按钮配置变了(如在 VS Code 原生设置里手改 JSON) → 重推
+            if (e.affectsConfiguration("pi-bridge.commands.buttons")) commands.push();
+        }),
         vscode.window.registerWebviewViewProvider(chat.chatViewId, chat),
         vscode.commands.registerCommand("pi-bridge.showDebug", () => {
             // 只打开面板(显示已缓冲的事件)
             // ⚠️ 绝不在这里启动 pi: 冷启动只能由用户动作触发
             //    (发第一条消息 / 敲斜杠), 调试板是观察者, 不是启动器
             debug.show();
+        }),
+        vscode.commands.registerCommand("pi-bridge.showSessions", () => panelSwitch.show("session")),
+        vscode.commands.registerCommand("pi-bridge.showSettings", () => panelSwitch.show("settings")),
+        vscode.commands.registerCommand("pi-bridge.showSkills", () => {
+            panelSwitch.show("skills");
+            void skillsActions.refresh();
         }),
         { dispose: () => void pi.stop() },
     );

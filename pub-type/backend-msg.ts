@@ -80,21 +80,21 @@ export type SessionMessage =
 export type PiSettingMessage =
     {
         kind: "settings", payload: {
-            path?: string;
-            groups?: { title: string; items: PiSettingFieldView[] }[];
+            path: string;
+            groups: { title: string; items: PiSettingFieldView[] }[];
         }
     }//共用了chat的 [styleVars]!
 /**------------技能面板----------- */
 export type SkillMessage = {
     kind: "skills"; payload: {
-        skills?: SkillView[];
-        clickAction?: "send" | "insert" | string;
+        skills: SkillView[];
+        clickAction: "send" | "insert";
         dir: string
     }
 } | {
     kind: "skillToast"; payload: {
-        text?: string;
-        err?: boolean
+        text: string;
+        err: boolean
     };
 } | {
     kind: "skillsRefresh"
