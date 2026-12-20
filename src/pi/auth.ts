@@ -21,14 +21,14 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { resolveAgentDir } from "./pi-env.js";
+import { currentAgentDir } from "./paths.js";
 import { createVSLogger } from "../logger.js";
 
 const log = createVSLogger("auth")
 
 
 export function authPath(): string {
-    return path.join(resolveAgentDir(), "auth.json");
+    return path.join(currentAgentDir(), "auth.json");
 }
 
 /** 一条凭据(只暴露[类型]和[是否有 key]不暴露 key 本身 )*/

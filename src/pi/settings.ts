@@ -23,7 +23,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { resolveAgentDir } from "./pi-env.js";
+import { currentAgentDir } from "./paths.js";
 import { createVSLogger } from "../logger.js";
 
 const log = createVSLogger("pi/settings")
@@ -31,7 +31,7 @@ const log = createVSLogger("pi/settings")
 
 /** settings.json 的路径(global scope 我们只碰 global 不碰 project )*/
 export function settingsPath(): string {
-    return path.join(resolveAgentDir(), "settings.json");
+    return path.join(currentAgentDir(), "settings.json");
 }
 
 /** pi 的 settings 是一大坨自由字段 我们不做严格建模 (免得 pi 加字段就崩 )*/
@@ -119,7 +119,7 @@ export function resolveSessionRoot(launchArgs: readonly string[] = []): string {
         return path.resolve(abs);
     }
     // ③ 默认
-    return path.join(resolveAgentDir(), "sessions");
+    return path.join(currentAgentDir(), "sessions");
 }
 
 
@@ -130,7 +130,7 @@ export function readPiDefaults(): {
     thinkingLevel?: string;
 } {
     try {
-        const p = path.join(resolveAgentDir(), "settings.json");
+        const p = path.join(currentAgentDir(), "settings.json");
         const d = JSON.parse(fs.readFileSync(p, "utf8")) as Record<string, unknown>;
         return {
             model: typeof d.defaultModel === "string" ? d.defaultModel : undefined,

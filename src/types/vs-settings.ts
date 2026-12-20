@@ -1,6 +1,6 @@
 import type { SettingTypeMap } from "../../pub-type/vs-settings-type.js";
 export type * from "../../pub-type/vs-settings-type.js";
-// 自动生成，请勿手动修改
+// 自动生成，请勿手动修改（来源 package.json；重新生成: npm run gen:settings）
 
 /** 未配置时默认值 */
 export const settingDefaults: SettingTypeMap = {
@@ -21,6 +21,8 @@ export const settingDefaults: SettingTypeMap = {
   "pi-bridge.style.cmdRailGap": 5,
   "pi-bridge.commands.buttons": [],
   "pi-bridge.style.inputRadius": 14,
+  "pi-bridge.style.inputFontSize": 14,
+  "pi-bridge.style.inputPadding": "12px 14px 10px",
   "pi-bridge.style.inputWidth": 100,
   "pi-bridge.style.inputMinRows": 1,
   "pi-bridge.style.inputMaxRows": 8,
@@ -37,24 +39,20 @@ export const settingDefaults: SettingTypeMap = {
   "pi-bridge.debug.collapse": [],
   "pi-bridge.debug.bufferSize": "500",
   "pi-bridge.style.bashBg": "#000000",
+  "pi-bridge.style.toolFontSize": 0,
   "pi-bridge.style.toolFold": ["bash:1:0","edit:0:0","read:0:0","write:0:0","*:2:1"],
   "pi-bridge.style.codeAutoFit": true,
-  "pi-bridge.style.gapToolToText": 4,
-  "pi-bridge.style.gapToolToThinking": 4,
   "pi-bridge.style.railColorTool": "",
   "pi-bridge.style.borderTool": "",
   "pi-bridge.style.toolCollapsed": false,
   "pi-bridge.style.compactedBg": "",
   "pi-bridge.style.compactedSplitBg": "",
   "pi-bridge.style.historyCollapsed": true,
-  "pi-bridge.style.gapThinkingToTool": 4,
   "pi-bridge.style.bgThinking": "",
-  "pi-bridge.style.gapThinkingToText": 4,
   "pi-bridge.style.railColorThinking": "",
   "pi-bridge.style.thinkCollapsed": false,
   "pi-bridge.style.bgUser": "",
   "pi-bridge.style.userMinWidth": 5,
-  "pi-bridge.style.gapUserFirst": 12,
   "pi-bridge.style.borderUser": "",
   "pi-bridge.style.userMaxWidth": 88,
   "pi-bridge.style.rightGap": 3,
@@ -63,9 +61,7 @@ export const settingDefaults: SettingTypeMap = {
   "pi-bridge.style.leftGap": 3,
   "pi-bridge.style.bubblePadding": "8px 12px",
   "pi-bridge.style.bubbleRadius": 6,
-  "pi-bridge.style.gapTurn": 10,
-  "pi-bridge.style.gapTextToTool": 6,
-  "pi-bridge.style.gapTextToThinking": 4,
+  "pi-bridge.style.gapRules": ["*:10","user>*:12","text>tool:6","text>thinking:4","thinking>text:4","thinking>tool:4","tool>text:4","tool>thinking:4"],
   "pi-bridge.style.borderBubble": "",
   "pi-bridge.style.bgText": "",
   "pi-bridge.style.railWidth": 2,

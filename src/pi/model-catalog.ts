@@ -6,7 +6,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { resolveAgentDir } from "./pi-env.js";
+import { currentAgentDir } from "./paths.js";
 import { readSettings } from "./settings.js";
 import { createVSLogger } from "../logger.js";
 import { toErrorMessage } from "../utils/fmt-err.js";
@@ -50,7 +50,7 @@ export function readModelCatalog(): { provider: string; id: string; name?: strin
 
     // ① models.json(用户自定义 有 providers 包装)
     try {
-        const p = path.join(resolveAgentDir(), "models.json");
+        const p = path.join(currentAgentDir(), "models.json");
         const d = JSON.parse(fs.readFileSync(p, "utf8")) as {
             providers?: Record<string, { models?: { id?: string; name?: string }[] }>;
         };
@@ -61,7 +61,7 @@ export function readModelCatalog(): { provider: string; id: string; name?: strin
 
     // ② models-store.json(pi 的内置目录 没有 providers 包装)
     try {
-        const p = path.join(resolveAgentDir(), "models-store.json");
+        const p = path.join(currentAgentDir(), "models-store.json");
         const d = JSON.parse(fs.readFileSync(p, "utf8")) as Record<
             string,
             { models?: { id?: string; name?: string }[] }

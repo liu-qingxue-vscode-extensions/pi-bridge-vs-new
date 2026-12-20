@@ -11,6 +11,12 @@
  *   工具气泡内部有两部分:上半=调用,下半=结果(合起来视觉上是[一个]气泡)
  */
 import * as vscode from "vscode";
+import { createVSLogger } from "../logger.js";
+import { parseGapRules } from "./gap-rules.js";
+
+const log = createVSLogger("view/style-config");
+/** 已警告过的坏间距规则(防刷屏) */
+const badGapRules = new Set<string>();
 
 /** 读取设置 → CSS 变量映射(只包含需要覆盖的项) */
 export function readStyleVars(): Record<string, string> {
@@ -103,6 +109,8 @@ export function readStyleVars(): Record<string, string> {
 
     // 输入框(行数类传空单位:只是数字,由 JS 读取后自己算像素)
     num("inputRadius", "--pi-input-radius");
+    num("inputFontSize", "--pi-input-font-size");
+    raw("inputPadding", "--pi-input-padding");
     num("inputWidth", "--pi-input-width", "%");
     num("inputMinRows", "--pi-input-min-rows", "");
     num("inputMaxRows", "--pi-input-max-rows", "");
@@ -131,15 +139,15 @@ export function readStyleVars(): Record<string, string> {
     num("noticeFontSize", "--pi-notice-font-size");
     raw("noticeItemPadding", "--pi-notice-item-padding");
 
-    // 间距
-    num("gapTurn", "--pi-gap-turn");
-    num("gapUserFirst", "--pi-gap-user-first");
-    num("gapThinkingToText", "--pi-gap-thinking-text");
-    num("gapThinkingToTool", "--pi-gap-thinking-tool");
-    num("gapTextToTool", "--pi-gap-text-tool");
-    num("gapToolToText", "--pi-gap-tool-text");
-    num("gapToolToThinking", "--pi-gap-tool-thinking");
-    num("gapTextToThinking", "--pi-gap-text-thinking");
+    // 气泡间距: 规则数组 → --pi-gap-turn + 25 个组合变量
+    const gapRes = parseGapRules(cfg.get<string[]>("gapRules", []));
+    for (const b of gapRes.bad) {
+        if (!badGapRules.has(b)) {
+            badGapRules.add(b);
+            log.warn(`间距规则看不懂, 已跳过: ${b}`);
+        }
+    }
+    Object.assign(vars, gapRes.vars);
 
     // 左侧竖线
     num("railWidth", "--pi-rail-width");
@@ -157,6 +165,11 @@ export function readStyleVars(): Record<string, string> {
     raw("bgText", "--pi-bg-text");
     // B38:bash 工具块的[终端底色](默认纯黑 清空则跟随主题 )
     raw("bashBg", "--pi-bash-bg");
+    // 工具块字号(0 = 跟随正文字号 → 不注入变量, CSS 走 1em 回退)
+    const toolFont = cfg.get<number>("toolFontSize", 0);
+    if (typeof toolFont === "number" && Number.isFinite(toolFont) && toolFont > 0) {
+        vars["--pi-tool-font-size"] = `${toolFont}px`;
+    }
     // B38:工具折叠规则(一行字符串 → 前端自己解析)
     //   为什么用一个字符串而不是数组?→ CSS 变量只能装字符串,数组要转义,难写难调
     // B38:数组(VS Code 设置里是"添加项"UI )→ 用 ; 拼成 CSS 变量

@@ -9,15 +9,10 @@
   --pi-bubble-radius: 6px;
   --pi-bubble-padding: 8px 12px;
 
-  /* 气泡之间的竖直间距(挂 margin-top,不叠加)*/
+  /* 气泡之间的竖直间距(挂 margin-top,不叠加)
+     具体组合由 pi-bridge.style.gapRules 解析后注入 --pi-gap-<a>-<b>;
+     这里只留兜底值(未注入样式变量时使用) */
   --pi-gap-turn: 10px;
-  --pi-gap-user-first: 12px;
-  --pi-gap-thinking-text: 4px;
-  --pi-gap-thinking-tool: 4px;
-  --pi-gap-text-tool: 6px;
-  --pi-gap-tool-text: 4px;
-  --pi-gap-tool-thinking: 4px;
-  --pi-gap-text-thinking: 4px;
 
   --pi-rail-width: 2px;
   --pi-border-w: 1px;

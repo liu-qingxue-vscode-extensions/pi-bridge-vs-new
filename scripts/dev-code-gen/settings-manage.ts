@@ -176,7 +176,7 @@ function generateTs(pkg: PackageJson): [string, string] {
     const defaultValueEntries = items
         .map(({ key, schema }) => `  ${JSON.stringify(key)}: ${toDefaultType(schema)},`)
         .join('\n');
-    const typeStr = `// 自动生成，请勿手动修改
+    const typeStr = `// 自动生成，请勿手动修改（来源 package.json；重新生成: npm run gen:settings）
 
 export interface SettingTypeMap {
 ${typeEntries}
@@ -193,11 +193,11 @@ export type SettingValue<K extends SettingName> = SettingTypeMap[K];
     const rel = relativeModuleSpecifier(DEFAULT_FILE_PATH, TYPE_FILE_PATH) + ".js";
     // "../../pub-type/vs-settings-type"
     const importLine = `import type { SettingTypeMap } from "${rel}";`;
-    const exportLine = `export * from "${rel}";`;
+    const exportLine = `export type * from "${rel}";`;
 
     const defaultStr = `${importLine}
 ${exportLine}
-// 自动生成，请勿手动修改
+// 自动生成，请勿手动修改（来源 package.json；重新生成: npm run gen:settings）
 
 /** 未配置时默认值 */
 export const settingDefaults: SettingTypeMap = {
@@ -279,9 +279,10 @@ program
             console.error(`找不到配置项: ${key}`);
             process.exit(1);
         }
-        found.props[key].description = text;
+        found.props[key].markdownDescription = text;
+        delete found.props[key].description;
         savePkg(abs, pkg);
-        console.log(`已更新 ${key} 的描述`);
+        console.log(`已更新 ${key} 的 markdownDescription`);
     });
 
 // set-type
@@ -355,6 +356,28 @@ program
         fs.writeFileSync(DEFAULT_FILE_PATH, defaultCode, 'utf8');
         console.log(`类型已写入 ${TYPE_FILE_PATH}`);
         console.log(`默认值已写入 ${DEFAULT_FILE_PATH}`);
+    });
+
+// check: 编译流水线用（改了 package.json 忘记重新生成 → 直接报错）
+program
+    .command('check')
+    .description('检查生成文件是否与 package.json 同步（过期则退出码 1）')
+    .action(() => {
+        const { pkg } = loadPkg(program.opts().file);
+        const [typeCode, defaultCode] = generateTs(pkg);
+        const stale: string[] = [];
+        const same = (file: string, want: string): void => {
+            const cur = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+            if (cur !== want) stale.push(file);
+        };
+        same(TYPE_FILE_PATH, typeCode);
+        same(DEFAULT_FILE_PATH, defaultCode);
+        if (stale.length) {
+            console.error('设置生成文件与 package.json 不同步，请运行: npm run gen:settings');
+            for (const f of stale) console.error('  - ' + path.relative(rootDir, f));
+            process.exit(1);
+        }
+        console.log('设置生成文件已同步 ✓');
     });
 
 program.parse();

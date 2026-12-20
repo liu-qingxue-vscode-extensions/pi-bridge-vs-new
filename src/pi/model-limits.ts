@@ -15,7 +15,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { resolveAgentDir } from "./pi-env.js";
+import { currentAgentDir } from "./paths.js";
 
 interface ProviderModels {
     models?: Array<{ id?: unknown; contextWindow?: unknown }>;
@@ -35,7 +35,7 @@ function collect(out: Map<string, number>, provider: string, models: unknown): v
 /** 读两个模型文件建 modelId → contextWindow 映射(每次现读; models.json 会小改) */
 export function getModelContextWindows(): Map<string, number> {
     const map = new Map<string, number>();
-    const dir = resolveAgentDir();
+    const dir = currentAgentDir();
 
     // ① models.json: { providers: { <provider>: { models: [...] } } }
     try {

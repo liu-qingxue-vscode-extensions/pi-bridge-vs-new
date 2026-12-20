@@ -52,7 +52,7 @@
     border-color: var(--pi-border-user, var(--pi-border-bubble, transparent));
 }
 /* 用户消息 → AI 第一个气泡(覆盖默认间距)*/
-.bubble-wrap.user + .bubble-wrap { margin-top: var(--pi-gap-user-first, 12px); }
+.bubble-wrap.user + .bubble-wrap { margin-top: var(--pi-gap-user-any, 12px); }
 
 /* ===== 气泡本体(只管视觉)===== */
 .bubble {
@@ -125,6 +125,10 @@
   color: inherit;
   font: inherit;
   text-align: left;
+  /* 整行都是折叠按钮的命中区(以前按钮只有 label 那么宽,
+     点行右侧空白不开合; flex:1 撑满 .head 剩下的整行) */
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .head-toggle:hover { color: var(--vscode-foreground); }
 /* 箭头用 SVG:尺寸可控,和文字同高(之前用字符太小 )*/
@@ -149,6 +153,15 @@
   cursor: pointer; /* 整块点击 = 折叠/展开 */
 }
 .bubble.thinking .head { padding: 2px 0; }
+/* 「已思考(用时 X 秒)」后面画一条横线延伸到整行 → 折叠提示更明显 */
+.bubble.thinking .head-toggle::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  margin-left: 6px;
+  background: var(--vscode-panel-border, rgba(128, 128, 128, .35));
+  opacity: .85;
+}
 .think-body {
   border-left: var(--pi-rail-width, 2px) solid
     var(--pi-rail-color-thinking, var(--vscode-panel-border));
@@ -368,12 +381,33 @@ body.vscode-light {
 .notice-text { min-width: 0; word-break: break-word; }
 
 /* ===== 气泡之间的间距(按[前 → 后]分别控制;只写 margin-top,不叠加)===== */
-.bubble-wrap.thinking + .bubble-wrap.text { margin-top: var(--pi-gap-thinking-text, 4px); }
-.bubble-wrap.thinking + .bubble-wrap.tool { margin-top: var(--pi-gap-thinking-tool, 4px); }
+/* ===== 气泡间距规则(宿主按 pi-bridge.style.gapRules 注入 --pi-gap-<A>-<B>) =====
+.bubble-wrap.user + .bubble-wrap { margin-top: var(--pi-gap-user-any, 12px); }
+.bubble-wrap.user + .bubble-wrap.user { margin-top: var(--pi-gap-user-user, 12px); }
+.bubble-wrap.user + .bubble-wrap.text { margin-top: var(--pi-gap-user-text, 12px); }
+.bubble-wrap.user + .bubble-wrap.thinking { margin-top: var(--pi-gap-user-thinking, 12px); }
+.bubble-wrap.user + .bubble-wrap.tool { margin-top: var(--pi-gap-user-tool, 12px); }
+.bubble-wrap.user + .bubble-wrap.compaction { margin-top: var(--pi-gap-user-compaction, 12px); }
+.bubble-wrap.text + .bubble-wrap.user { margin-top: var(--pi-gap-text-user, 10px); }
+.bubble-wrap.text + .bubble-wrap.text { margin-top: var(--pi-gap-text-text, 10px); }
+.bubble-wrap.text + .bubble-wrap.thinking { margin-top: var(--pi-gap-text-thinking, 4px); }
 .bubble-wrap.text + .bubble-wrap.tool { margin-top: var(--pi-gap-text-tool, 6px); }
+.bubble-wrap.text + .bubble-wrap.compaction { margin-top: var(--pi-gap-text-compaction, 10px); }
+.bubble-wrap.thinking + .bubble-wrap.user { margin-top: var(--pi-gap-thinking-user, 10px); }
+.bubble-wrap.thinking + .bubble-wrap.text { margin-top: var(--pi-gap-thinking-text, 4px); }
+.bubble-wrap.thinking + .bubble-wrap.thinking { margin-top: var(--pi-gap-thinking-thinking, 10px); }
+.bubble-wrap.thinking + .bubble-wrap.tool { margin-top: var(--pi-gap-thinking-tool, 4px); }
+.bubble-wrap.thinking + .bubble-wrap.compaction { margin-top: var(--pi-gap-thinking-compaction, 10px); }
+.bubble-wrap.tool + .bubble-wrap.user { margin-top: var(--pi-gap-tool-user, 10px); }
 .bubble-wrap.tool + .bubble-wrap.text { margin-top: var(--pi-gap-tool-text, 4px); }
 .bubble-wrap.tool + .bubble-wrap.thinking { margin-top: var(--pi-gap-tool-thinking, 4px); }
-.bubble-wrap.text + .bubble-wrap.thinking { margin-top: var(--pi-gap-text-thinking, 4px); }
+.bubble-wrap.tool + .bubble-wrap.tool { margin-top: var(--pi-gap-tool-tool, 10px); }
+.bubble-wrap.tool + .bubble-wrap.compaction { margin-top: var(--pi-gap-tool-compaction, 10px); }
+.bubble-wrap.compaction + .bubble-wrap.user { margin-top: var(--pi-gap-compaction-user, 10px); }
+.bubble-wrap.compaction + .bubble-wrap.text { margin-top: var(--pi-gap-compaction-text, 10px); }
+.bubble-wrap.compaction + .bubble-wrap.thinking { margin-top: var(--pi-gap-compaction-thinking, 10px); }
+.bubble-wrap.compaction + .bubble-wrap.tool { margin-top: var(--pi-gap-compaction-tool, 10px); }
+.bubble-wrap.compaction + .bubble-wrap.compaction { margin-top: var(--pi-gap-compaction-compaction, 10px); }
 
 /* ===== 居中内容列模式(centerColumn = true)=====
    它控制的是一套[对齐方案]不是某个气泡的属性

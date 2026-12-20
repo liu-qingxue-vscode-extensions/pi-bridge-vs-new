@@ -11,6 +11,7 @@
  *   留空时不是"猜"是按约定算(见 docs/batches/B42.md 第二节)
  */
 import * as vscode from "vscode";
+import * as path from "node:path";
 import {
     cliPathFromPackageDir,
     expandTilde,
@@ -45,6 +46,16 @@ export function currentPiVersion(): string | undefined {
  *   · 没填 → 按 pi-env 的约定自动探测
  *   · 探测不到 → 空串
  */
+/**
+ * 当前生效的 pi 数据目录
+ *   用户设置 pi-bridge.piAgentDir 优先 → 否则自动探测(PI_CODING_AGENT_DIR / ~/.pi/agent)
+ */
+export function currentAgentDir(): string {
+    const override = readOverride("piAgentDir");
+    if (override) return path.resolve(expandTilde(override));
+    return resolveAgentDir();
+}
+
 export function resolvePiCliPath(): string {
     const override = readOverride("piCliPath");
     if (override) return expandTilde(override);

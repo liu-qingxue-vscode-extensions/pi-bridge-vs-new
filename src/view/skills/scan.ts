@@ -7,7 +7,7 @@
  */
 import fs, { existsSync } from "node:fs";
 import path from "node:path";
-import { resolveAgentDir } from "../../pi/pi-env.js";
+import { currentAgentDir } from "../../pi/paths.js";
 import { createVSLogger } from "../../logger.js";
 import { toErrorMessage } from "../../utils/fmt-err.js";
 
@@ -80,11 +80,11 @@ export function readSkills(): { dir: string; skills: SkillEntry[] } {
     };
 
     // ① 用户自己的技能
-    const userDir = path.join(resolveAgentDir(), "skills");
+    const userDir = path.join(currentAgentDir(), "skills");
     scanDir(userDir, "用户技能", true);  // 用户自己的 → 可改可删
 
     // ② 扩展包提供的技能
-    const nm = path.join(resolveAgentDir(), "npm", "node_modules");
+    const nm = path.join(currentAgentDir(), "npm", "node_modules");
     const scanExt = (dir: string) => {
         try {
             const pj = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")) as {

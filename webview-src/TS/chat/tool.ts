@@ -596,7 +596,15 @@ export function renderResultParts(
     const host = ensureResultHost(bubble);
     host.classList.toggle("error", !!isError && !streaming);
     const body = host.querySelector(".result-body") as HTMLElement;
-    body.innerHTML = ""; for (const p of parts || []) {
+    body.innerHTML = "";
+    // bash: 命令(带 cwd 提示符)与输出之间加一行绿色分隔标记 >>>
+    if (tool === "bash" && Array.isArray(parts) && parts.length > 0) {
+        const sep = document.createElement("div");
+        sep.className = "term-out-line term-sep";
+        sep.textContent = ">>>>>";
+        body.appendChild(sep);
+    }
+    for (const p of parts || []) {
         const t = (p as { type?: string } | null)?.type;
         if (t === "text") {
             const text = (p as { text?: string }).text ?? "";

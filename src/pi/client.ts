@@ -36,7 +36,7 @@ import type { PiLocalEvent } from "../../pub-type/pi-event.js";
 import { createVSLogger, type Logger } from "../logger.js";
 import type { PiStartErr, PiQuit, PiProc } from "./start-err.js";
 import { vsSettings } from "../vs-settings.js";
-import { resolvePiCliPath } from "./paths.js";
+import { currentAgentDir, resolvePiCliPath } from "./paths.js";
 import { PiPipeError } from "./pipe-error.js";
 import { WaiterTable } from "./waiter-table.js";
 
@@ -158,6 +158,8 @@ export class PiClient {
         const proc = spawn("node", [cliPath, ...args], {
             cwd: this.cwd,
             stdio: ["pipe", "pipe", "pipe"],
+            // pi 的数据目录(含用户设置 piAgentDir 的覆盖)显式传给子进程
+            env: { ...process.env, PI_CODING_AGENT_DIR: currentAgentDir() },
         });
         this.proc = proc;
         this.listen(proc);

@@ -9,6 +9,13 @@
    ===================================================================== */
 
 .md { line-height: 1.6; word-break: break-word; }
+
+/* 气泡本身是 white-space: pre-wrap(用户纯文本消息需要保留换行)。
+   但 Markdown 渲染出的 HTML 带很多换行(标签之间, 列表项之间, 嵌套列表前),
+   pre-wrap 会把这些换行当真实空白渲染成空行 → 列表项间距莫名很宽。
+   → 有 .md 的内容区恢复正常空白折叠(代码块的 pre-wrap 规则另有定义, 不受影响) */
+.bubble.md,
+.bubble .md { white-space: normal; }
 .md > *:first-child { margin-top: 0; }
 .md > *:last-child { margin-bottom: 0; }
 

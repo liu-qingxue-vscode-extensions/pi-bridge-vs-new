@@ -20,7 +20,7 @@
 import * as vscode from "vscode";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { resolveAgentDir } from "../../pi/pi-env.js";
+import { currentAgentDir } from "../../pi/paths.js";
 import { readSkills } from "./scan.js";
 import { deleteSessionFile } from "../../pi/session-files.js";
 import { createVSLogger } from "../../logger.js";
@@ -167,7 +167,7 @@ export function createSkillsActions(deps: SkillsActionsDeps): SkillsActions {
      *   → 给一个能直接开写的骨架 用户改两行就好了
      */
     const create = async (): Promise<void> => {
-        const root = path.join(resolveAgentDir(), "skills");
+        const root = path.join(currentAgentDir(), "skills");
         const name = await vscode.window.showInputBox({
             title: "新建技能",
             prompt: "起个名字(当目录名 建议用英文小写 + 连字符 )",

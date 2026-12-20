@@ -24,6 +24,8 @@ process.env.PATH = `${localBinPath}${path.delimiter}${fnmPath}${path.delimiter}$
 
 // 注意!!!这里的顺序要讲究
 const tasks = [
+    // 改了 package.json 配置但忘了重新生成类型/默认值 → 这里直接拦住
+    { cmd: "node --disable-warning=ExperimentalWarning scripts/dev-code-gen/settings-manage.ts check", desc: "检查设置类型生成文件" },
     // =================  Extension ==========================
     { cmd: "tsc -p ./src/ --noEmit", desc: "TS 类型检查 (扩展端)" },
     { cmd: "node scripts/f5/build-extension.mjs", desc: "构建扩展端代码" },

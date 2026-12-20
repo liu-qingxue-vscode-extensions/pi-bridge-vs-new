@@ -21,7 +21,8 @@
 .bubble.tool .tool-body .tool-result {
   padding: 6px 12px;
   font-family: var(--vscode-editor-font-family, monospace);
-  font-size: 0.9em;
+  /* 默认跟随正文字号(以前写死 0.9em 偏小); 可用 pi-bridge.style.toolFontSize 覆盖 */
+  font-size: var(--pi-tool-font-size, 1em);
   white-space: pre-wrap;
   word-break: break-all;
 }
@@ -106,7 +107,7 @@
   border-radius: 6px;
   padding: 8px 10px;
   font-family: var(--vscode-editor-font-family, monospace);
-  font-size: 12px;
+  font-size: var(--pi-tool-font-size, 1em);
   line-height: 1.55;
 }
 /* 两半都不另起底色 / 内边距 / 色条(由 .tool-body 统一给,才连成一整块)*/
@@ -122,6 +123,8 @@
 /* bash 输出逐行元素(和命令行一起组成统一折叠行序列) */
 .term-out-line { white-space: pre-wrap; word-break: break-all; }
 .term-out-line:empty::before { content: "\200b"; }
+/* 命令与输出之间的分隔标记(和命令行前的 cwd 提示符同色系) */
+.term-sep { color: #7ee787; font-weight: 600; letter-spacing: 1px; user-select: none; opacity: .9; }
 /* 行折叠: 隐藏中间行(头和尾按规则展示) */
 .term-line.fold-hidden, .term-out-line.fold-hidden { display: none; }
 .term-prompt { color: #7ee787; user-select: none; margin-right: 6px; }

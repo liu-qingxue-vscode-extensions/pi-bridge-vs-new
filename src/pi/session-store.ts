@@ -27,7 +27,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import * as vscode from "vscode";
-import { resolveAgentDir } from "./pi-env.js";
+import { currentAgentDir } from "./paths.js";
 import { compactHome } from "../utils/paths.js";
 import { createVSLogger } from "../logger.js";
 
@@ -91,7 +91,7 @@ export class SessionStore {
     }
 
     private root(): string {
-        return this.sessionRoot ?? path.join(resolveAgentDir(), "sessions");
+        return this.sessionRoot ?? path.join(currentAgentDir(), "sessions");
     }
 
     /**

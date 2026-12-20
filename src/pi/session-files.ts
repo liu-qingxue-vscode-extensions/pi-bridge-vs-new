@@ -6,7 +6,7 @@ import fs from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
-import { resolveAgentDir } from "./pi-env.js";
+import { currentAgentDir } from "./paths.js";
 
 /**
  * 删除一个会话文件(B21)
@@ -82,7 +82,7 @@ export async function deleteSessionFile(
  */
 export function sessionDirForCwd(cwd: string, rootDir?: string): string {
     const safe = `--${cwd.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`;
-    return path.join(rootDir ?? path.join(resolveAgentDir(), "sessions"), safe);
+    return path.join(rootDir ?? path.join(currentAgentDir(), "sessions"), safe);
 }
 
 /**

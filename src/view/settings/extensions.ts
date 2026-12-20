@@ -3,7 +3,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { resolveAgentDir } from "../../pi/pi-env.js";
+import { currentAgentDir } from "../../pi/paths.js";
 import { readSettings } from "../../pi/settings.js";
 import { toErrorMessage } from "../../utils/fmt-err.js";
 import { createVSLogger } from "../../logger.js";
@@ -11,7 +11,7 @@ import { createVSLogger } from "../../logger.js";
 const log = createVSLogger("extensions-scan")
 
 export function readInstalledExtensions(): { source: string; enabled: boolean }[] {
-    const nm = path.join(resolveAgentDir(), "npm", "node_modules");
+    const nm = path.join(currentAgentDir(), "npm", "node_modules");
     const enabledSet = new Set(
         (readSettings().packages as string[] | undefined)?.filter(
             (x) => typeof x === "string",

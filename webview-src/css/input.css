@@ -32,9 +32,12 @@
   width: var(--pi-input-width, 100%);
   margin: 0 auto;                                        /* 调窄后居中 */
   border-radius: var(--pi-input-radius, 14px);
+  /* 输入框底色: 相对气泡区背景(sideBar-background)略浅一点,
+     用 color-mix 自动跟随深/浅主题(不支持时回退 VS Code 的 input 底色) */
   background: var(--vscode-input-background);
+  background: color-mix(in srgb, var(--vscode-sideBar-background, #1e1e1e) 86%, #ffffff 14%);
   border: 1px solid var(--vscode-input-border, rgba(128, 128, 128, 0.35));
-  padding: 8px 10px 6px;
+  padding: var(--pi-input-padding, 12px 14px 10px);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -85,7 +88,7 @@
   background: transparent;
   color: var(--vscode-input-foreground);
   font-family: inherit;
-  font-size: inherit;
+  font-size: var(--pi-input-font-size, var(--vscode-font-size, 13px));
   line-height: 1.45;
   resize: none;
   outline: none;

@@ -124,13 +124,10 @@ ready → Chat 推 styleVars+cwd → onReady: snapshot + status.syncFromPi() 或
 
 ## 4. 常用命令 / 验证
 
-- `npm run compile` — 全量（7 步，必须全绿）
+- `npm run compile` — 全量（8 步：先 `check:settings`，必须全绿）
+- `npm run gen:settings` — 改了 `package.json` 的 `contributes.configuration` 后**必须跑**（生成 `pub-type/vs-settings-type.d.ts` + `src/types/vs-settings.ts`）；`compile` 第一步会跑 `check:settings` 拦住忘记重新生成的情况
 - `npm test` / `node scripts/test/run.mjs [文件名过滤]` — 单测（node:test；esbuild 打包到 dist/test；
   `vscode` 在测试里被 alias 到 `scripts/test/vscode-stub.ts`，用 `setConfig("pi-bridge","键",值)` + `vsSettings.refresh()` 注入配置）
-- 本地模型集成测试：`pi-client.local.test.ts`（`--no-session --no-extensions --no-tools --provider local-model --model local-model`；
-  本地模型 = `local-model/local-model`，本机 `127.0.0.1:8080`；不可达自动 skip）
-- 调试数据：`test_date/pi-debug-<时间戳>.json`（取最新的）
-- 用户的 VSCodium 设置：`~/.config/VSCodium/User/settings.json`（之前 `pi-bridge.debug.enabled` 被设成了 false 导致调试板空）
 
 ## 5. 用户偏好（协作）
 
