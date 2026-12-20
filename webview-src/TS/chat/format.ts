@@ -28,7 +28,12 @@ export function fmtCost(c: unknown): string {
  */
 export function shortenPath(p: string, max: number): string {
     const n = max || 40;
-    return p.length <= n ? p : "..." + p.slice(-(n - 1));
+    if (p.length <= n) return p;
+    // 过长的路径在[中间]省略: 首尾都保留(头部更能认出目录, 尾部是当前目录)
+    const keep = n - 1; // 留 1 位给省略号
+    const head = Math.ceil(keep / 2);
+    const tail = keep - head;
+    return p.slice(0, head) + "…" + p.slice(p.length - tail);
 }
 
 /** 从计算样式里取一个[数值型]CSS 变量(如 --pi-input-max-rows) */

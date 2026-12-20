@@ -351,8 +351,11 @@ export class SessionStore {
         const cur = this.data.files[file];
         const next = { ...(cur ?? {}) };
         let changed = false;
-        if (meta.name && meta.name !== next.name) {
-            next.name = meta.name;
+        // 文件里没有名字(或被清空)→ 缓存也要清掉, 不能留着旧名字
+        const nm = meta.name && meta.name.trim() ? meta.name.trim() : undefined;
+        if (nm !== next.name) {
+            if (nm === undefined) delete next.name;
+            else next.name = nm;
             changed = true;
         }
         if (typeof meta.turns === "number" && meta.turns !== next.turns) {

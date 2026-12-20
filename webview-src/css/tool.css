@@ -116,7 +116,14 @@
   background: transparent;
   box-shadow: none;
 }
-.term-line { white-space: pre-wrap; word-break: break-all; margin-bottom: 4px; }
+.term-line { white-space: pre-wrap; word-break: break-all; margin-bottom: 0; }
+/* 多行命令的续行(没提示符): 缩进一点与首行区分, heredoc 正文保留自己的缩进 */
+.term-line.term-cont { padding-left: 1.5em; }
+/* bash 输出逐行元素(和命令行一起组成统一折叠行序列) */
+.term-out-line { white-space: pre-wrap; word-break: break-all; }
+.term-out-line:empty::before { content: "\200b"; }
+/* 行折叠: 隐藏中间行(头和尾按规则展示) */
+.term-line.fold-hidden, .term-out-line.fold-hidden { display: none; }
 .term-prompt { color: #7ee787; user-select: none; margin-right: 6px; }
 .term-cmd .line { display: inline; }
 .term-cmd { color: #e6edf3; }

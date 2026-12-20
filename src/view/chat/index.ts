@@ -19,6 +19,8 @@ import {
     onStyleChange,
 } from "../style-config.js";
 import { getCurrentTheme } from "../../pi/theme-loader.js";
+import { compactHome } from "../../utils/paths.js";
+import { getModelContextWindowsObject } from "../../pi/model-limits.js";
 import { createVSLogger } from "../../logger.js";
 import type { FrontendMessage } from "../../../pub-type/frontend-msg.js";
 
@@ -76,7 +78,9 @@ export class Chat implements vscode.WebviewViewProvider, vscode.Disposable {
                     // webview 重建时这里会再走一遍 → 首屏数据每次重放
                     log.info(`webview 就绪,cwd=${this.cwd || "(无)"}`);
                     this.post("styleVars", readStyleVars());
-                    this.post("cwd", { path: this.cwd, short: this.cwd });
+                    this.post("cwd", { path: this.cwd, short: compactHome(this.cwd) });
+                    // 电池分母(模型 → contextWindow; 查不到前端显示 "?")
+                    this.post("modelLimits", getModelContextWindowsObject());
                     // 首屏数据的其余部分(快照等)由上层注入的 onReady 决定
                     this.onReady?.();
                     return;

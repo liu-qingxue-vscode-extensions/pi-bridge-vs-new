@@ -21,13 +21,14 @@ export function appendSegment(kind: "thinking" | "text", text: string): void {
             ui.bubble = createThinkingBubble();
             if (!ui.thinkStartAt) ui.thinkStartAt = Date.now(); // 兜底计时
         }
-        ui.bubble.querySelector(".think-body")!.textContent += text;
+        // 思考过程也走 MD 渲染(复用正文那套流式增量)
+        const body = ui.bubble.querySelector<HTMLElement>(".think-body");
+        if (body) appendMarkdown(body, text);
     } else {
         if (!ui.bubble || !ui.bubble.classList.contains(kind)) {
             ui.bubble = createBubble(kind);
         }
         // B29:正文走 MD 渲染 (流式增量 )
-        //   思考块仍是纯文本 (不需要排版 )
         appendMarkdown(ui.bubble, text);
     }
     scrollToBottom();
@@ -43,7 +44,11 @@ export function appendSegment(kind: "thinking" | "text", text: string): void {
  *   → 把它“封”成普通块 不再追踪
  */
 export function endSegment(): void {
-    if (ui.bubble && ui.bubble.classList.contains("text")) {
+    if (!ui.bubble) return;
+    if (ui.bubble.classList.contains("text")) {
         finishMarkdown(ui.bubble);
+    } else if (ui.bubble.classList.contains("thinking")) {
+        const body = ui.bubble.querySelector<HTMLElement>(".think-body");
+        if (body) finishMarkdown(body);
     }
 }

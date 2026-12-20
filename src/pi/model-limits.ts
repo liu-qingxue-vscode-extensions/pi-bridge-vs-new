@@ -1,74 +1,71 @@
 /**
- * model-limits - 模型上下文窗口注册表
+ * model-limits - 模型上下文窗口注册表(顶栏电池的"分母")
  *
- * [为什么需要这个文件?]
- * 顶部状态栏的"电池"要表达[对话长度占比]= 当前 token ÷ 上下文上限.
- * 分子有 (usage.totalTokens,实测 = input+output+cacheRead+cacheWrite)
- * 分母没有 - 实测 RPC 事件里[不携带]contextWindow.
+ * [为什么需要]
+ *   电池 = 1 - 已用 / 上限
+ *   分子有(usage.totalTokens), 分母 RPC 事件里没有 → 读 pi 的模型配置文件
+ *     · ~/.pi/agent/models.json       用户自定义(providers.<p>.models[].contextWindow)
+ *     · ~/.pi/agent/models-store.json pi 内置目录(<provider>.models[].contextWindow)
  *
- * 但 pi 的模型配置里有 :~/.pi/agent/models.json
- *   {
- *     "providers": {
- *       "deepseek": { "models": [ { "id": "...", "contextWindow": 1000000 } ] }
- *     }
- *   }
+ * [键要登记两个]
+ *   · 纯 id("deepseek-flash")       message_end.message.model 就是纯 id
+ *   · provider/id("deepseek/deepseek-flash")  兼容全名写法
  *
- * 所以这里读一次那个文件,建 modelId → contextWindow 的映射
- * 查不到就返回 undefined(前端把整块电池显示成 "?" )
+ * 读不到 → 空表 → 前端电池显示 "?"(不抛错)
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { vsSettings } from "../vs-settings.js";
+import { resolveAgentDir } from "./pi-env.js";
 
-/** 缓存(避免每个 message_end 都读磁盘) */
-let cache: Map<string, number> | undefined;
+interface ProviderModels {
+    models?: Array<{ id?: unknown; contextWindow?: unknown }>;
+}
 
-type ModelsJson = {
-    providers?: Record<
-        string,
-        {
-            models?: Array<{ id?: unknown; contextWindow?: unknown }>;
-        }
-    >;
-};
+function collect(out: Map<string, number>, provider: string, models: unknown): void {
+    if (!Array.isArray(models)) return;
+    for (const raw of models) {
+        const m = raw as { id?: unknown; contextWindow?: unknown } | null;
+        if (typeof m?.id !== "string" || !m.id) continue;
+        if (typeof m.contextWindow !== "number" || !(m.contextWindow > 0)) continue;
+        out.set(m.id, m.contextWindow);
+        out.set(`${provider}/${m.id}`, m.contextWindow);
+    }
+}
 
-/**
- * 读取 models.json 并建立 modelId → contextWindow 映射
- *
- * 同时登记两种键:
- *   · 纯 id("deepseek-v4-flash")- 因为 message_end.message.model 就是纯 id
- *   · provider/id("deepseek/deepseek-v4-flash")- 兼容未来可能的写法
- */
-function load(): Map<string, number> {
+/** 读两个模型文件建 modelId → contextWindow 映射(每次现读; models.json 会小改) */
+export function getModelContextWindows(): Map<string, number> {
     const map = new Map<string, number>();
+    const dir = resolveAgentDir();
+
+    // ① models.json: { providers: { <provider>: { models: [...] } } }
     try {
-        const file = join(vsSettings.get("pi-bridge.piAgentDir"), "models.json");
-        const raw = JSON.parse(readFileSync(file, "utf8")) as ModelsJson;
-        for (const [providerName, provider] of Object.entries(raw.providers ?? {})) {
-            for (const m of provider?.models ?? []) {
-                if (typeof m?.id !== "string" || typeof m?.contextWindow !== "number") continue;
-                map.set(m.id, m.contextWindow);
-                map.set(`${providerName}/${m.id}`, m.contextWindow);
-            }
+        const raw = JSON.parse(readFileSync(join(dir, "models.json"), "utf8")) as {
+            providers?: Record<string, ProviderModels>;
+        };
+        for (const [provider, v] of Object.entries(raw.providers ?? {})) {
+            collect(map, provider, v?.models);
         }
     } catch {
-        // 读不到就当作"没有分母" → 前端显示 "?" (不抛错,不崩 )
+        /* 读不到 → 当作没有分母 */
     }
+
+    // ② models-store.json: { <provider>: { models: [...] } }
+    try {
+        const raw = JSON.parse(readFileSync(join(dir, "models-store.json"), "utf8")) as Record<
+            string,
+            ProviderModels
+        >;
+        for (const [provider, v] of Object.entries(raw)) {
+            if (v && typeof v === "object" && !Array.isArray(v)) collect(map, provider, v.models);
+        }
+    } catch {
+        /* 读不到 → 当作没有分母 */
+    }
+
     return map;
 }
 
-/** 取映射(带缓存) */
-export function getModelContextWindows(): Map<string, number> {
-    if (!cache) cache = load();
-    return cache;
-}
-
-/** 取映射的普通对象形式(用于 postMessage - Map 不能直接序列化 ) */
+/** 普通对象形式(postMessage 序列化用) */
 export function getModelContextWindowsObject(): Record<string, number> {
     return Object.fromEntries(getModelContextWindows());
-}
-
-/** 用户可能改了 models.json → 下次启动或显式 reload 时刷新 */
-export function reloadModelContextWindows(): void {
-    cache = undefined;
 }

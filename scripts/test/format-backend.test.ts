@@ -69,7 +69,7 @@ test("message_update: 增量 / 工具生命周期 / 思考边界", () => {
         [{ type: "message_update", assistantMessageEvent: { type: "toolcall_start", id: "c1", toolName: "bash" } },
          { kind: "toolStart", name: "bash", callId: "c1" }],
         [{ type: "message_update", assistantMessageEvent: { type: "toolcall_end", toolCall: { arguments: { command: "ls" } } } },
-         { kind: "toolEnd", args: { command: "ls" } }],
+         { kind: "toolEnd", args: { args: { command: "ls" } } }],
         [{ type: "message_update", assistantMessageEvent: { type: "thinking_start" } }, { kind: "thinkStart" }],
         [{ type: "message_update", assistantMessageEvent: { type: "thinking_end" } }, { kind: "thinkEnd" }],
     ];

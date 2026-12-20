@@ -33,7 +33,7 @@ import { showCompactionEnd, showCompactionStart } from "./compact.js";
 import { setModelInfo, showModelPicker, showThinkingPicker } from "./model-picker.js";
 import { showInteractionHint } from "./ui-request.js";
 import { setCommands } from "./slash-menu.js";
-import { updateStatusBar } from "./topbar.js";
+import { refreshStatusBar, updateStatusBar } from "./topbar.js";
 import { appendNotice, clearNotices, removeNotice, renderNotices, resetNotices, setExpanded } from "./noticeboard.js";
 import { applyStyleVars, autoGrow, setAgentState, setPromptGate, showCwd, syncPadding } from "./input.js";
 import { setSessionTitle } from "./sessions.js";
@@ -178,7 +178,9 @@ export function replaySnapshot(payload: Snapshot, opts?: { keepNotices: boolean 
                 if (!last || !last.classList.contains("thinking")) {
                     last = mark(createThinkingBubble("已思考"));
                 }
-                last.querySelector(".think-body")!.textContent += blk.text ?? "";
+                // 思考内容也走 MD(与流式同一条路)
+                const body = last.querySelector<HTMLElement>(".think-body");
+                if (body) appendMarkdown(body, blk.text ?? "");
             } else {
                 if (!last || !last.classList.contains("text")) {
                     last = mark(createBubble("text"));
@@ -195,6 +197,10 @@ export function replaySnapshot(payload: Snapshot, opts?: { keepNotices: boolean 
     //   (不带 KaTeX )→ 用户实测的:“会话文件直接渲染时公式泄露”
     //   封尾时会用 richParser 重渲染一次 公式这时才真的排出来
     for (const el of messagesEl.querySelectorAll<HTMLElement>(".bubble.text")) {
+        finishMarkdown(el);
+    }
+    // 思考气泡的 MD 尾块也要封(否则公式等 rich 排版不生效)
+    for (const el of messagesEl.querySelectorAll<HTMLElement>(".bubble.thinking .think-body")) {
         finishMarkdown(el);
     }
 
@@ -455,8 +461,12 @@ export function setupHostBridge(): void {
                 setPromptGate((data.payload));
                 return;
 
-            //?????????代码写错了?
-            // case "modelLimits":
+            // 电池分母表: 模型 → contextWindow(宿主读 models.json 推来)
+            case "modelLimits": {
+                ui.modelLimits = data.payload;
+                refreshStatusBar(); // 分母到了 → 用最近一次 usage 重画电池
+                return;
+            }
 
             // B38:宿主解析好的命令主体 → 填摘要行
             case "cmdSummary": {

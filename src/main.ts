@@ -13,6 +13,7 @@ import { SkillsPanel } from "./view/skills/index.js";
 import { createSkillsHost } from "./view/skills/host.js";
 import { createSkillsActions } from "./view/skills/actions.js";
 import { CommandController } from "./view/command/controller.js";
+import { bashCallsOfBubbles, pushCmdSummaries } from "./bridge/cmd-summary.js";
 import { createSettingsHost } from "./view/settings/host.js";
 import { createSettingsActions } from "./view/settings/actions.js";
 import { createSettingsPoster } from "./view/settings/post.js";
@@ -123,10 +124,13 @@ export function activate(context: vscode.ExtensionContext) {
 
     // webview 就绪 → 重放全量快照 + 模型/思考等级 + 自由按钮
     chat.onReady = () => {
-        chat.post("snapshot", chatState.snapshot());
+        const snap = chatState.snapshot();
+        chat.post("snapshot", snap);
         // 握手缓存就绪就读它; 否则显示 settings.json 默认值(不拉起 pi)
         if (!status.syncFromPi()) status.pushDefaults();
         commands.push();
+        // webview 重建后前端 cmdCache 是空的 → 已有 bash 块的摘要重推一遍
+        void pushCmdSummaries(bashCallsOfBubbles(snap.bubbles), postToChat);
     };
 
     const chatHost = new ChatHost({
@@ -153,6 +157,14 @@ export function activate(context: vscode.ExtensionContext) {
     //   聊天:   翻译成 BackendMessage → patch 进 ChatState / 其余直推视图
     pi.onEvent((event) => {
         debug.log(event);
+        // bash 开跑 → 解析主体命令推给前端填摘要行(宿主侧做: 解析器不进前端包)
+        if (event.type === "tool_execution_start" && event.toolName === "bash" && event.toolCallId) {
+            const raw = event.args;
+            const obj = raw && typeof raw === "object" ? (raw as { command?: unknown }) : null;
+            if (typeof obj?.command === "string") {
+                void pushCmdSummaries([{ callId: event.toolCallId, command: obj.command }], postToChat);
+            }
+        }
         // get_state 回执(启动握手 / 切会话 / 重载探针) → 用新缓存刷新显示
         if (event.type === "response" && event.success && event.command === "get_state") {
             status.syncFromPi();

@@ -11,10 +11,12 @@
 import type { ToolData } from "../back-type.js";
 import { messagesEl } from "./dom.js";
 import { ui } from "./state.js";
-import { createHead, makeActions, scrollToBottom } from "./bubbles.js";
+import { createHead, enableBlockToggle, makeActions, scrollToBottom } from "./bubbles.js";
 import { highlightShellInto, LANG_ALIAS } from "./highlight.js";
 import { renderMarkdown, scheduleHighlight } from "./render-kit.js";
-import { applyFold, planFold } from "./tool-fold.js";
+import { applyBashFold, applyFold, planFold } from "./tool-fold.js";
+import { appendAnsiLines, hasAnsi, splitAnsiLines, stripAnsi } from "./ansi.js";
+import { commandLines } from "./term-lines.js";
 import { LEVEL_COLOR, levelOf } from "./cmd-levels.js";
 // B41 新增:送去编辑器(fitCodeBlocks=代码缩放 / showContextMenu=右键菜单 / log,vscode=发消息)
 import { fitCodeBlocks } from "./code-fit.js";
@@ -82,24 +84,8 @@ export function createToolBubble(callId: string, toolName?: string): HTMLElement
         ]);
     });
 
-    // B38:整块点击 = 折叠/展开
-    //   ① 点按钮(顶栏折叠钮 / 以后的 diff 钮)→ 不管
-    //   ② 有选中文字 → 不管(要复制)
-    //   ③ 按下与松手位置差得远(>4px)= 在拖选 不是点击
-    //      (没这条的话:在空白处拖一下会因“没选到字”而被当成点击 → block 自己折了)
-    let downX = 0;
-    let downY = 0;
-    div.addEventListener("mousedown", (e) => {
-        downX = e.clientX;
-        downY = e.clientY;
-    });
-    div.addEventListener("click", (e) => {
-        const t = e.target as HTMLElement | null;
-        if (t?.closest("button")) return;
-        if (window.getSelection()?.toString()) return;
-        if (Math.abs(e.clientX - downX) > 4 || Math.abs(e.clientY - downY) > 4) return;
-        toggleTool(div);
-    });
+    // B38:整块点击 = 折叠/展开(与思考气泡共用同一套判断)
+    enableBlockToggle(div, () => toggleTool(div));
 
     // 内容体(可折叠):上半调用参数 · 下半结果(结果可能晚到,用 callId 填回)
     const body = document.createElement("div");
@@ -423,7 +409,13 @@ function refold(bubble: HTMLElement): void {
     const collapsed = bubble.dataset.open !== "true";
     const body = (bubble.querySelector(".tool-body") as HTMLElement | null) ?? bubble;
     body.classList.toggle("fold-collapsed", collapsed);
-    applyFold(body, bubble.dataset.tool ?? "", collapsed);
+    const tool = bubble.dataset.tool ?? "";
+    if (tool === "bash") {
+        // bash: 命令行行 + 输出行 = 一条整体行序列(命令和结果都在同一个块里裁头尾)
+        applyBashFold(body, tool, collapsed);
+    } else {
+        applyFold(body, tool, collapsed);
+    }
     // B41:代码块过宽就缩字号(收起版和展开版都要量 两者的宽度不同)
     fitCodeBlocks(body);
 }
@@ -515,22 +507,27 @@ function renderBashCall(bubble: HTMLElement, args: unknown): void {
         return;
     }
 
-    // 命令行 = 一个折叠单元(提示符 + 命令同一行)
-    const unit = document.createElement("div");
-    unit.className = "fold-unit";
-    const line = document.createElement("div");
-    line.className = "term-line";
-    const prompt = document.createElement("span");
-    prompt.className = "term-prompt";
-    prompt.textContent = (ui.cwdShort || "~") + " ❯";
-    const code = document.createElement("span");
-    code.className = "term-cmd";
-    code.textContent = cmd;
-    line.append(prompt, code);
-    unit.appendChild(line);
-    host.appendChild(unit);
+    // 多行命令(heredoc / 重定向 / 脚本)按[行]拆成多个折叠单元:
+    //   以前整段 = 1 个单元 → 折叠规则只能整块裁(头尾行说不上话)
+    //   现在每行 1 个单元: bash:1:0 收起只剩第一行; bash:1:1 能把收尾的 EOF 留住
+    const lines = commandLines(cmd);
+    lines.forEach((text, i) => {
+        const line = document.createElement("div");
+        line.className = i === 0 ? "term-line" : "term-line term-cont";
+        if (i === 0) {
+            const prompt = document.createElement("span");
+            prompt.className = "term-prompt";
+            prompt.textContent = (ui.cwdShort || "~") + " ❯";
+            line.appendChild(prompt);
+        }
+        const code = document.createElement("span");
+        code.className = "term-cmd";
+        code.textContent = text;
+        line.appendChild(code);
+        host.appendChild(line);
 
-    void highlightShellInto(code, cmd); // 异步上色,失败保持纯文本
+        void highlightShellInto(code, text); // 异步上色,失败保持纯文本
+    });
     // B38:摘要行的命令主体由[宿主]解析后推来(见 showCmdChips)
     refold(bubble);
 }
@@ -602,7 +599,10 @@ export function renderResultParts(
     body.innerHTML = ""; for (const p of parts || []) {
         const t = (p as { type?: string } | null)?.type;
         if (t === "text") {
-            body.appendChild(buildTextPart((p as { text?: string }).text ?? "", bubble.dataset.tool ?? ""));
+            const text = (p as { text?: string }).text ?? "";
+            body.appendChild(
+                tool === "bash" ? buildBashOutput(text) : buildTextPart(text, tool),
+            );
         } else if (t === "image") {
             const img = document.createElement("img");
             img.className = "part-image";
@@ -684,32 +684,81 @@ export function fillToolBubble(bubble: HTMLElement, patch: ToolData): void {
  *   用[两份 DOM]而不是重新渲染 - 切换时只是 CSS 切显示
  *   它不进 .fold-unit 自己管自己(见 applyFold 的注释)
  */
+/**
+ * bash 输出 → 每行一个 .term-out-line(供统一行折叠裁头尾)
+ *   ANSI 颜色按行解析(保留样式), 普通文本直接 textContent
+ */
+function buildBashOutput(text: string): HTMLElement {
+    const box = document.createElement("div");
+    box.className = "part-text bash-out";
+    const norm = text.replace(/\n$/, "");
+    if (!norm) return box;
+
+    if (hasAnsi(text)) {
+        for (const line of splitAnsiLines(norm)) {
+            const row = document.createElement("div");
+            row.className = "term-out-line";
+            appendAnsiLines(row, [line]);
+            box.appendChild(row);
+        }
+        return box;
+    }
+    for (const line of norm.split("\n")) {
+        const row = document.createElement("div");
+        row.className = "term-out-line";
+        row.textContent = line;
+        box.appendChild(row);
+    }
+    return box;
+}
+
 function buildTextPart(text: string, tool: string): HTMLElement {
     const el = document.createElement("div");
     el.className = "part-text";
 
+    // 带 ANSI 颜色序列的终端输出: 解析成带样式片段来画(不然显示乱码)
+    const styled = hasAnsi(text);
+    const plain = styled ? stripAnsi(text) : text;
+
     // 去掉[末尾那一个换行]- 否则 split 会多出一个空元素
     //   ⇒ 尾 3 行实际只显示 2 行(用户实测报的)
-    const lines = text.replace(/\n$/, "").split("\n");
+    const norm = plain.replace(/\n$/, "");
+    const lines = norm.split("\n");
+    const ansiLines = styled ? splitAnsiLines(text.replace(/\n$/, "")) : null;
     const plan = planFold(tool, lines.length, true, tool === "bash");
+
+    /** 往一个容器里写整段/几行(按是否 ANSI 决定走解析还是纯文本) */
+    const fill = (target: HTMLElement, fromLine?: number, toLine?: number): void => {
+        const chunk = fromLine === undefined || toLine === undefined
+            ? lines
+            : lines.slice(fromLine, toLine);
+        if (ansiLines) {
+            const chunkAnsi = fromLine === undefined || toLine === undefined
+                ? ansiLines
+                : ansiLines.slice(fromLine, toLine);
+            appendAnsiLines(target, chunkAnsi);
+        } else {
+            target.textContent = chunk.join("\n");
+        }
+    };
 
     // 不需要裁(行数不够 / 规则是 all)→ 就一份全文
     if (plan.hidden === 0) {
-        el.textContent = text;
+        fill(el);
         return el;
     }
 
     // ── 全文(展开时用)──
     const full = document.createElement("div");
     full.className = "part-full";
-    full.textContent = text;
+    fill(full);
 
     // ── 精简版(收起时用):头 + 提示 + 尾 ──
     const peek = document.createElement("div");
     peek.className = "part-peek";
     if (plan.lineHead > 0) {
         const h = document.createElement("div");
-        h.textContent = lines.slice(0, plan.lineHead).join("\n");
+        fill(h, 0, plan.lineHead);
         peek.appendChild(h);
     }
     const more = document.createElement("div");
@@ -718,7 +767,7 @@ function buildTextPart(text: string, tool: string): HTMLElement {
     peek.appendChild(more);
     if (plan.lineTail > 0) {
         const t = document.createElement("div");
-        t.textContent = lines.slice(-plan.lineTail).join("\n");
+        fill(t, lines.length - plan.lineTail, lines.length);
         peek.appendChild(t);
     }
 

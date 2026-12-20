@@ -218,6 +218,28 @@ export const CARET_SVG =
  * @param labelText 显示文字(用 textContent 写入 → 免疫注入)
  * @param onToggle 点击名字串时的动作
  */
+/**
+ * 整块点击 = 折叠/展开(工具块 / 思考气泡共用)
+ *   ① 点按钮(顶栏折叠钮等)→ 不管
+ *   ② 有选中文字 → 不管(要复制)
+ *   ③ 按下与松手差得远(>4px)= 在拖选 不是点击
+ */
+export function enableBlockToggle(el: HTMLElement, toggle: () => void): void {
+    let downX = 0;
+    let downY = 0;
+    el.addEventListener("mousedown", (e) => {
+        downX = e.clientX;
+        downY = e.clientY;
+    });
+    el.addEventListener("click", (e) => {
+        const t = e.target as HTMLElement | null;
+        if (t?.closest("button")) return;
+        if (window.getSelection()?.toString()) return;
+        if (Math.abs(e.clientX - downX) > 4 || Math.abs(e.clientY - downY) > 4) return;
+        toggle();
+    });
+}
+
 export function createHead(labelText: string, onToggle: () => void): HTMLElement {
     const head = document.createElement("div");
     head.className = "head";

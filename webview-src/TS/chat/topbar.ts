@@ -19,8 +19,23 @@ import { ui } from "./state.js";
 import { fmtCost, fmtNum } from "./format.js";
 import { Usage } from "../back-type.js";
 
+/** 最近一次的 usage / model(分母表更新后要重画电池) */
+let lastUsage: Usage | null = null;
+let lastModel: string | null = null;
+
 /** 刷新顶栏(四列,视觉左→右:花费 · 输出 token · 缓存命中率 · 电池) */
 export function updateStatusBar(usage: Usage, model?: string | null): void {
+    lastUsage = usage;
+    lastModel = model ?? null;
+    renderStatusBar(usage, lastModel);
+}
+
+/** 分母表(modelLimits)更新后:用最近一次 usage 重画电池 */
+export function refreshStatusBar(): void {
+    if (lastUsage) renderStatusBar(lastUsage, lastModel);
+}
+
+function renderStatusBar(usage: Usage, model: string | null): void {
     // 输入区下方的模型名[不再在这里改](B23 改成单一来源 )
     //
     // [为什么移除?]两个地方都写它 → 互相覆盖 实测踩到:
@@ -43,8 +58,10 @@ export function updateStatusBar(usage: Usage, model?: string | null): void {
     const hit = inp + cr > 0 ? Math.round((cr / (inp + cr)) * 100) : 0;
     sbCache.textContent = "cache " + hit + "%";
 
-    // 电池 = [剩余]上下文比例
-    const total = Number(usage.totalTokens) || 0;
+    // 电池 = [剩余]上下文比例(分子缺失 totalTokens 时自己加)
+    const total =
+        Number(usage.totalTokens) ||
+        inp + (Number(usage.output) || 0) + cr + (Number(usage.cacheWrite) || 0);
     const limit = model ? ui.modelLimits[model] : undefined;
     if (typeof limit === "number" && limit > 0) {
         const usedPct = Math.max(0, Math.min(100, Math.round((total / limit) * 100)));

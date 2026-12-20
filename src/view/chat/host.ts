@@ -23,6 +23,7 @@ import type { SessionController } from "../session/controller.js";
 import type { CommandController } from "../command/controller.js";
 import { getEnabledModels, readModelCatalog, sortCatalog } from "../../pi/model-catalog.js";
 import { compactHome, expandHome } from "../../utils/paths.js";
+import { getModelContextWindowsObject } from "../../pi/model-limits.js";
 import { createVSLogger } from "../../logger.js";
 
 const log = createVSLogger("chat-host");
@@ -286,8 +287,12 @@ export class ChatHost {
 
         const cwd = this.deps.pi.getCwd();
         this.deps.post("cwd", { path: cwd, short: compactHome(cwd) });
+        // models.json 可能改过 → 电池分母重读重推
+        this.deps.post("modelLimits", getModelContextWindowsObject());
         this.deps.post("snapshot", this.deps.chatState.snapshot());
         void this.deps.sessions.list();
+        // 重载后会话文件可能变了(没切回原会话)→ 标题跟着刷新
+        void this.deps.sessions.pushTitle();
         log.info("重启流程结束");
     }
 
@@ -324,12 +329,15 @@ export class ChatHost {
 
         // 重启(用新 cwd)+ 清空界面(新目录 = 新会话)
         await this.deps.pi.reload();
+        this.deps.sessions.clearCurrent();
         this.deps.chatState.reset();
         this.deps.chatState.clearNotices();
         const cwd = this.deps.pi.getCwd();
         this.deps.post("cwd", { path: cwd, short: compactHome(cwd) });
+        this.deps.post("modelLimits", getModelContextWindowsObject());
         this.deps.post("noticesCleared", undefined);
         this.deps.post("snapshot", this.deps.chatState.snapshot());
+        void this.deps.sessions.pushTitle("");
         // cwd 变了 → 会话列表的 scope 过滤结果也变了 → 重推
         void this.deps.sessions.list();
         void vscode.window.showInformationMessage(`工作目录已切到 ${compactHome(cwd)}`);

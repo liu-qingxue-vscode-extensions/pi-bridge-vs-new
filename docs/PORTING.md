@@ -57,11 +57,14 @@
 | `auto_retry_start` / `auto_retry_end` | ✅ |
 | `extension_ui_request(notify)` → 通知 | ✅ |
 | `stderr` → 通知 | ✅ |
-| `bash` 的 `cmdSummary`（bash-parser 摘要） | ⬜ |
+| `bash` 的 `cmdSummary`（bash-parser 摘要；实时/重放/快照重建三路都推） | ✅ |
+| 修复：实时 `toolcall_end` 的 `toolEnd.args` 形状（应为 `{ args }`，之前直接塞参数对象导致 bash 命令渲染不触发、残留原始 JSON） | ✅ |
+| bash 输出 ANSI 转义序列渲染（颜色/粗体等 → span，其余控制序列丢弃；`webview-src/TS/chat/ansi.ts`） | ✅ |
 | `extension_ui_request(select/confirm/input/editor)` → 交互面板 | ✅ |
 | `entry_appended(custom: vs-proposal / vs-answer / vs-tour)` | ⬜ 提案/剧本 |
 | `entry_appended(compaction)` → 重放会话 | ⬜ |
 | `thinking_level_changed` / `model_change` → modelInfo | ✅ |
+| 顶栏电池：`modelLimits`（读 models.json + models-store.json，纯 id 与 provider/id 都登记）+ 前端剩余百分比（含 totalTokens 兜底） | ✅ |
 
 ## ② 调试板（第二块板子）
 

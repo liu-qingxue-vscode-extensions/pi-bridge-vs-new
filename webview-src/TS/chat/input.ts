@@ -183,7 +183,8 @@ export function setAgentState(state: AgentState): void {
 export function showCwd(p: CwdData): void {
     const path = (p.path ?? "");
     const short = (p.short ?? path);
-    footCwd.textContent = shortenPath(path, 40);
+    // 显示用 short(~ 前缀压缩), 过长时中间省略保留首尾
+    footCwd.textContent = shortenPath(short, 40);
     footCwd.title = path;
     // B38:存一份给 bash 终端提示符用
     ui.cwd = path;

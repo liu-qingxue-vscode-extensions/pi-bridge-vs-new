@@ -8,37 +8,62 @@
  * 顶栏那行是[唯一]的折叠按钮 内容区里没有折叠控件
  */
 import { createLogger } from "../log.js";
+import { parseFoldRules, planLineFold, ruleOf, type FoldRule } from "./line-fold-plan.js";
 const log = createLogger("chat/tool-fold")
 /** 已经警告过的坏规则(防刷屏)*/
 const badRules = new Set<string>();
 
 /** 规则表:工具名 → [头行数, 尾行数] | "all" */
-let rules: Record<string, [number, number] | "all"> = {};
+let rules: Record<string, FoldRule> = {};
 
 /** 解析 "bash:1:0,read:3:2,*:2:1"(宿主推 styleVars 时调)*/
 export function setFoldRules(s: string): void {
-    rules = {};
-    for (const part of s.split(",")) {
-        const t = part.trim();
-        if (!t) continue;
-        const m = /^([^:]+):\s*(all|(\d+)\s*:\s*(\d+))$/i.exec(t);
-        if (!m) {
-            // 只警告一次(重放会反复调 否则刷屏)
-            if (!badRules.has(t)) {
-                badRules.add(t);
-                log.warn(`折叠规则看不懂,已跳过:${t}`);
-            }
-            continue;
+    const parsed = parseFoldRules(s);
+    rules = parsed.rules;
+    for (const t of parsed.bad) {
+        // 只警告一次(重放会反复调 否则刷屏)
+        if (!badRules.has(t)) {
+            badRules.add(t);
+            log.warn(`折叠规则看不懂,已跳过:${t}`);
         }
-        const name = m[1].trim().toLowerCase();
-        rules[name] = m[2].toLowerCase() === "all" ? "all" : [Number(m[3]), Number(m[4])];
     }
     log.info(`折叠规则:${JSON.stringify(rules)}`);
 }
 
 /** 取某工具的规则(渲染器也要用 所以导出)*/
-export function foldRuleFor(tool: string): [number, number] | "all" | null {
-    return rules[tool.toLowerCase()] ?? rules["*"] ?? null;
+export function foldRuleFor(tool: string): FoldRule | null {
+    return ruleOf(rules, tool);
+}
+
+/**
+ * bash 工具块的整体行折叠:
+ *   命令行(每行一个 .term-line) + 输出(每行一个 .term-out-line)= [一条统一的行序列]
+ *   规则只算一次:前 head 行 + 后 tail 行展示, 中间隐藏
+ *   (不是命令行一套、输出又一套 —— 那样头尾会被算两遍)
+ */
+export function applyBashFold(container: HTMLElement, tool: string, collapsed: boolean): void {
+    const lines = [...container.querySelectorAll<HTMLElement>(".term-line, .term-out-line")];
+    // 清掉上一次的折叠提示与隐藏状态
+    container.querySelectorAll(".fold-more").forEach((e) => e.remove());
+    for (const el of lines) el.classList.remove("fold-hidden");
+    if (!lines.length) return;
+
+    const { head, tail, hidden } = planLineFold(foldRuleFor(tool), lines.length, collapsed);
+    if (hidden <= 0) return;
+
+    let firstHidden: HTMLElement | null = null;
+    for (let i = 0; i < lines.length; i++) {
+        const el = lines[i];
+        const show = i < head || i >= lines.length - tail;
+        el.classList.toggle("fold-hidden", !show);
+        if (!show && firstHidden === null) firstHidden = el;
+    }
+    if (firstHidden) {
+        const more = document.createElement("div");
+        more.className = "fold-more";
+        more.textContent = `...(已折叠 ${hidden} 行 · 点顶栏展开)`;
+        firstHidden.before(more);
+    }
 }
 
 /**

@@ -60,6 +60,8 @@ export interface SessionActionsDeps {
     replay: (sessionPath?: string) => Promise<void>;
     /** 推顶栏会话名(pushCurrentSessionTitle 改名 / 启动探针都要用 )*/
     pushTitle: (overrideName?: string) => Promise<void>;
+    /** 回到空会话(新建): 清掉"界面正在显示哪个文件"与待生效参数 */
+    clearCurrent: () => void;
     /**
      * B46:改"待生效的会话参数"(纯变量 不碰 pi )
      *
@@ -191,6 +193,8 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
                 return;
             }
 
+            // 新会话 = 界面不再对应旧文件, 之前点开但未生效的会话参数也作废
+            deps.clearCurrent();
             // 清空界面(新会话是空的 )+ 清通知(旧进程周期的事 )
             chatState.reset();
             chatState.clearNotices();

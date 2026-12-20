@@ -146,6 +146,7 @@
   padding: 0;
   color: var(--vscode-descriptionForeground);
   font-size: 0.95em;
+  cursor: pointer; /* 整块点击 = 折叠/展开 */
 }
 .bubble.thinking .head { padding: 2px 0; }
 .think-body {
@@ -156,6 +157,29 @@
   font-style: italic;
 }
 .bubble.thinking[data-open="false"] .think-body { display: none; }
+
+/* 思考过程里的 Markdown: 沿用同一渲染器, 但间距收紧
+   正文的段落/列表间距(10px)对"旁白式思考"太宽(用户截图反馈) */
+.bubble.thinking .think-body.md { line-height: 1.5; }
+.bubble.thinking .think-body .md-block > *:first-child { margin-top: 0; }
+.bubble.thinking .think-body .md-block > *:last-child { margin-bottom: 0; }
+.bubble.thinking .think-body p { margin: 0 0 4px; }
+.bubble.thinking .think-body ul,
+.bubble.thinking .think-body ol { margin: 0 0 4px; padding-left: 18px; }
+.bubble.thinking .think-body li { margin: 1px 0; }
+.bubble.thinking .think-body li > p { margin: 0 0 2px; }
+.bubble.thinking .think-body li:last-child > p { margin-bottom: 0; }
+.bubble.thinking .think-body h1,
+.bubble.thinking .think-body h2,
+.bubble.thinking .think-body h3,
+.bubble.thinking .think-body h4,
+.bubble.thinking .think-body h5,
+.bubble.thinking .think-body h6 { margin: 6px 0 3px; line-height: 1.3; }
+.bubble.thinking .think-body h2 { padding-bottom: 2px; }
+.bubble.thinking .think-body blockquote { margin: 2px 0; padding: 2px 0 2px 8px; }
+.bubble.thinking .think-body pre,
+.bubble.thinking .think-body table { margin: 0 0 4px; }
+.bubble.thinking .think-body hr { margin: 6px 0; }
 
 /* B45:完整历史面板里"已被压缩"那段的气泡 =====
    实色背景 + 左侧色条 ⇒ 一眼能扫出一整片"这段已经过去了"

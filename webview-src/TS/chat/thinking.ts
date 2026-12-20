@@ -7,7 +7,8 @@
  */
 import { messagesEl } from "./dom.js";
 import { ui } from "./state.js";
-import { createHead, makeActions, scrollToBottom } from "./bubbles.js";
+import { createHead, enableBlockToggle, makeActions, scrollToBottom } from "./bubbles.js";
+import { finishMarkdown } from "./markdown.js";
 
 /** 建思考气泡(可折叠:点头部切展开/收起) */
 export function createThinkingBubble(label?: string): HTMLElement {
@@ -19,9 +20,13 @@ export function createThinkingBubble(label?: string): HTMLElement {
     div.className = "bubble thinking";
     div.dataset.open = ui.defaultThinkCollapsed ? "false" : "true";
 
-    const head = createHead(label || "正在思考...", () => {
+    const toggle = (): void => {
         div.dataset.open = div.dataset.open === "true" ? "false" : "true";
-    });
+    };
+    // 整块点击 = 折叠/展开(和工具块同一套)
+    enableBlockToggle(div, toggle);
+
+    const head = createHead(label || "正在思考...", toggle);
     head.querySelector(".head-label")!.classList.add("think-label");
 
     const body = document.createElement("div");
@@ -38,10 +43,12 @@ export function createThinkingBubble(label?: string): HTMLElement {
     return div;
 }
 
-/** 思考结束 → 把头部改成「已思考(用时 X 秒)」 */
+/** 思考结束 → 把头部改成「已思考(用时 X 秒)」+ 封掉 MD 尾块(公式等 rich 排版生效) */
 export function markThinkDone(): void {
     if (!ui.lastThinkBubble) return;
     const sec = ui.thinkStartAt ? ((Date.now() - ui.thinkStartAt) / 1000).toFixed(1) : null;
     const label = ui.lastThinkBubble.querySelector(".think-label");
     if (label) label.textContent = sec ? `已思考(用时 ${sec} 秒)` : "已思考";
+    const body = ui.lastThinkBubble.querySelector<HTMLElement>(".think-body");
+    if (body) finishMarkdown(body);
 }

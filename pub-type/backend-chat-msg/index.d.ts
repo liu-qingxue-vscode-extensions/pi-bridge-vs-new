@@ -33,6 +33,8 @@ export type ChatMessage =
     } | {
         kind: "styleVars", payload: Record<StyleVarsName, string>
     } // !!这里的键是vs设置名
+    /** 电池分母: 模型 id / provider/id → contextWindow(读 models.json + models-store.json) */
+    | { kind: "modelLimits"; payload: Record<string, number> }
     | { kind: "promptGate"; payload: { allowed?: boolean; reason?: string } }
     | { kind: "cmdSummary"; payload: { callId: string; commands: string[] } }
     | { kind: "cwd"; payload: { path?: string; short?: string } }

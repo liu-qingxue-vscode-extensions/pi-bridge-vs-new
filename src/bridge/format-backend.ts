@@ -19,6 +19,7 @@ import type { BackMsg, ChatPatch, PatchOf, BackendMessage, NoticeLevel } from ".
 import type { Usage } from "../types/back-type.js";
 // B39 诊断用(宿主侧 logger 依赖 vscode ⇒ 不能进 webview 包 这里只在宿主用)
 import { createVSLogger } from "../logger.js";
+import { readToolResultMessage } from "./tool-facts.js";
 
 const log = createVSLogger("fmt-b")
 
@@ -50,20 +51,20 @@ export function toChatPatch(piEvent: PiAllEvent, post: (msg: BackendMessage) => 
             }
             // toolResult:不建气泡,而是按 toolCallId 填回对应的工具块
             if (role === "toolResult") {
-                message
                 // B40:字段提取收敛到 tool-facts(以前这里手写 ⇒ B39 漏了 details)
-                // const message = readToolResultMessage(message);
+                const f = readToolResultMessage(message);
+                if (!f.callId) break;
                 log.debug(
                     `toolResult(message_start) 键=[${Object.keys(message ?? {}).join(",")}] ` +
-                    `details=${message.details ? "有" : "无"}`,
+                    `details=${f.details ? "有" : "无"}`,
                 );
                 patchPost({
                     kind: "toolResult",
-                    callId: message.toolCallId,
+                    callId: f.callId,
                     args: {
-                        resultParts: message.content, // 原样传 → 前端按 type 分发(text / image / 兜底)
-                        resultIsError: message.isError,
-                        details: message.details,
+                        resultParts: f.parts, // 原样传 → 前端按 type 分发(text / image / 兜底)
+                        resultIsError: f.isError,
+                        details: f.details,
                     }
                 });
                 break;
@@ -91,9 +92,12 @@ export function toChatPatch(piEvent: PiAllEvent, post: (msg: BackendMessage) => 
             if (type === "toolcall_start") {
                 patchPost({ kind: "toolStart", name: ev.toolName, callId: ev.id })
             }
-            // 参数拼完:直接取[解析好的对象](toolCall.arguments),交给前端渲染成键值对
+            // 参数拼完:直接取[解析好的对象](toolCall.arguments),交给前端渲染
+            //   ⚠️ ChatPatch 的 toolEnd.args 是 ToolData 形状 { args?: 实际参数对象 }
+            //   直接塞 arguments 会让前端 data.args 永远 undefined
+            //     (后果:bash 的终端命令行渲染不触发, 留下一坨流式原始 JSON)
             if (type === "toolcall_end") {
-                patchPost({ kind: "toolEnd", args: ev.toolCall.arguments })
+                patchPost({ kind: "toolEnd", args: { args: ev.toolCall.arguments } })
             }
 
             // 思考边界(前端用它计时:正在思考... → 已思考(用时 X 秒))

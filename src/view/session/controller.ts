@@ -23,8 +23,9 @@ import type { PiClient } from "../../pi/client.js";
 import type { ChatState } from "../chat/state.js";
 import { messagesToPatches, type ReplayMessage } from "../../bridge/replay.js";
 import { readSessionFile } from "../../bridge/session-file.js";
+import { bashCallsOfMessages, pushCmdSummaries } from "../../bridge/cmd-summary.js";
 import { resolveSessionRoot } from "../../pi/settings.js";
-import { shortIdOf } from "../../pi/session-scan.js";
+import { scanSessionFile, shortIdOf } from "../../pi/session-scan.js";
 import { compactHome } from "../../utils/paths.js";
 import { vsSettings } from "../../vs-settings.js";
 import { createVSLogger } from "../../logger.js";
@@ -70,6 +71,7 @@ export class SessionController implements vscode.Disposable {
             replay: (sessionPath?: string) => this.replay(sessionPath),
             pushTitle: (overrideName?: string) => this.pushTitle(overrideName),
             setPendingSession: (p: string | null) => this.store.setPendingSession(p),
+            clearCurrent: () => this.clearCurrent(),
             // 完整历史面板是 ⑧, 还没接 → 明确提示, 不静默
             showFullHistory: (sessionPath: string) => {
                 log.warn(`完整历史面板尚未接入(⑧): ${compactHome(sessionPath)}`);
@@ -182,9 +184,16 @@ export class SessionController implements vscode.Disposable {
         }
 
         // ── ② 不知道路径 → 用 pi 状态缓存里的 sessionFile ──
-        //    ⚠️ 不在这里发 get_state: send 会惰启动 pi, 而 replay 是纯渲染,
-        //       绝不能成为启动器(冷启动只能由用户动作触发)
+        //    ⚠️ 只在 pi [已启动]时问 get_state(刷新缓存; 如 clone/fork 刚切了新会话)
+        //       绝不能成为冷启动器(冷启动只能由用户动作触发)
         if (messages === null) {
+            if (this.deps.pi.isStarted()) {
+                try {
+                    await this.deps.pi.send({ type: "get_state" });
+                } catch (err) {
+                    log.warn(`replay 取最新状态失败: ${errText(err)}`);
+                }
+            }
             const file = this.deps.pi.getStateSnapshot()?.sessionFile;
             if (file && fs.existsSync(file)) {
                 const data = readSessionFile(file);
@@ -195,12 +204,27 @@ export class SessionController implements vscode.Disposable {
             }
         }
 
+        // ── ③ 文件没落地(如极新的会话) → 问 pi 要当前上下文(仅已启动时) ──
+        if (messages === null && this.deps.pi.isStarted()) {
+            try {
+                const resp = await this.deps.pi.send({ type: "get_messages" });
+                if (resp.success && resp.command === "get_messages") {
+                    messages = resp.data.messages;
+                    log.info(`重放历史(RPC): ${messages.length} 条`);
+                }
+            } catch (err) {
+                log.warn(`重放历史(RPC)失败: ${errText(err)}`);
+            }
+        }
+
         if (!messages || messages.length === 0) {
             log.debug("会话没有历史消息");
             return;
         }
         // 走 ChatState.apply: 与实时流同一条渲染路径
         for (const patch of messagesToPatches(messages)) this.deps.chatState.apply(patch);
+        // 历史里的 bash 调用 → 命令摘要(前端 cmdCache 靠它显示摘要行)
+        void pushCmdSummaries(bashCallsOfMessages(messages), this.deps.postChat);
     }
 
     /** 打开会话顺手回写名字/轮次缓存(越用越准, 省一次点刷新) */
@@ -210,21 +234,45 @@ export class SessionController implements vscode.Disposable {
         this.store.updateFromFullRead(file, { name, turns });
     }
 
-    /** 顶栏会话名(overrideName !== undefined = 改名后直推) */
+    /**
+     * 顶栏会话名(overrideName !== undefined = 改名后直推)
+     *
+     * [跟谁走?] 界面"正在显示"的会话文件(renderedFile)优先:
+     *   在会话面板点开另一个会话时,只是记下 pending 参数(pi 还停在旧会话甚至没启动)
+     *   → 以前只看 pi 的 get_state 缓存 → 顶部显示旧会话名 / 不动(用户报的 bug)
+     * [缓存里没名字?] 直接扫一次会话文件(流式, 不改冷启动规则), 顺手回写缓存
+     */
     async pushTitle(overrideName?: string): Promise<void> {
         if (overrideName !== undefined) {
             this.deps.postChat("sessionTitle", overrideName);
             return;
         }
-        const st = this.deps.pi.getStateSnapshot();
-        if (!st) return; // pi 未启动 → 不动标题(等启动后的握手)
-        const file = st.sessionFile;
-        if (typeof file === "string" && file) {
-            const nm = await this.store.findName(file);
-            this.deps.postChat("sessionTitle", nm || shortIdOf(file));
-        } else {
-            this.deps.postChat("sessionTitle", "");
+        let file = this.store.getRenderedFile() ?? this.deps.pi.getStateSnapshot()?.sessionFile ?? null;
+
+        // 界面还没记到文件但 pi 已启动 → 问一次 get_state(刷新缓存, 不算冷启动)
+        if (!file && this.deps.pi.isStarted()) {
+            try {
+                const r = await this.deps.pi.send({ type: "get_state" });
+                if (r.success && r.command === "get_state") file = r.data.sessionFile ?? null;
+            } catch (err) {
+                log.warn(`取当前会话文件失败: ${errText(err)}`);
+            }
         }
+        if (!file) return; // 真不知道是哪个会话 → 不动标题
+
+        let nm = await this.store.findName(file);
+        if (!nm && fs.existsSync(file)) {
+            const scanned = await scanSessionFile(file);
+            nm = scanned.name;
+            if (nm) this.store.updateFromFullRead(file, { name: nm, turns: scanned.turns, parent: scanned.parent });
+        }
+        this.deps.postChat("sessionTitle", nm || shortIdOf(file));
+    }
+
+    /** 界面回到"空会话"(新建 / 换 cwd): 清掉显示的会话文件与待生效参数 */
+    clearCurrent(): void {
+        this.store.setPendingSession(null);
+        this.store.setRenderedFile(null);
     }
 
     /** 切换/新建会话后面板自动关(配置 pi-bridge.sessions.closeAfterAction) */
