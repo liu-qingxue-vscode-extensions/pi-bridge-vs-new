@@ -20,7 +20,7 @@ import { fmtCost, fmtNum } from "./format.js";
 import { Usage } from "../back-type.js";
 
 /** 刷新顶栏(四列,视觉左→右:花费 · 输出 token · 缓存命中率 · 电池) */
-export function updateStatusBar(usage: Usage, model?: string): void {
+export function updateStatusBar(usage: Usage, model?: string | null): void {
     // 输入区下方的模型名[不再在这里改](B23 改成单一来源 )
     //
     // [为什么移除?]两个地方都写它 → 互相覆盖 实测踩到:

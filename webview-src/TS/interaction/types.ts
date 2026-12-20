@@ -1,6 +1,6 @@
 /** types.ts - 交互面板前端用的类型(B26)*/
 
-export * from "../../../pub-type/backend-interaction-msg"
+export type * from "../../../pub-type/backend-interaction-msg.js"
 
 /**
  * 一个答复

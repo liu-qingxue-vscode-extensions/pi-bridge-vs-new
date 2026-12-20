@@ -1,20 +1,125 @@
-import { vscode } from "../../vscode.js"
+/**
+ * Chat - 侧栏聊天视图(第一块板子)
+ *
+ * [M1 的边界]
+ *   只负责"把页面显示对 + 和 webview 握手成功":
+ *     · 服务端注入样式变量与首屏类名(不靠 JS 补)
+ *     · ready → 回推首屏数据(样式 / cwd / 空快照)
+ *     · getTheme → 回推 VS Code 主题(代码高亮用)
+ *     · webviewLog → 转发到输出面板(浏览器 console 在宿主也能看)
+ *   还没有 pi 子进程、没有 ChatState —— 那些从 M2/M3 接上,
+ *   本文件不需要为它们预留任何字段。
+ */
+import { vscode } from "../../vscode.js";
 import { loadWebviewHtml } from "../html-loader.js";
-export class Chat implements vscode.WebviewViewProvider {
-    chatViewId = "pi-bridge.chatView"
-    private panel: vscode.WebviewPanel | undefined;
+import {
+    readStyleVars,
+    styleVarsToCss,
+    classNamesFromVars,
+    onStyleChange,
+} from "../style-config.js";
+import { getCurrentTheme } from "../../pi/theme-loader.js";
+import { createVSLogger } from "../../logger.js";
+import type { FrontendMessage } from "../../../pub-type/frontend-msg.js";
+
+const log = createVSLogger("chat");
+
+export class Chat implements vscode.WebviewViewProvider, vscode.Disposable {
+    readonly chatViewId = "pi-bridge.chatView";
+    private view: vscode.WebviewView | undefined;
+    private readonly styleSub: vscode.Disposable;
+
+    /** 前端消息的出口(由上层注入; 未注入时只记 debug 日志) */
+    onMessage?: (msg: FrontendMessage) => void | Promise<void>;
+    /** webview 就绪后的补充回调(上层在这里推快照等首屏数据) */
+    onReady?: () => void;
 
     constructor(
         private readonly extensionUri: vscode.Uri,
+        /** pi 的工作目录(当前工作区根目录) */
+        private readonly cwd: string,
     ) {
+        // 样式设置变化 → 实时推给前端(只改 CSS 变量,不重建 DOM)
+        this.styleSub = onStyleChange(() => this.post("styleVars", readStyleVars()));
     }
-    resolveWebviewView(webviewView: vscode.WebviewView) {
+
+    dispose(): void {
+        this.styleSub.dispose();
+    }
+
+    resolveWebviewView(webviewView: vscode.WebviewView): void {
+        this.view = webviewView;
         const webview = webviewView.webview;
 
         webview.options = {
-            enableScripts: true
+            enableScripts: true,
+            localResourceRoots: [this.extensionUri],
         };
 
-        webview.html = loadWebviewHtml(this.extensionUri, "chat.html", webviewView.webview);
+        // 首屏就把样式变量与开关类写在 HTML 上(不等 JS,不闪)
+        const vars = readStyleVars();
+        webview.html = loadWebviewHtml(
+            this.extensionUri,
+            "chat.html",
+            webview,
+            styleVarsToCss(vars),
+            classNamesFromVars(vars).join(" "),
+        );
+
+        webview.onDidReceiveMessage((msg: unknown) => {
+            if (!msg || typeof msg !== "object") return;
+            const m = msg as { kind?: unknown; [k: string]: unknown };
+            if (typeof m.kind !== "string") return;
+
+            switch (m.kind) {
+                case "ready":
+                    // webview 重建时这里会再走一遍 → 首屏数据每次重放
+                    log.info(`webview 就绪,cwd=${this.cwd || "(无)"}`);
+                    this.post("styleVars", readStyleVars());
+                    this.post("cwd", { path: this.cwd, short: this.cwd });
+                    // 首屏数据的其余部分(快照等)由上层注入的 onReady 决定
+                    this.onReady?.();
+                    return;
+
+                case "getTheme":
+                    void getCurrentTheme().then((t) => this.post("theme", t));
+                    return;
+
+                case "webviewLog":
+                    this.logFromWebview(m);
+                    return;
+
+                default:
+                    // 视图只管显示 → 业务消息交给上层(ChatHost)
+                    if (this.onMessage) {
+                        void this.onMessage(msg as FrontendMessage);
+                        return;
+                    }
+                    log.debug(`未处理的前端消息:${m.kind}`);
+                    return;
+            }
+        });
+    }
+
+    /** 前端 console 日志 → 输出面板 */
+    private logFromWebview(m: Record<string, unknown>): void {
+        const text = typeof m.text === "string" ? m.text : "";
+        switch (m.level) {
+            case "error": log.error(text); return;
+            case "warn": log.warn(text); return;
+            case "info": log.info(text); return;
+            default: log.debug(text); return;
+        }
+    }
+
+    /** 焦点回到输入框(交互面板关闭 / 答完问题后) */
+    focusInput(): void {
+        this.view?.show?.(true);
+        this.post("focusInput", null);
+    }
+
+    /** 扩展宿主 → 前端(view 不存在时静默丢弃) */
+    post(kind: string, payload: unknown): void {
+        void this.view?.webview.postMessage({ kind, payload });
     }
 }

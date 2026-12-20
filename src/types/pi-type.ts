@@ -1,8 +1,8 @@
 import { PI_STDOUT_TYPES } from "./pi-type-gen.js";
-export * from "./pi-type-gen.js"
+export type * from "./pi-type-gen.js"
 
 import { PiLocalType } from "../../pub-type/pi-event.js"
-export * from "../../pub-type/pi-event.js";
+export type * from "../../pub-type/pi-event.js";
 
 import { localPiType } from "./pi-local.js"
 

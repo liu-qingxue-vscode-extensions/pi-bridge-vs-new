@@ -1,5 +1,6 @@
 import { ToolData } from "./tool-block.js"
 import { CompactionReason } from "./compaction.js"
+import { Usage, UiNotice } from "./snapshot.js"
 // 将一个巨大的联合类型按一个字段的取值提出其中一个分支。
 export type PatchOf<K extends ChatPatch["kind"]> = Extract<ChatPatch,
     { kind: K }>;
@@ -16,16 +17,10 @@ export type ChatPatch =
     }
     | {
         kind: "endBubble";
-        stopReason: "aborted" | "length" | "unknown" | "error";
-        usage: {
-            input?: number;
-            output?: number;
-            cacheRead?: number;
-            totalTokens?: number;
-            cost?: { total?: number };
-        };
-        /** 没用????? */
-        model?: string;
+        /** 异常结束才有值; 正常结束 = null(前端不加提示行) */
+        stopReason: "aborted" | "length" | "unknown" | "error" | null;
+        usage: Usage | null;
+        model: string | null;
     }
     | {
         kind: "retryNotice";
@@ -96,12 +91,7 @@ export type ChatPatch =
     | { kind: "toolExecEnd"; callId: string; args: ToolData }
     | {
         kind: "notice";
-        uiNotice: {
-            id: number;
-            text: string;
-            level: string;
-            time: number;
-        }
+        uiNotice: UiNotice;
     }
     | { kind: "noticeRemove"; id: number }
     ;

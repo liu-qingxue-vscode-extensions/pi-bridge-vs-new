@@ -1,0 +1,262 @@
+/**
+ * ChatState - 插件端的聊天状态(**权威状态**)
+ *
+ * [为什么权威状态在插件端,而不是 webview?]
+ *   webview 在切走 tab 时可能被销毁 → 状态放里面会丢.
+ *   webview 只是"显示器":状态在这里,重建时靠 snapshot() 重放.
+ *
+ * [数据流]
+ *   pi 事件 → format-backend → ChatPatch → ChatState.apply()
+ *        → onChange(ChatView.post) → webview 渲染
+ *   webview 重建 → "ready" → snapshot() 重放全量
+ *
+ * [类型全部从 pub-type 派生]
+ *   不在这里另写一份 Bubble / ChatPatch / ToolData ——
+ *   pub-type 改了这里自动跟着变,对不上就编译错误。
+ */
+import type { ChatPatch } from "../../../pub-type/backend-chat-msg/patch.js";
+import type { SnapBlock, ToolData } from "../../../pub-type/backend-chat-msg/tool-block.js";
+import type { UiNotice } from "../../../pub-type/backend-chat-msg/snapshot.js";
+import type { BackMsg } from "../../../pub-type/backend-msg.js";
+
+/** 快照载荷(与推给前端的 snapshot 消息同形) */
+export type SnapshotPayload = BackMsg<"snapshot">["payload"];
+/** 一个气泡 / 一个块 —— 直接取自快照类型, 不手写 */
+type Bubble = SnapshotPayload["bubbles"][number];
+
+/** 把工具数据(ToolData)合并进一个块(ToolBlockFields 是块的超集) */
+function mergeToolFields(block: SnapBlock, data: ToolData | undefined): void {
+    if (!data) return;
+    if (data.args !== undefined) block.args = data.args;
+    if (data.resultParts !== undefined) block.resultParts = data.resultParts;
+    if (data.resultIsError !== undefined) block.resultIsError = data.resultIsError;
+    if (data.details !== undefined) block.details = data.details;
+    if (data.partialParts !== undefined) block.partialParts = data.partialParts;
+    if (data.executing !== undefined) block.executing = data.executing;
+}
+
+export class ChatState {
+    /** 所有气泡(权威状态) */
+    private readonly bubbles: Bubble[] = [];
+    /** 通知环形缓冲(不进 bubbles → 独立存) */
+    private readonly notices: UiNotice[] = [];
+    /** 通知环形缓冲上限(由配置 pi-bridge.notice.bufferSize 决定) */
+    private noticeLimit = 50;
+    /** 压缩块 id 序号 */
+    private compSeq = 0;
+
+    /** 状态变化的订阅者(视图订阅它,把 patch 推给 webview) */
+    private readonly listeners = new Set<(patch: ChatPatch) => void>();
+
+    /** 订阅状态变化, 返回取消订阅函数 */
+    onChange(listener: (patch: ChatPatch) => void): () => void {
+        this.listeners.add(listener);
+        return () => { this.listeners.delete(listener); };
+    }
+
+    /** 全量快照(webview 重建时重放用); 通知一起带出去 */
+    snapshot(): SnapshotPayload {
+        return { bubbles: this.bubbles, notices: this.notices };
+    }
+
+    /** 清空全部气泡(pi 重启 / 切会话后调用) */
+    reset(): void {
+        this.bubbles.length = 0;
+    }
+
+    /** 设置通知容量(环形缓冲上限), 超出丢掉最旧的 */
+    setNoticeLimit(n: number): void {
+        if (!Number.isFinite(n) || n <= 0) return;
+        this.noticeLimit = Math.floor(n);
+        this.trimNotices();
+    }
+
+    /** 移除单条通知(前端点 ✕ 时由上层调用), 必须广播回前端 */
+    removeNotice(id: number): void {
+        const i = this.notices.findIndex((n) => n.id === id);
+        if (i < 0) return;
+        this.notices.splice(i, 1);
+        this.emit({ kind: "noticeRemove", id });
+    }
+
+    /** 清空全部通知(面板头部的"清空"按钮) */
+    clearNotices(): void {
+        this.notices.length = 0;
+    }
+
+    /** 环形缓冲裁剪: 超过上限就丢最早的 */
+    private trimNotices(): void {
+        while (this.notices.length > this.noticeLimit) this.notices.shift();
+    }
+
+    /** 按 callId 在所有气泡里找工具块 */
+    findToolBlock(callId: string): SnapBlock | undefined {
+        for (const bubble of this.bubbles) {
+            for (const blk of bubble.blocks) {
+                if (blk.type === "tool" && blk.toolCallId === callId) return blk;
+            }
+        }
+        return undefined;
+    }
+
+    /** 按 compId 找压缩块(送去编辑器用) */
+    findCompactionBlock(compId: string): SnapBlock | undefined {
+        for (const bubble of this.bubbles) {
+            for (const blk of bubble.blocks) {
+                if (blk.type === "compaction" && blk.compId === compId) return blk;
+            }
+        }
+        return undefined;
+    }
+
+    /** 统一入口: 应用一条渲染指令(format 层翻译后由上层调用) */
+    apply(patch: ChatPatch): void {
+        switch (patch.kind) {
+            case "startBubble": {
+                // 用户消息可能自带内容 → 包成一个 text 块; AI 一般空串靠后续 append
+                this.bubbles.push({
+                    role: patch.role,
+                    blocks: patch.text ? [{ type: "text", text: patch.text }] : [],
+                    done: false,
+                });
+                break;
+            }
+
+            case "append": {
+                const last = this.bubbles.at(-1);
+                if (!last) return;
+                // 已封口却还有增量 → 重新打开(时序问题,旧注释里有实测说明)
+                last.done = false;
+                const lastBlock = last.blocks.at(-1);
+                if (lastBlock && lastBlock.type === patch.block) {
+                    lastBlock.text = (lastBlock.text ?? "") + patch.text;
+                } else {
+                    last.blocks.push({ type: patch.block, text: patch.text });
+                }
+                break;
+            }
+
+            case "endBubble": {
+                const last = this.bubbles.at(-1);
+                if (!last) break;
+                // 用量 / 模型名不受封口判断影响(重试时可能多条 message_end 连续到)
+                if (patch.usage) last.usage = patch.usage;
+                if (patch.model) last.model = patch.model;
+                if (!last.done) last.done = true;
+                break;
+            }
+
+            // ===== 工具气泡生命周期 =====
+            case "toolStart": {
+                const last = this.bubbles.at(-1);
+                if (!last || last.done) return;
+                last.blocks.push({
+                    type: "tool",
+                    text: "",
+                    toolName: patch.name,
+                    toolCallId: patch.callId,
+                    toolDone: false,
+                    argsText: "",
+                });
+                break;
+            }
+
+            case "toolArgs": {
+                const blk = this.bubbles.at(-1)?.blocks.at(-1);
+                if (blk?.type !== "tool") return;
+                blk.argsText = (blk.argsText ?? "") + patch.text;
+                break;
+            }
+
+            case "toolEnd": {
+                const blk = this.bubbles.at(-1)?.blocks.at(-1);
+                if (blk?.type !== "tool") return;
+                blk.toolDone = true;
+                mergeToolFields(blk, patch.args);
+                break;
+            }
+
+            case "toolResult": {
+                const blk = this.findToolBlock(patch.callId);
+                if (!blk) return;
+                mergeToolFields(blk, patch.args);
+                break;
+            }
+
+            case "toolExecStart": {
+                const blk = this.findToolBlock(patch.callId);
+                if (!blk) return;
+                mergeToolFields(blk, patch.args);
+                blk.executing = true;
+                break;
+            }
+
+            case "toolExecUpdate": {
+                const blk = this.findToolBlock(patch.callId);
+                if (!blk) return;
+                mergeToolFields(blk, patch.args);
+                blk.executing = true;
+                break;
+            }
+
+            case "toolExecEnd": {
+                const blk = this.findToolBlock(patch.callId);
+                if (!blk) return;
+                mergeToolFields(blk, patch.args);
+                blk.executing = false;
+                break;
+            }
+
+            // 思考边界 / 重连提示 / 压缩过程: 不改状态, 只转发给前端
+            case "thinkStart":
+            case "thinkEnd":
+            case "retryNotice":
+            case "retryNoticeTrue":
+            case "retryNoticeFalse":
+            case "compactionStart":
+            case "compactionEnd":
+                break;
+
+            // 压缩结果: 是历史的一部分 → 进 bubbles
+            case "compactionBubble": {
+                const compId = patch.compId ?? `c${this.compSeq++}`;
+                this.bubbles.push({
+                    role: "compaction",
+                    blocks: [{
+                        type: "compaction",
+                        summary: patch.compactionData.summary,
+                        tokensBefore: patch.compactionData.tokensBefore,
+                        time: patch.compactionData.time,
+                        compId,
+                    }],
+                    done: true,
+                });
+                break;
+            }
+
+            // 通知: id / time 已由产生方(format 层)给齐 → 直接入环形缓冲
+            case "notice": {
+                this.notices.push(patch.uiNotice);
+                this.trimNotices();
+                break;
+            }
+
+            case "noticeRemove": {
+                const i = this.notices.findIndex((n) => n.id === patch.id);
+                if (i >= 0) this.notices.splice(i, 1);
+                break;
+            }
+
+            default: {
+                // 穷尽性守卫: pub-type 新增 patch kind 时这里编译报错
+                const never: never = patch;
+                return never;
+            }
+        }
+        this.emit(patch);
+    }
+
+    private emit(patch: ChatPatch): void {
+        for (const listener of this.listeners) listener(patch);
+    }
+}

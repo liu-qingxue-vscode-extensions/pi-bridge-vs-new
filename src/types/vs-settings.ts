@@ -1,5 +1,5 @@
 import type { SettingTypeMap } from "../../pub-type/vs-settings-type.js";
-export * from "../../pub-type/vs-settings-type.js";
+export type * from "../../pub-type/vs-settings-type.js";
 // 自动生成，请勿手动修改
 
 /** 未配置时默认值 */

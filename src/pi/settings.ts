@@ -121,3 +121,25 @@ export function resolveSessionRoot(launchArgs: readonly string[] = []): string {
     // ③ 默认
     return path.join(resolveAgentDir(), "sessions");
 }
+
+
+/** 读 settings.json 的默认模型/思考等级(显示用; 未启动 pi 时顶上) */
+export function readPiDefaults(): {
+    model?: string;
+    provider?: string;
+    thinkingLevel?: string;
+} {
+    try {
+        const p = path.join(resolveAgentDir(), "settings.json");
+        const d = JSON.parse(fs.readFileSync(p, "utf8")) as Record<string, unknown>;
+        return {
+            model: typeof d.defaultModel === "string" ? d.defaultModel : undefined,
+            provider: typeof d.defaultProvider === "string" ? d.defaultProvider : undefined,
+            thinkingLevel:
+                typeof d.defaultThinkingLevel === "string" ? d.defaultThinkingLevel : undefined,
+        };
+    } catch (err) {
+        log.debug(`读 settings.json 默认值失败(忽略): ${String(err)}`);
+        return {};
+    }
+}

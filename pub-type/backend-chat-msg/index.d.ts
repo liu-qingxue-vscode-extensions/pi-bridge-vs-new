@@ -9,15 +9,20 @@ export {
     ToolBlockFields, CompactionFields, ToolData, SnapBlock
 } from "./tool-block.js"
 //snapshot
-export { UiNotice, Usage } from "./snapshot.js"
+export { UiNotice, Usage, NoticeLevel } from "./snapshot.js"
 // patch
 export { ChatPatch, PatchOf } from "./patch.js"
 // commands
 export { PiCommand } from "./pi-cmd.js"
 // styleVars
 export { StyleVarsName, toggle } from "./style-vars.js"
-import { CmdItem, ProposalItem, SnapBlock, ChatPatch, UiNotice, Usage, PiCommand } from "./index";
-import { StyleVarsName, toggle } from "./style-vars.js"
+import { CmdItem } from "./rail-cmd.js"
+import { ProposalItem } from "./proposal.js"
+import { SnapBlock } from "./tool-block.js"
+import { UiNotice, Usage } from "./snapshot.js"
+import { ChatPatch } from "./patch.js"
+import type { ThinkingLevel } from "../frontend-msg.js"
+import { PiCommand } from "./pi-cmd.js"
 export type ChatMessage =
     { kind: "railCommands"; payload: CmdItem[] }
     | {
@@ -35,7 +40,7 @@ export type ChatMessage =
     | {
         kind: "snapshot"; payload: {
             bubbles: {
-                role: string | "user";
+                role: "user" | "assistant" | "tool" | "compaction";
                 usage?: Usage;
                 /** 是否已封口(流式结束) */
                 done: boolean;
@@ -51,9 +56,9 @@ export type ChatMessage =
     | { kind: "patch"; payload: ChatPatch }
     | {
         kind: "modelInfo"; payload: {
-            model?: string;
-            provider?: string;
-            thinkingLevel?: string;
+            model: string;
+            provider: string;
+            thinkingLevel: ThinkingLevel | null;
         }
     }
     //??????
@@ -95,8 +100,8 @@ export type ChatMessage =
     }
     | {
         kind: "thinkingLevels"; payload: {
-            levels?: string[];
-            current?: string
+            levels?: ThinkingLevel[];
+            current?: ThinkingLevel
         }
     }
     | {

@@ -60,7 +60,7 @@ function bumpCount() {
 }
 
 /** 普通条目:一节完整车厢(时间戳 + 类型 + JSON 内容) */
-function renderEntry(payload: PiAllEvent, ts: string) {
+function renderEntry(payload: PiAllEvent, ts: number) {
     const type = payload.type;
     const div = document.createElement("div");
     div.className = "entry";

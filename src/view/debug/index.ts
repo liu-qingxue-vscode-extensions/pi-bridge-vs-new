@@ -17,6 +17,7 @@ import { loadWebviewHtml } from "../html-loader.js";
 import { formatStamp } from "../../utils/format-stamp.js";
 import { CollapseRule } from "./rule.js";
 import { PiAllEvent } from "../../../pub-type/pi-event.js";
+import type { DebugMessage } from "../../../pub-type/backend-msg.js";
 import { createVSLogger } from "../../logger.js";
 const log = createVSLogger("debug")
 /**
@@ -33,9 +34,11 @@ let rule: CollapseRule;
 
 export class DebugPanel {
     // ========== 监听句柄 ==========
-    private configSub: () => void | undefined;
+    private configSub: () => void;
+    private collapseSub: () => void;
     dispose(): void {
         this.configSub();
+        this.collapseSub();
     }
 
     /**
@@ -52,6 +55,11 @@ export class DebugPanel {
         this.configSub = vsSettings.onSomeSC(
             ["pi-bridge.debug.bufferSize", "pi-bridge.debug.enabled"], () => { this.refreshBufferSize() }
         );
+        // 折叠规则变了 → 重新解析 + 已渲染的历史按新规则重排(热加载)
+        this.collapseSub = vsSettings.onSC("pi-bridge.debug.collapse", () => {
+            rule.refresh();
+            this.replayHistory();
+        });
     }
     // ========== 配置更新 ==========
     /**
@@ -103,6 +111,11 @@ export class DebugPanel {
         this.foldTs = ts;
     }
 
+    /** 发给调试板前端(唯一出口; 参数按 pub-type 的 DebugMessage 检查) */
+    private postMsg(msg: DebugMessage): void {
+        this.panel?.webview.postMessage(msg);
+    }
+
     /** 路由事件的折叠与否，并发给前端 */
     private rulePost(debugItem: DebugItem) {
         if (!this.panel) {
@@ -115,19 +128,24 @@ export class DebugPanel {
                 // 连续了!
                 // 累加同段 → 只更新计数(时间戳保持段开始时刻 )
                 this.foldCount++;
-                this.panel.webview.postMessage({
-                    kind: "debug-fold", label, count: this.foldCount, ts: this.foldTs,
+                this.postMsg({
+                    kind: "debug-fold",
+                    payload: { label, count: this.foldCount, ts: this.foldTs },
                 });
             } else {
                 // 未连续-->开启新的折叠尝试
                 this.resetFold(label, debugItem.ts)
-                this.panel.webview.postMessage({
-                    kind: "debug-fold", label, count: 1, ts: debugItem.ts,
+                this.postMsg({
+                    kind: "debug-fold",
+                    payload: { label, count: 1, ts: debugItem.ts },
                 });
             }
         } else {
             this.resetFold();
-            this.panel.webview.postMessage({ kind: "debug", payload: debugItem.payload, ts: debugItem.ts });
+            this.postMsg({
+                kind: "debug",
+                payload: { event: debugItem.payload, ts: debugItem.ts },
+            });
         }
     }
     // ==========  打开面板  =========
@@ -144,6 +162,13 @@ export class DebugPanel {
         if (this.panel) {
             this.panel.reveal(this.panel.viewColumn ?? this.lastColumn);
             return;
+        }
+        // 已被禁用 → 明确说出来(容量 0 且缓冲被清空, 否则面板就是静默空白)
+        if (!vsSettings.get("pi-bridge.debug.enabled")) {
+            log.warn("调试板已禁用(pi-bridge.debug.enabled = false) → 不收集数据");
+            void vscode.window.showInformationMessage(
+                "调试板已禁用: 把设置 pi-bridge.debug.enabled 设为 true 后才有数据",
+            );
         }
         // 打开1/2
         this.panel = vscode.window.createWebviewPanel(
@@ -180,8 +205,7 @@ export class DebugPanel {
     /** 重新推一遍历史(配置变化 / 前端刚打开时调用)*/
     private replayHistory(): void {
         if (!this.panel) return;
-        const webview = this.panel.webview;
-        webview.postMessage({ kind: "debug-clear" });
+        this.postMsg({ kind: "debug-clear" });
 
         rule.refresh(); // 重放前重新解析规则(配置可能刚被改过)
         this.resetFold(); // 重算折叠段

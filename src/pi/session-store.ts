@@ -25,8 +25,6 @@
  *   而且只对[新目录]读 → 一次性成本 之后恒为 0
  */
 import fs from "node:fs/promises";
-import { existsSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import path from "node:path";
 import * as vscode from "vscode";
 import { resolveAgentDir } from "./pi-env.js";
@@ -35,40 +33,6 @@ import { createVSLogger } from "../logger.js";
 
 const log = createVSLogger("session-store")
 
-
-/** 一条会话的元信息(界面列表用 ) */
-export interface SessionInfo {
-    path: string;
-    id: string;
-    /** 真实工作目录(来自 cwdMap 读不到则空串 → 界面显示"未知目录") */
-    cwd: string;
-    cwdKey: string;
-    createdAt: number;
-    /** 会话名(只有刷新过才有 ) */
-    name?: string;
-    /** 异常原因(刷新时检测出来 前端标红且禁止切换 ) */
-    broken?: string;
-    /**
-     * 轮次(用户消息条数 - 只有刷新过才有 )
-     *
-     * [为什么不能按文件大小估?]实测单条消息大小差异极大
-     *   问“你好” ≈ 200B / read 一个大文件的 toolResult ≈ 2MB
-     *   → 同样 10 轮:纯聊天 2KB vs 带读文件 2MB(差 1000 倍 )
-     *   → 只能[真的数行](但只需数 \n,不解析 JSON,很快 )
-     */
-    turns?: number;
-    /**
-     * 父会话路径(B24)- fork / clone 出来的会话会带它
-     *
-     * [它从哪来?]会话文件[首行的 parentSession 字段]
-     *   实测:clone/fork 生成的会话 header:
-     *     { type:"session", id, timestamp, cwd, parentSession: "/.../xxx.jsonl" }
-     *   顺便读首行就拿得到 (我们本来就要读首行验文件 )
-     *
-     * [用途]会话面板把它渲染成[缩进的分支](把分支放主的下面 )
-     */
-    parent?: string;
-}
 
 /** 持久化形状 */
 interface StoreData {
@@ -81,167 +45,16 @@ interface StoreData {
 const STORE_KEY = "pi-bridge.sessionStore";
 const MAX_SESSIONS = 300;
 
-/**
- * 文件名:2026-07-31T12-19-50-851Z_<uuid>.jsonl
- * 实测两种:毫秒前可能是 - 也可能是 .(不同 pi 版本 )
- */
-const FILE_RE = /^(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})[-.](\d{3})Z_([0-9a-f-]+)\.jsonl$/i;
+import {
+    FILE_RE,
+    parseFileName,
+    readCwd,
+    scanSessionFile,
+    mapLimit,
+    type SessionInfo,
+} from "./session-scan.js";
 
-/** 从文件名解析时间与 id(零 IO ) */
-function parseFileName(name: string): { createdAt: number; id: string } | undefined {
-    const m = FILE_RE.exec(name);
-    if (!m) return undefined;
-    const iso =
-        m[1].replace(/^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})$/, "$1T$2:$3:$4") +
-        `.${m[2]}Z`;
-    const ts = Date.parse(iso);
-    return { createdAt: Number.isFinite(ts) ? ts : 0, id: m[3] };
-}
-
-// ────────────────────────────────────────────────────────────
-//  文件读取小工具(只读头/尾,见文件头注释的 I/O 模型 )
-// ────────────────────────────────────────────────────────────
-
-/** 读文件头(首行 = {"type":"session", cwd, id, timestamp} ) */
-async function readHead(file: string): Promise<string | undefined> {
-    const fh = await fs.open(file, "r");
-    try {
-        const buf = Buffer.alloc(4096);
-        const { bytesRead } = await fh.read(buf, 0, 4096, 0);
-        return buf.subarray(0, bytesRead).toString("utf8").split("\n", 1)[0];
-    } catch {
-        return undefined;
-    } finally {
-        await fh.close();
-    }
-}
-
-/** 从首行取 cwd */
-async function readCwd(file: string): Promise<string | undefined> {
-    const head = await readHead(file);
-    if (!head) return undefined;
-    try {
-        const rec = JSON.parse(head) as { type?: string; cwd?: unknown };
-        if (rec?.type !== "session") return undefined;
-        return typeof rec.cwd === "string" && rec.cwd ? rec.cwd : undefined;
-    } catch {
-        return undefined;
-    }
-}
-
-/**
- * 读文件尾找会话名(session_info 是每轮[追加]的 → 名字在末尾 )
- *
- * 为什么要读 16KB 而不是精确定位?
- *   jsonl 行不定长 → 无法"跳到第 N 行"(不知道它在哪个字节 )
- *   只能 seek 到末尾读一段 → 按 \n 切 → 从后往前找
- *   可能切到行中间 → 那行 JSON 解析失败 → 跳过即可
- *
- * @returns { name, broken? } - broken 有值表示文件异常
- */
-async function readNameAndCheck(
-    file: string,
-): Promise<{ name?: string; broken?: string; parent?: string }> {
-    // ① 先验首行(异常文件在这里就能判出来 )
-    const head = await readHead(file);
-    if (head === undefined) return { broken: "文件读不了(权限/损坏)" };
-    let parent: string | undefined;
-    try {
-        const rec = JSON.parse(head) as { type?: string; cwd?: unknown; parentSession?: unknown };
-        if (rec?.type !== "session") return { broken: "首行不是 session 元数据(文件不完整?)" };
-        if (typeof rec.cwd !== "string" || !rec.cwd) return { broken: "首行缺 cwd" };
-        // parentSession(B24):fork/clone 出来的会话会带它
-        //   顺便读一行就拿到了 不用额外 IO
-        if (typeof rec.parentSession === "string" && rec.parentSession) {
-            parent = rec.parentSession;
-        }
-    } catch {
-        return { broken: "首行不是合法 JSON" };
-    }
-
-    // ② 读尾部找名字(没名字是[正常]的 - 审计发现约 31% 没有 )
-    let fh: Awaited<ReturnType<typeof fs.open>>;
-    let size: number;
-    try {
-        fh = await fs.open(file, "r");
-        size = (await fh.stat()).size;
-    } catch {
-        return { parent }; // 读尾部失败不算异常 但仍要带上 parent
-    }
-    try {
-        const want = Math.min(size, 16384);
-        const buf = Buffer.alloc(want);
-        await fh.read(buf, 0, want, size - want);
-        for (const line of buf.toString("utf8").split("\n").reverse()) {
-            if (!line.includes("session_info")) continue;
-            try {
-                const o = JSON.parse(line) as { type?: string; name?: unknown };
-                if (o?.type === "session_info" && typeof o.name === "string" && o.name.trim()) {
-                    // 这里[必须带上 parent](B24 踩到的坑 )
-                    //   原来只 return { name } → parent 在成功路径上被丢掉了
-                    //   → 缓存里 88 条全是 parent 缺失 前端自然看不到任何分支
-                    return { name: o.name.trim(), parent };
-                }
-            } catch {
-                /* 被截断的行 跳过 */
-            }
-        }
-        return { parent }; // 没名字(正常 )但 parent 不能丢
-    } finally {
-        await fh.close();
-    }
-}
-
-/**
- * 数会话文件里的[轮次](= 用户消息条数 )
- *
- * [怎么数]只看每行是不是 {"type":"message",..."role":"user"...}
- *   → 不解析整个 JSON 只做[字符串包含判断](快得多 )
- *
- * [为什么用流式读?]
- *   文件可能 11MB 一次读进来会占内存
- *   流式 chunk 处理 → 内存恒定 也只读一遍
- */
-async function countTurns(file: string): Promise<number> {
-    const { createReadStream } = await import("node:fs");
-    return new Promise((resolve) => {
-        let turns = 0;
-        let tail = ""; // 跨 chunk 的半行
-        const rs = createReadStream(file, { encoding: "utf8", highWaterMark: 256 * 1024 });
-        rs.on("data", (chunk: string) => {
-            const text = tail + chunk;
-            const lines = text.split("\n");
-            tail = lines.pop() ?? ""; // 最后一段可能不完整 → 留给下一轮
-            for (const line of lines) {
-                // 用户消息行特征(不解析 JSON )
-                if (line.includes('"type":"message"') && line.includes('"role":"user"')) {
-                    turns++;
-                }
-            }
-        });
-        rs.on("end", () => resolve(turns));
-        rs.on("error", () => resolve(0));
-    });
-}
-
-/** 并发限流(避免一次开几百个文件句柄 ) */
-async function mapLimit<T, R>(
-    items: T[],
-    limit: number,
-    fn: (item: T) => Promise<R>,
-): Promise<R[]> {
-    const out: R[] = new Array(items.length);
-    let cursor = 0;
-    await Promise.all(
-        Array.from({ length: Math.min(limit, items.length) }, async () => {
-            while (cursor < items.length) {
-                const i = cursor++;
-                out[i] = await fn(items[i]);
-            }
-        }),
-    );
-    return out;
-}
+export type { SessionInfo } from "./session-scan.js";
 
 // ────────────────────────────────────────────────────────────
 //  SessionStore
@@ -501,10 +314,13 @@ export class SessionStore {
         const files = entries.map((e) => e.path);
 
         const results = await mapLimit(files, 8, async (file) => {
-            const r = await readNameAndCheck(file);
-            // 顺便数轮次(用户要求的:和名字一样,刷新时才算 )
-            const turns = r.broken ? 0 : await countTurns(file);
-            return [file, { ...r, turns }] as const;
+            const r = await scanSessionFile(file);
+            return [file, {
+                name: r.name,
+                broken: r.broken,
+                parent: r.parent,
+                turns: r.broken ? 0 : r.turns,
+            }] as const;
         });
 
         let named = 0;
@@ -551,134 +367,5 @@ export class SessionStore {
         this.data.files[file] = next;
         void this.persist();
         log.info(`[sessions] 读全文补全元信息:${path.basename(file)} name=${next.name ?? "-"}`);
-    }
-}
-
-/**
- * 删除一个会话文件(B21)
- *
- * [为什么在扩展里做,而不是发 RPC?]
- *   官方[没有]delete_session 命令 (42 个命令里没它 )
- *   而 TUI 里能删 → 因为它是[前端自己删文件]
- *   (照抄 dist/modes/interactive/components/session-selector.js:541 )
- *
- * [为什么先试 trash?]
- *   会话是用户的劳动成果 直接 unlink 会让误触无法挽回
- *   → 先进回收站 没装才回落 unlink(并在 UI 上如实说“永久删除”)
- *
- * 比官方 TUI [多做了什么](B21 实测发现 ):
- *   官方只试了 `trash` 一个命令
- *   而用户的 CachyOS(KDE)上[没装 trash-cli]只有 `gio`
- *   → 照搬官方的话会直接 unlink(永删 ⚠)用户却以为进了回收站 ☠
- *   → 所以我们[多试几个候选]:trash → gio trash → unlink
- *
- * [注意]
- *   · 调用方必须先做[当前会话保护]和[二次确认](本函数不做 )
- *   · 返回 method 让调用方能[如实告知]到底发生了什么
- */
-export async function deleteSessionFile(
-    filePath: string,
-): Promise<
-    { ok: true; method: "trash" | "gio" | "unlink" } | { ok: false; error: string }
-> {
-    // ① `trash`(trash-cli 包 路径以 - 开头会被当选项 → 用 -- 断开 )
-    const t = filePath.startsWith("-") ? ["--", filePath] : [filePath];
-    const trash = spawnSync("trash", t, { encoding: "utf-8" });
-    if (trash.status === 0) return { ok: true, method: "trash" };
-    // 没装(ENOENT)或文件已被处理 → 继续试下一个
-    if (!existsSync(filePath)) return { ok: true, method: "trash" };
-
-    // ② `gio trash`(GLib 大多数桌面环境都有 你的机器就是走这条 )
-    const gio = spawnSync("gio", ["trash", filePath], { encoding: "utf-8" });
-    if (gio.status === 0) return { ok: true, method: "gio" };
-    if (!existsSync(filePath)) return { ok: true, method: "gio" };
-
-    // ③ 回落:真删(⚠ 不可恢复 所以调用方必须已二次确认 )
-    try {
-        await fs.unlink(filePath);
-        return { ok: true, method: "unlink" };
-    } catch (err) {
-        const unlinkErr = err instanceof Error ? err.message : String(err);
-        const hints = [
-            trash.error?.message ?? trash.stderr?.trim().split("\n")[0],
-            gio.error?.message ?? gio.stderr?.trim().split("\n")[0],
-        ].filter(Boolean);
-        return {
-            ok: false,
-            error: hints.length ? `${unlinkErr}(trash/gio: ${hints.join(" · ")})` : unlinkErr,
-        };
-    }
-}
-
-/**
- * 把 cwd 映射成它在 sessions 下的目录名(B21,导入会话要用 )
- *
- * [规则来源]照抄 pi 自己(dist/core/session-manager.js:242 getDefaultSessionDirPath )
- *   safePath = `--${cwd.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`
- *   例:/home/liuqingxue          → --home-liuqingxue--
- *       /home/liuqingxue/Docs/简历 → --home-liuqingxue-Docs-简历--
- *
- * [为什么自己不 import 那个函数?]
- *   它只从 dist/core/session-manager.js 导出 不在包主入口
- *   走内部路径 import 会[随版本升级而断]
- *   而这条规则[极简且稳定]→ 自己实现 + 注明来源更方便日后核对
- */
-export function sessionDirForCwd(cwd: string, rootDir?: string): string {
-    const safe = `--${cwd.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`;
-    return path.join(rootDir ?? path.join(resolveAgentDir(), "sessions"), safe);
-}
-
-/**
- * 校验一个文件像不像[pi 的会话文件](B21 导入时的拦截 )
- *
- * [为什么必须拦?](用户:“不检验一下,不拦一下吗?”)
- *   导入的是[外部文件]可能是任意 jsonl(日志 / 别的工具导出 )
- *   放进去就是一条[切不过去,又得手动删]的垃圾条目
- *   (切换时 pi 会报 "Session file is not a valid pi session" )
- *   → 宁可在入库前拒掉 并说清原因
- *
- * [判定规则(宽松但足够)]
- *   ① 后缀是 .jsonl
- *   ② 非空文件
- *   ③ 首行是合法 JSON 且 type === "session"
- *      (实测:pi 自己写的会话文件[第一行必是 session 头]
- *        带 cwd / id / timestamp / version 字段 )
- *
- * [为什么不逐行全验?]
- *   会话文件可能 10MB+ 全读太贵
- *   而首行是 header 它对了基本就对了
- *   (真损坏的会在切换时被 pi 自己挡下 )
- */
-export async function validateSessionFile(
-    filePath: string,
-): Promise<{ ok: true } | { ok: false; reason: string }> {
-    if (!filePath.toLowerCase().endsWith(".jsonl")) {
-        return { ok: false, reason: "不是 .jsonl 文件" };
-    }
-    let fh: fs.FileHandle | undefined;
-    try {
-        const st = await fs.stat(filePath);
-        if (st.size === 0) return { ok: false, reason: "文件是空的" };
-        fh = await fs.open(filePath, "r");
-        const buf = Buffer.alloc(8192);
-        const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
-        const head = buf.subarray(0, bytesRead).toString("utf8");
-        const firstLine = head.split("\n")[0]?.trim();
-        if (!firstLine) return { ok: false, reason: "首行是空的" };
-        let obj: unknown;
-        try {
-            obj = JSON.parse(firstLine);
-        } catch {
-            return { ok: false, reason: "首行不是合法的 JSON" };
-        }
-        const type = (obj as { type?: unknown })?.type;
-        if (type !== "session") {
-            return { ok: false, reason: `首行的 type 是「${String(type)}」,pi 会话应该是 "session"` };
-        }
-        return { ok: true };
-    } catch (err) {
-        return { ok: false, reason: err instanceof Error ? err.message : String(err) };
-    } finally {
-        await fh?.close();
     }
 }

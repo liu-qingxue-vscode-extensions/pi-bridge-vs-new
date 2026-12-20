@@ -27,7 +27,12 @@ const watch = process.argv.includes("--watch");
 const options = {
     entryPoints: [
         { in: "webview-src/chat.ts", out: "chat" },
-        // { in: "webview-src/interaction.ts", out: "interaction" },
+        // 第二块板子:调试板(前端脚本 → dist/webview/debug.js)
+        { in: "webview-src/debug.ts", out: "debug" },
+        // 交互面板(编辑器区)
+        { in: "webview-src/interaction.ts", out: "interaction" },
+        // 会话面板(编辑器区)
+        { in: "webview-src/session.ts", out: "session" },
         // // mermaid 单独打包变开关:它约 2MB 不能拖累主包
         // //   (只有消息里真出现 ```mermaid 时才由主程序动态注入 )
         // { in: "webview-src/mermaid-entry.ts", out: "mermaid" },

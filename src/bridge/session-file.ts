@@ -172,7 +172,9 @@ export function readSessionFile(filePath: string, opts?: ReadOptions): SessionFi
         } else if (type === "thinking_level_change") {
             if (typeof rec.thinkingLevel === "string") live.thinkingLevel = rec.thinkingLevel;
         } else if (type === "session_info") {
-            if (typeof rec.name === "string") live.name = rec.name;
+            // 最新一条生效; 空 = 显式清空(与 pi 官方 buildSessionInfo 一致)
+            const nm = typeof rec.name === "string" ? rec.name.trim() : "";
+            live.name = nm || undefined;
         } else if (type === "session") {
             if (typeof rec.cwd === "string") live.cwd = rec.cwd;
         }

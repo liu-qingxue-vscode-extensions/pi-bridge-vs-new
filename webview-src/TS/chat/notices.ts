@@ -93,12 +93,14 @@ export function showRetryNotice(patch: RetryPatch): void {
 
 
 type EndBubble = PatchOf<"endBubble">
+/** 只有异常结束才会调用 → 收窄掉 undefined */
+type StopReason = NonNullable<EndBubble["stopReason"]>
 /**
  * 异常结束提示(stopReason)- 突发情况,要[正常大小/正常颜色]地显示
  * 只处理异常:length(截断)/ aborted(中断)/ error(出错)
  * 正常结束(stop / toolUse)根本不会进来
  */
-export function appendStopNote(reason: EndBubble["stopReason"]): void {
+export function appendStopNote(reason: StopReason): void {
     // 挂在[最后一条 AI 气泡]底部(思考/正文/工具气泡都算)
     // 必须排除 .notice(重试气泡):否则提示会跑到重试气泡里面 (两个气泡叠在一起)
     const all = messagesEl.querySelectorAll(".bubble:not(.user):not(.pending):not(.notice)");

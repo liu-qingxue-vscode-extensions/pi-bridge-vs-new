@@ -54,7 +54,9 @@ body {
 #toolbar button:hover {
   background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, .24));
 }
-#refresh.spinning { animation: pi-spin .8s linear infinite; }
+/* 只转图标本身, 不转整个按钮(按钮是矩形, 整块转会连字带框一起歪) */
+#refresh .ref-icon { display: inline-block; }
+#refresh.spinning .ref-icon { animation: pi-spin .8s linear infinite; }
 @keyframes pi-spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }

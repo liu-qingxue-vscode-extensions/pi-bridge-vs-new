@@ -49,8 +49,10 @@ type Snapshot = BackMsg<"snapshot">["payload"]
 
 const log = createLogger("chat/apply")
 
-/** 最近一次快照(改配置要重画时用 ) */
-let lastSnapshot: Snapshot;
+/** 最近一次快照(改配置要重画时用 )
+ *  ⚠️ 必须显式 = null: replayForConfig 靠 `=== null` 判断"还没收到过快照",
+ *     undefined 会让它直接进 replaySnapshot(undefined) → 首屏就抛错 */
+let lastSnapshot: Snapshot | null = null;
 
 /** 重放待办:正在流式输出时改配置 → 延到空闲再重放 */
 let replayPending = false;
@@ -257,7 +259,7 @@ function applyPatch(patch: ApplyPatch): void {
             //   实测时序:aborted 先到,auto_retry_end 后到
             //   若在这里清,auto_retry_end 就会误判成"成功"
             //   清标志的时机 → agent_settled(任务彻底结束,必然晚于 auto_retry_end )
-            if (patch.usage || patch.model) {
+            if (patch.usage) {
                 updateStatusBar(patch.usage, patch.model);
             }
             ui.bubble = null;

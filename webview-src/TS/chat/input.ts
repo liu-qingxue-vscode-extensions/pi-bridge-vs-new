@@ -75,50 +75,19 @@ export function setupInput(): void {
                 return;
             }
             pendingCopy = document.getSelection()?.toString() ?? "";
-            log.info(`[copy] keydown 拍快照 长度=${pendingCopy.length}`);
+            log.debug(`[copy] keydown 拍快照 长度=${pendingCopy.length}`);
         },
         true,
     );
 
     document.addEventListener("copy", (e) => {
-        log.info(`[copy] copy 事件 快照=${pendingCopy.length} 当前选区=${document.getSelection()?.toString().length ?? 0}`);
+        log.debug(`[copy] copy 事件 快照=${pendingCopy.length} 当前选区=${document.getSelection()?.toString().length ?? 0}`);
         if (!pendingCopy) return;
         e.clipboardData?.setData("text/plain", pendingCopy);
         e.preventDefault();
         pendingCopy = "";
     });
 
-    // ── 临时诊断（查完就删）──
-    const origFocus = HTMLElement.prototype.focus;
-    HTMLElement.prototype.focus = function (this: HTMLElement, ...args: unknown[]) {
-        if (this.id === "input") {
-            log.debug(`[diag] focus(#input) 调用栈:\n${new Error().stack ?? "?"}`);
-        }
-        return (origFocus as (...a: unknown[]) => void).apply(this, args);
-    };
-
-    document.addEventListener(
-        "keydown",
-        (e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c") {
-                const t = e.target as HTMLElement | null;
-                const sel = document.getSelection()?.toString() ?? "";
-                log.info(
-                    `[diag] ctrl+c 到达 target=${t?.tagName ?? "?"}#${t?.id ?? ""} ` +
-                    `defaultPrevented=${e.defaultPrevented} 选区=${sel.length}`,
-                );
-            }
-        },
-        true,
-    );
-    document.addEventListener(
-        "focusin",
-        (e) => {
-            const t = e.target as HTMLElement | null;
-            log.info(`[diag] 焦点 -> ${t?.tagName ?? "?"}#${t?.id ?? ""}`);
-        },
-        true,
-    );
 }
 
 function sendInput(): void {

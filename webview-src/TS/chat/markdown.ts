@@ -148,7 +148,7 @@ function syncBlocks(host: HTMLElement, st: MdState, closed: string[], rich: bool
             el.innerHTML = renderMd(src, rich);
             host.appendChild(el);
             st.blocks.push({ el, src });
-            log.info(`[md] 新块 ${i} 长=${src.length} 首=${src.slice(0, 30).replace(/\n/g, "⏎")}`);
+            log.debug(`[md] 新块 ${i} 长=${src.length} 首=${src.slice(0, 30).replace(/\n/g, "⏎")}`);
         }
     }
 }

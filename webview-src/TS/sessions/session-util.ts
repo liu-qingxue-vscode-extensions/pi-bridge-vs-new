@@ -8,8 +8,8 @@
  *     它现在只该管[顶栏会话名]和[输入区 cwd]两件事 )
  */
 
-export * from "../../../pub-type/backend-session-msg"
-import { SessionInfo } from "../../../pub-type/backend-session-msg"
+export type * from "../../../pub-type/backend-session-msg.js"
+import type { SessionInfo } from "../../../pub-type/backend-session-msg.js"
 
 /** 时间显示:YY-MM-DD HH:MM(列表里足够 两位年省空间 ) */
 export function fmtTime(ts: number): string {

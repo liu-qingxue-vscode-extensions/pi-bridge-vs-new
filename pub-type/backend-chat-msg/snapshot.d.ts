@@ -1,8 +1,11 @@
+/** 通知级别(决定图标与颜色), 与 pi 的 notifyType 一一对应 */
+export type NoticeLevel = "info" | "success" | "warn" | "error";
+
 /** 一条通知的[前端镜像](与插件端 Notice 同构;前端不跨包 import ) */
 export interface UiNotice {
     id: number;
     text: string;
-    level: string;
+    level: NoticeLevel;
     time: number;
 }
 /**

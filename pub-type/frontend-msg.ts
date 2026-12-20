@@ -1,3 +1,8 @@
+import type { RpcCommand } from "./pi-event.js";
+
+/** pi 的思考等级(从官方 RPC 契约派生, 不手写副本) */
+export type ThinkingLevel = Extract<RpcCommand, { type: "set_thinking_level" }>["level"];
+
 export type FrontendMessage =
     | { kind: "prompt"; text: string }
     //  提案决策(来自 in-pi 扩展产出的提案卡片上的按钮)
@@ -45,7 +50,7 @@ export type FrontendMessage =
     | { kind: "compact" }
     //  模型 / 思考深度(B23)- 都是 pi 的原生命令
     | { kind: "setModel"; provider: string; modelId: string }
-    | { kind: "setThinkingLevel"; level: string }
+    | { kind: "setThinkingLevel"; level: ThinkingLevel }
     //  拉候选列表(本地处理,不走 pi 的 formatMap )
     | { kind: "listModels" }
     | { kind: "listThinkingLevels" }

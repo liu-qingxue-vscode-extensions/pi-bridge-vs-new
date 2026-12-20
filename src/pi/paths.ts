@@ -38,3 +38,16 @@ export function currentPiPackageDir(): string | undefined {
 export function currentPiVersion(): string | undefined {
     return piVersionRaw(readOverride("piCliPath"));
 }
+
+/**
+ * 当前生效的 pi CLI 路径(每次现读,不缓存)
+ *   · 用户填了 pi-bridge.piCliPath → 就用它(支持 ~)
+ *   · 没填 → 按 pi-env 的约定自动探测
+ *   · 探测不到 → 空串
+ */
+export function resolvePiCliPath(): string {
+    const override = readOverride("piCliPath");
+    if (override) return expandTilde(override);
+    const pkgDir = piPackageDir();
+    return pkgDir ? cliPathFromPackageDir(pkgDir) : "";
+}

@@ -1,0 +1,106 @@
+/**
+ * replay 单元测试 —— 历史消息 → ChatPatch 序列
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { messagesToPatches } from "../../src/bridge/replay.js";
+import { ChatState } from "../../src/view/chat/state.js";
+
+test("用户 + AI 文本/思考 + 工具调用 + 工具结果", () => {
+    const patches = messagesToPatches([
+        { role: "user", content: "帮我看看" },
+        {
+            role: "assistant",
+            content: [
+                { type: "thinking", thinking: "先想一下" },
+                { type: "text", text: "好的" },
+                { type: "toolCall", id: "c1", name: "bash", arguments: { command: "ls" } },
+            ],
+            stopReason: "toolUse",
+            model: "m1",
+            usage: { output: 5, totalTokens: 12, cost: { total: 0.01 } },
+        },
+        {
+            role: "toolResult",
+            toolCallId: "c1",
+            content: [{ type: "text", text: "文件列表" }],
+            isError: false,
+            details: { patch: "d" },
+        },
+        {
+            role: "assistant",
+            content: "做完了",
+            stopReason: "length",
+            model: "m1",
+        },
+    ]);
+
+    assert.deepEqual(patches[0], { kind: "startBubble", role: "user", text: "帮我看看" });
+    assert.deepEqual(patches[1], { kind: "endBubble", stopReason: null, usage: null, model: null });
+    assert.deepEqual(patches[2], { kind: "startBubble", role: "assistant", text: "" });
+    assert.deepEqual(patches[3], { kind: "append", block: "thinking", text: "先想一下" });
+    assert.deepEqual(patches[4], { kind: "append", block: "text", text: "好的" });
+    assert.deepEqual(patches[5], { kind: "toolStart", name: "bash", callId: "c1" });
+    assert.deepEqual(patches[6], { kind: "toolEnd", args: { args: { command: "ls" } } });
+
+    const end1 = patches[7];
+    assert.equal(end1.kind, "endBubble");
+    if (end1.kind !== "endBubble") return;
+    assert.equal(end1.stopReason, null, "toolUse 不算异常");
+    assert.equal(end1.model, "m1");
+    assert.equal(end1.usage?.totalTokens, 12);
+    assert.equal(end1.usage?.cost?.total, 0.01);
+
+    const tr = patches[8];
+    assert.equal(tr.kind, "toolResult");
+    if (tr.kind !== "toolResult") return;
+    assert.equal(tr.callId, "c1");
+    assert.deepEqual(tr.args?.resultParts, [{ type: "text", text: "文件列表" }]);
+    assert.equal(tr.args?.resultIsError, false);
+    assert.deepEqual(tr.args?.details, { patch: "d" });
+
+    const end2 = patches.at(-1);
+    assert.equal(end2?.kind, "endBubble");
+    if (end2?.kind !== "endBubble") return;
+    assert.equal(end2.stopReason, "length", "截断要带出来");
+    assert.equal(end2.usage, null, "没有 usage → null");
+});
+
+test("压缩条目 → compactionBubble", () => {
+    const patches = messagesToPatches([
+        { role: "__compaction", compaction: { summary: "前情提要", tokensBefore: 999, time: "T" } },
+    ]);
+    assert.deepEqual(patches, [{
+        kind: "compactionBubble",
+        compactionData: { summary: "前情提要", tokensBefore: 999, time: "T" },
+    }]);
+});
+
+test("重放结果喂给 ChatState: 气泡/工具块都能还原", () => {
+    const s = new ChatState();
+    const patches = messagesToPatches([
+        { role: "user", content: "hi" },
+        {
+            role: "assistant",
+            content: [
+                { type: "text", text: "跑一下" },
+                { type: "toolCall", id: "c9", name: "bash", arguments: { command: "pwd" } },
+            ],
+            stopReason: "toolUse",
+            model: "m",
+        },
+        { role: "toolResult", toolCallId: "c9", content: "out", isError: true },
+        { role: "assistant", content: "结束", stopReason: "stop" },
+    ]);
+    for (const p of patches) s.apply(p);
+
+    const snap = s.snapshot();
+    assert.equal(snap.bubbles.length, 3);
+    assert.equal(snap.bubbles[0].role, "user");
+    const toolBlk = s.findToolBlock("c9");
+    if (!toolBlk) throw new Error("应还原工具块 c9");
+    assert.equal(toolBlk.toolName, "bash");
+    assert.deepEqual(toolBlk.args, { command: "pwd" });
+    assert.equal(toolBlk.resultIsError, true);
+    assert.equal(snap.bubbles.at(-1)?.blocks[0].text, "结束");
+});

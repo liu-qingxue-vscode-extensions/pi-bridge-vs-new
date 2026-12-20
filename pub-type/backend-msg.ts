@@ -24,7 +24,8 @@ export type DebugMessage =
     } | {
         kind: "debug", payload: {
             event: PiAllEvent,
-            ts: string
+            /** 宿主侧的毫秒时间戳(与 debug-fold.ts 同单位) */
+            ts: number
         }
     } | { kind: "debug-clear" };
 /** ---------完整的历史(包含压缩)渲染------------ */

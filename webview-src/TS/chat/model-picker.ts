@@ -16,6 +16,7 @@ import { footModel, footThinking } from "./dom.js";
 import { post } from "../post.js";
 import { createLogger } from "../log.js";
 import { BackMsg } from "../back-type.js";
+import type { ThinkingLevel } from "../../../pub-type/frontend-msg.js";
 
 type ModelInfo = BackMsg<"modelInfo">["payload"];
 const log = createLogger("chat/model-picker")
@@ -178,7 +179,7 @@ export function showModelPicker(models: ModelList): void {
 }
 
 /** 宿主回来了思考等级候选 → 弹出列表 */
-export function showThinkingPicker(levels: string[], current?: string): void {
+export function showThinkingPicker(levels: ThinkingLevel[], current?: ThinkingLevel): void {
     cachedLevels = levels;
     openPicker(
         footThinking,

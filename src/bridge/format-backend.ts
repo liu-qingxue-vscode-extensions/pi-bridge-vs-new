@@ -14,19 +14,22 @@
  * - 后端 → 前端(本层):不认识 = 不关心 → 忽略(数据是 pi 给的,不会丢)
  * - 前端 → 后端(format-frontend):不认识 = 危险 → 抛错(别给 pi 发非法命令)
  */
-import type { stdOutEvent } from "../types/pi-type.js";
-import type { BackMsg, ChatPatch, PatchOf, BackendMessage } from "../types/back-type.js";
+import type { PiAllEvent } from "../types/pi-type.js";
+import type { BackMsg, ChatPatch, PatchOf, BackendMessage, NoticeLevel } from "../types/back-type.js";
 import type { Usage } from "../types/back-type.js";
 // B39 诊断用(宿主侧 logger 依赖 vscode ⇒ 不能进 webview 包 这里只在宿主用)
 import { createVSLogger } from "../logger.js";
 
 const log = createVSLogger("fmt-b")
 
+/** 通知 id 序号(notice 的 id/time 由产生方给齐, ChatState 只收纳) */
+let noticeSeq = 1;
+
 /**
  * 统一入口:后端对象 → 聊天渲染指令
  * 找不到处理器 → false(表示“这个事件与聊天渲染无关”)
  */
-export function toChatPatch(piEvent: stdOutEvent, post: (msg: BackendMessage) => void): void {
+export function toChatPatch(piEvent: PiAllEvent, post: (msg: BackendMessage) => void): void {
     const patchPost = (msg: ChatPatch): void => {
         const m: BackendMessage = {
             kind: "patch",
@@ -151,36 +154,22 @@ export function toChatPatch(piEvent: stdOutEvent, post: (msg: BackendMessage) =>
             const role = m.role;
             if (role !== "user" && role !== "assistant") return;
             // 只把[用户需要知道的]异常带出来:length(截断)/ aborted(中断)
-
-            // [为什么不带 error?]实测(test_date/pi-debug-1.json):
-            //   pi 在自动重试时,会对[每一次失败的尝试]都发一条
-            //   message_end(stopReason="error"),且内容为空(len=0)
-            //   这些是中间产物 → 它们的错误已经由 auto_retry 气泡呈现
-            //   若再挂“生成出错”,它会贴到[上一条正常回复]底部
-
-            // 这里有stopReason
-            let abnormal: PatchOf<"endBubble">["stopReason"]
+            // [不带 error] pi 自动重试时每次失败尝试都会发 message_end(error) 且内容为空,
+            //   那些中间产物的错误由 auto_retry 气泡呈现
             if (role === "assistant") {
                 const sr = m.stopReason;
-                abnormal = sr === "length" || sr === "aborted" ? sr : "unknown";
                 patchPost({
                     kind: "endBubble",
-                    stopReason: abnormal,
-                    // token 用量 + 模型名(顶部状态栏的数据源 )
-                    usage: m.usage,
-                    model: m.model,
-                })
-                break
+                    stopReason: sr === "length" || sr === "aborted" ? sr : null,
+                    // token 用量 + 模型名(顶部状态栏的数据源)
+                    usage: m.usage ?? null,
+                    model: m.model ?? null,
+                });
             } else {
-                abnormal = "unknown";
-                patchPost({
-                    kind: "endBubble",
-                    stopReason: abnormal,
-                    // token 用量 + 模型名(顶部状态栏的数据源 )
-                    usage: {},
-                })
-                break
+                // 用户消息: 只需封口
+                patchPost({ kind: "endBubble", stopReason: null, usage: null, model: null });
             }
+            break;
         }
 
         /**
@@ -304,38 +293,44 @@ export function toChatPatch(piEvent: stdOutEvent, post: (msg: BackendMessage) =>
         }
 
         /**
-         * pi 扩展的 UI 请求 → 通知列列
+         * pi 扩展的 UI 请求 → 通知列
          *
-         * 实测只有两种 method(2026-10-02):
-         *   notify    : { message, notifyType }        ← 有正文 进通知列表
-         *   setStatus : { statusKey }                  只有 key,没有正文 → 暂不处理
-         *
-         * (真正需要[回复]的是 select / confirm / input 那类审批,
-         *   目前样本里没出现过;以后遇到再扩展 )
+         * 实测只有两种 method:
+         *   notify    : { message, notifyType }  ← 有正文 进通知列表
+         *   setStatus : { statusKey, statusText } ← 建状态条, 不做渲染
+         * (需要[回复]的 select / confirm / input / editor 走交互面板, 不进 ChatPatch)
          */
-        // case "extension_ui_request": {
-        //     const ev = piEvent as { method?: unknown; message?: unknown; notifyType?: unknown };
-        //     if (ev.method !== "notify") return undefined;
-        //     const text = typeof ev.message === "string" ? ev.message.trim() : "";
-        //     if (!text) return undefined;
-        //     const t = ev.notifyType;
-        //     const level = t === "success" || t === "warn" || t === "error" ? t : "info";
-        //     return { kind: "notice", text, level };
-        // }
+        case "extension_ui_request": {
+            if (piEvent.method !== "notify") return;
+            const text = piEvent.message.trim();
+            if (!text) return;
+            const t = piEvent.notifyType;
+            const level: NoticeLevel = t === "error" ? "error" : t === "warning" ? "warn" : "info";
+            patchPost({
+                kind: "notice",
+                uiNotice: { id: noticeSeq++, text, level, time: Date.now() },
+            });
+            break;
+        }
 
-        // /**
-        //  * pi 进程的 stderr → 通知
-        //  *
-        //  * [为何归为 warn 而不是 error?]
-        //  *   stderr 在实践里啥都有(如 “[deepseek-reasoning-chain] active ...” 明明是信息 )
-        //  *   一律当 error 会干扰用户判断;用 warn(黄)更中性
-        //  */
-        // case "stderr": {
-        //     const ev = piEvent as { text?: unknown };
-        //     const text = typeof ev.text === "string" ? ev.text.trim() : "";
-        //     if (!text) return undefined;
-        //     return { kind: "notice", text, level: "warn" };
-        // }
+        /**
+         * pi 进程 stderr → 通知(warn 级)
+         *
+         * [为何归为 warn 而不是 error?] stderr 里啥都有(诊断信息也会走它),
+         * 一律当 error 会干扰判断。
+         * 一个 chunk 可能有多行 → 按行拆开各发一条
+         */
+        case "stderr": {
+            for (const raw of piEvent.text.split("\n")) {
+                const text = raw.trim();
+                if (!text) continue;
+                patchPost({
+                    kind: "notice",
+                    uiNotice: { id: noticeSeq++, text, level: "warn", time: Date.now() },
+                });
+            }
+            break;
+        }
     }
 }
 

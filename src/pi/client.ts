@@ -1,360 +1,332 @@
 /**
- * PiClient - 对[自持传输层]的薄封装
+ * client - pi 子进程的唯一一层(生命周期 + 传输 + 事件流)
  *
- * [分工]
- *   OwnRpcClient(./rpc-client.ts)- 只管搬运:spawn / stdin / stdout / 回执匹配 / 超时
- *   本文件                            - 管业务:生命周期 + 事件多播 + 命令分派
+ * [为什么只有一层]
+ *   之前分成 rpc-client(搬运)与 client(业务)两个类:
+ *   接口几乎一模一样,一个收完数据马上转手给另一个,状态还各管一半
+ *   ⇒ 合并成 PiClient。谁想知道 pi 发生了什么,只认这一个类。
  *
- * [为什么不直接用官方 RpcClient?]
- *   官方三处不满足(详见 docs/batches/B13.md ②):
- *     · send 是 private
- *     · 只有拉取式 getStderr (拿不到实时 stderr)
- *     · 没有回复扩展 UI 请求的出口
- *   → 自持传输层后[三个出口都齐了]且不再依赖任何私有字段
+ * [三条规则]
+ *   1. 状态只放"事实": proc / ready / lastErr
+ *      (没有 timer / resolve / reject 挂在状态对象上)
+ *   2. 一个事实只有一个写入者
+ *      · proc    : boot() 写 | stopProc()/onDead() 清
+ *      · ready   : start() 写 | stopProc()/onDead()/失败回调 清
+ *      · lastErr : 启动失败 / onDead 写,启动成功清
+ *   3. 启动握手 = 一次普通请求
+ *      get_state 走同一张等待表 → stdout 解析器里没有 "starting" 分支
  *
- * [为什么还要 send(cmd) 分派而不直接用具名方法?]
- * 因为我们的“前端 → 后端”是表驱动设计(前端消息 → RpcCommand 对象)
- * 本层把 RpcCommand 翻译成对应调用,format 层就能继续数据驱动地扩展
+ * [事件只有一个出口]
+ *   onEvent(handler: PiAllEventHandler) —— 协议事件(stdOutEvent)与本地事件
+ *   (stderr / 退出 / 非 JSON 行)在同一条流里 = pub-type 的 PiAllEvent。
+ *   不再有 onStderr 之类的分口回调。
  */
-
+import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 
-import { createVSLogger } from "../logger.js";
 import type {
+    PiAllEvent,
     PiAllEventHandler,
-    RpcExtensionUIResponse,
     RpcCommand,
+    RpcExtensionUIResponse,
     RpcResponse,
+    stdOutEvent,
 } from "../types/pi-type.js";
-import type { PiStartError } from "../types/view-event-type.js";
-import { OwnRpcClient } from "./rpc-client.js";
+import type { PiLocalEvent } from "../../pub-type/pi-event.js";
+import { createVSLogger, type Logger } from "../logger.js";
+import type { PiStartErr, PiQuit, PiProc } from "./start-err.js";
 import { vsSettings } from "../vs-settings.js";
+import { resolvePiCliPath } from "./paths.js";
+import { PiPipeError } from "./pipe-error.js";
+import { WaiterTable } from "./waiter-table.js";
 
-const log = createVSLogger("pi-client")
+/** 普通命令等回执的超时(与官方一致: 30s) */
+const REQUEST_TIMEOUT_MS = 30_000;
+/** 启动握手超时:给 node 冷启动 + 扩展加载留足时间 */
+const START_TIMEOUT_MS = 15_000;
+/** 停止宽限: 先 SIGTERM, 这么久还没退再 SIGKILL */
+const KILL_GRACE_MS = 1_000;
+
+/** get_state 回执里的会话状态(从官方 RPC 契约派生, 不手写副本) */
+type GetStateData = Extract<RpcResponse, { command: "get_state"; success: true }>["data"];
+
+// ═══════════════════════════════════════════════════════════
+//  PiClient
+// ═══════════════════════════════════════════════════════════
+
 export class PiClient {
-    /**
-     * 内部传输层 [每次启动重建]
-     *   原因:启动参数是构造时固定的
-     *   若在构造函数里读一次设置,之后改设置就必须重载整个 VS Code 才生效
-     *   改成“每次 spawn 时现读” → 改完设置点一下 reload 就能用新参数启动
-     *
-     * 类型是 `| undefined`(而不是用 `!` 断言)- 因为激活阶段它[真的是]undefined
-     *   (onStderr() 会在视图激活时就被调,那时进程还没起)
-     */
-    private client: OwnRpcClient | undefined;
-    private started = false;
-
-    /** 启动中的 Promise(用于幂等:并发调用复用同一个) */
-    private starting: Promise<void> | null = null;
-
-    /** 我们自己维护的订阅者集合(官方 onEvent 的回调会转发到这里) */
+    /** 事件订阅者(每个 handler 只收一个参数: PiAllEvent) */
     private readonly handlers = new Set<PiAllEventHandler>();
+    /** 等待回执的请求表 */
+    private readonly waiter = new WaiterTable();
+    private readonly log: Logger;
 
-    /** stderr 订阅者(记在这里:client 重建后要重挂 ) */
-    private readonly stderrHandlers = new Set<(text: string) => void>();
-
+    // ── 状态(全部是"事实") ──
+    /** 活着的进程; null = 未运行 */
+    private proc: ChildProcess | null = null;
+    /** 启动的单飞句柄; null = 未启动/已退出; 有值 = 启动中或已就绪 */
+    private ready: Promise<void> | null = null;
+    /** 最近一次失败的原因(给 UI 查) */
+    private lastErr: PiStartErr | null = null;
     /**
-     * pi 的工作目录(重建时要复用 )
-     *
-     * 可变:cwd 是[启动参数](死数据 )-
-     *   改它必须[重启子进程],所以这里存的是“下一次启动要用什么 cwd”
-     *   改 cwd 的入口:
-     *     ① 输入区下方的 cwd 显示区(用户直接点着改 )
-     *     ② 未来:跨 cwd 切会话(带 sessionPath 一起切 )
+     * 最近一次 get_state 的回执数据
+     *   [为什么不另发探测] 启动握手本身就是 get_state, 它的回执就是完整会话状态;
+     *   想显示模型/思考等级直接读它 → 零额外请求
      */
+    private state: GetStateData | null = null;
+
+    /** pi 的工作目录(启动参数之一 → 改了要 reload 才生效) */
     private cwd: string;
-    /** pi CLI 路径(构造时解析一次即可 - 路径很少变 ⚠) */
 
-    /**
-     * @param cwd     pi 的工作目录(通常 = VS Code 打开的工作区)
-     * @param options.cliPath     pi CLI 路径(固定值 不推荐:设置改了不生效)
-     * @param options.readCliPath 每次启动时[现读]cli 路径的回调(推荐 )
-     * @param options.readArgs    每次启动时[现读]额外参数的回调(推荐 )
-     * @param options.extraArgs   [旧接口]固定参数(保留兼容;优先用 readArgs )
-     *
-     * B42 教训:cliPath 原先只在[构造时]算一次 于是
-     *   "改设置 → reload / 切换会话" 仍然用旧路径(而启动是多处共用的核心 )
-     *   ⇒ 必须跟 readArgs 一样现读
-     */
-    constructor(
-        cwd: string,
-    ) {
+    constructor(cwd: string, logger?: Logger) {
         this.cwd = cwd;
+        this.log = logger ?? createVSLogger("pi-client");
     }
 
-    /**
-     * B42:启动失败订阅者
-     *
-     * [为什么要有它]
-     *   "启动"是[多处共用的核心](activate 自检 / reload / 切换会话 / 发消息都会启动)
-     *   ⇒ 失败通报必须挂在这里 挂在某一处调用点上覆盖不全
-     *   (用户实测:activate 时有通知 但"切换会话"失败时只有普通报错 )
-     */
-    private readonly startErrorHandlers = new Set<(err: PiStartError) => void>();
+    // ── 只读查询 ──
+    getCwd(): string { return this.cwd; }
+    isStarted(): boolean { return this.proc !== null; }
+    get lastStartError(): PiStartErr | null { return this.lastErr; }
 
-    /** 订阅"启动失败"(返回取消订阅)*/
-    onStartError(handler: (err: PiStartError) => void): () => void {
-        this.startErrorHandlers.add(handler);
-        return () => this.startErrorHandlers.delete(handler);
-    }
+    /** 最近一次 get_state 的回执数据(只读, 不发请求); 没握手/已退出 → null */
+    getStateSnapshot(): GetStateData | null { return this.state; }
 
-    private emitStartError(err: PiStartError): void {
-        log.warn(
-            `[PiClient] 启动失败(${err.kind}):${err.message} - 订阅者 ${this.startErrorHandlers.size} 个`,
-        );
-        for (const h of this.startErrorHandlers) h(err);
-    }
-
-    /**
-     * 建一个全新的传输层(每次启动都会调)
-     *
-     * [为什么新建而不是复用?]
-     *   启动参数在构造时定死 → 想换参数只能连客户端一起重建
-     */
-    private buildClient(): OwnRpcClient {
-        // 现读参数(不是构造时读 )- 这就是“懒读”的关键一步
-        const extraArgs = vsSettings.get("pi-bridge.launchArgs");
-        if (extraArgs.length) {
-            log.info(`[PiClient] 额外启动参数: ${extraArgs.join(" ")}`);
-        }
-
-        const client = new OwnRpcClient({
-            cwd: this.cwd,
-            cliPath: vsSettings.get("pi-bridge.piCliPath"), // 现读(用户改设置立刻生效)
-            args: [...extraArgs],
-            // 注入日志:传输层不依赖 vscode,日志由本层提供
-            logger: log,
-        });
-
-        // 事件多播:官方 onEvent 的回调会转发给本层所有订阅者
-        client.onEvent((event) => {
-            for (const handler of this.handlers) {
-                handler(event);
-            }
-        });
-
-        // 重挂 stderr:订阅者记在 PiClient 上,client 重建后要重新挂钩
-        //   (OwnRpcClient 自己会补发历史 → 不会漏掉启动期输出 )
-        for (const handler of this.stderrHandlers) {
-            client.onStderr(handler);
-        }
-
-        return client;
-    }
-
-    /** 启动 pi 子进程(官方内部会等待就绪) */
-    /**
-     * 确保 pi 已启动并就绪 - 懒启动 + 幂等
-     *
-     * 三重保证:
-     *   1. 已就绪    → 直接返回
-     *   2. 启动中    → 复用同一个 Promise(并发调用不会重复 spawn)
-     *   3. 首次调用  → 真正启动 + 就绪探针
-     */
-    async ensureStarted(): Promise<void> {
-        if (this.started) return;
-        if (this.starting) return this.starting;
-
-        // B42:留下"谁触发了启动"的调用栈(debug 级 平时安静 )
-        //   [为什么值得留]这次就是靠它定位的:打开扩展就 spawn pi
-        //     而有守卫的地方全排除了 ⇒ 只能靠栈找到真凶(前端启动时拉斜杠命令 )
-        log.debug(
-            " 启动被触发,调用栈:" +
-            (new Error().stack?.split("\n").slice(2, 6).map((l) => l.trim()).join(" ← ") ?? "?"),
-        );
-
-        this.starting = this.doStart().finally(() => {
-            // 无论成功/失败都清空:失败后允许下一次重试
-            this.starting = null;
-        });
-        return this.starting;
-    }
-
-    /** 真正的启动流程(只被 ensureStarted 调用一次) */
-    private async doStart(): Promise<void> {
-        const cliPath = vsSettings.get("pi-bridge.piCliPath"); // 现读(含用户设置覆盖 )
-        log.info(`[PiClient] 启动 pi --mode rpc ...(cliPath=${cliPath || "(空)"})`);
-
-        // B42:两个"启动前就能判定"的失败 ⇒ 立刻通报(覆盖所有启动路径 )
-        if (!cliPath) {
-            const err: PiStartError = {
-                kind: "not-found",
-                cliPath: "",
-                message: "没找到 pi(未配置 piBridge.piCliPath,自动探测也没找到)",
-            };
-            this.emitStartError(err);
-            throw new Error(err.message);
-        }
-        if (!existsSync(cliPath)) {
-            const err: PiStartError = {
-                kind: "not-found",
-                cliPath,
-                message: `pi 的路径不存在:${cliPath}(检查 pi-bridge.piCliPath 设置)`,
-            };
-            this.emitStartError(err);
-            throw new Error(err.message);
-        }
-
-        try {
-            // 每次启动都[重建客户端 + 现读参数]
-            //   → 改完设置点 reload 就能用新参数启动
-            const client = this.buildClient();
-            this.client = client;
-
-            // ① 启动子进程(内部只等 100ms + 检查进程没立即崩溃)
-            await client.start();
-
-            // ② 就绪探针:发一条 get_state 并等回执
-            //    能拿到回执,说明 pi 的 stdin/stdout 都通了,协议层真的活了
-            //    (等价于 s-pi 里的 waitReady 探针)
-            await client.getState();
-
-            this.started = true;
-            log.info("[PiClient] pi 就绪");
-        } catch (e) {
-            // 启动过程本身的失败(崩溃 / 探针超时 / 权限...)也要通报
-            const msg = e instanceof Error ? e.message : String(e);
-            this.emitStartError({ kind: "startup-failed", cliPath, message: msg });
-            throw e;
-        }
-    }
-
-    /** 当前的工作目录(给界面显示用 ) */
-    getCwd(): string {
-        return this.cwd;
-    }
-
-    /**
-     * 改工作目录(不改当前进程 - 那要重启才能生效 )
-     *
-     * [调用方注意]改完之后通常要跟上 reload()
-     *   (因为 cwd 只影响 spawn 时刻 )
-     *
-     * @returns 是否真的变了(相同则返回 false,调用者可据此跳过重载 )
-     */
+    /** 改工作目录(不改当前进程;调用方需要跟着 reload) */
     setCwd(next: string): boolean {
-        const trimmed = (next ?? "").trim();
-        if (!trimmed || trimmed === this.cwd) return false;
-        log.info(`[PiClient] 改工作目录: ${this.cwd} → ${trimmed}(需重启生效)`);
-        this.cwd = trimmed;
+        const t = (next ?? "").trim();
+        if (!t || t === this.cwd) return false;
+        this.log.info(`改工作目录: ${this.cwd} → ${t}(需重启生效)`);
+        this.cwd = t;
         return true;
     }
 
-    /** 是否已经启动过(reload 前探针用 ) */
-    isStarted(): boolean {
-        return this.started;
-    }
+    // ═══════════════════════════════════════════════════════
+    //  事件订阅(唯一出口)
+    // ═══════════════════════════════════════════════════════
 
-    /**
-     * 重启 pi 子进程(用[最新]的启动参数)
-     *
-     * [为什么需要它?]
-     *   启动参数(如 --no-extensions)只能影响 spawn 时刻
-     *   改完设置后,必须重启进程才能生效
-     *   → 这个按钮就是“应用新设置”的开关
-     *
-     * [注意]订阅关系(onEvent / onStderr)不受影响
-     *   因为它们记在本类上,buildClient 时会重新挂到新 client 上
-     */
-    async reload(): Promise<void> {
-        log.info("[PiClient] reload:重启 pi 进程(读取最新启动参数)");
-        const wasRunning = this.started;
-        await this.stop();
-        if (wasRunning) {
-            await this.ensureStarted();
-        }
-        // 若本来没在跑,就什么都不做(下一次命令会懒启动 )
-    }
-
-    /**
-     * 订阅 pi 的 stderr(错误 / 诊断信息)
-     *
-     * [为什么必须送上前端?]
-     * stderr 是 pi 进程的第三条输出通道,包含错误和诊断.
-     * 若只转发给 process.stderr(开发者控制台),界面上看不见
-     * 用户就无法感知“用着用着突然报错”
-     *
-     * 事件式 - 由 OwnRpcClient.onStderr 提供(官方只有拉取式 )
-     *   订阅时它会[立即补发已累积的历史],所以不会漏掉启动期输出
-     *
-     * @returns 取消订阅的函数
-     */
-    onStderr(handler: (text: string) => void): () => void {
-        this.stderrHandlers.add(handler);
-        // 已启动过 → 立刻挂上;否则等 doStart → buildClient 时统一挂
-        // (激活阶段进程还没起,什么也不做是正常的 )
-        this.client?.onStderr(handler);
-        return () => {
-            this.stderrHandlers.delete(handler);
-        };
-    }
-
-    /** 停止 pi 子进程 */
-    async stop(): Promise<void> {
-        const client = this.client;
-        if (!this.started || !client) return;
-        log.info("[PiClient] 正在停止 pi ...");
-        await client.stop();
-        this.started = false;
-    }
-
-    /** 订阅事件流,返回取消订阅函数 */
+    /** 订阅 pi 的全部事件(协议事件 + 本地事件),返回取消订阅 */
     onEvent(handler: PiAllEventHandler): () => void {
         this.handlers.add(handler);
-        return () => this.handlers.delete(handler);
+        return () => { this.handlers.delete(handler); };
+    }
+
+    private emit(event: PiAllEvent): void {
+        for (const h of this.handlers) {
+            try {
+                h(event);
+            } catch (err) {
+                // 单个订阅者出错不能影响其它订阅者(也不能弄死 stdout 解析)
+                this.log.error(`事件处理器抛出异常: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════
+    //  生命周期: start → boot
+    // ═══════════════════════════════════════════════════════
+
+    /**
+     * 幂等启动
+     *   已就绪 / 启动中 → 返回同一个 promise(并发调用不会重复 spawn)
+     *   失败过 / 进程退出过 → ready 已被清空, 这里会重新启动
+     *   失败时所有等待者都会拿到同一个 rejection
+     */
+    start(): Promise<void> {
+        if (this.ready) return this.ready;
+
+        const p = this.boot();
+        this.ready = p; // 同步赋值 → 天然单飞
+
+        // 失败 → 释放 memo, 下一次 send 可以重试; 原 p 仍会向等待者 reject
+        p.catch(() => { if (this.ready === p) this.ready = null; });
+
+        return p;
+    }
+
+    /** 真正的启动流程: 现读设置 → spawn → 握手 */
+    private async boot(): Promise<void> {
+        // 启动参数每次现读(改完设置 reload 就生效)
+        const cliPath = resolvePiCliPath();
+        if (!cliPath || !existsSync(cliPath)) {
+            this.lastErr = { type: "not_found", cliPath };
+            throw new PiPipeError(this.lastErr);
+        }
+        const extraArgs = vsSettings.get("pi-bridge.launchArgs");
+        const args = ["--mode", "rpc", ...extraArgs];
+        this.log.info(`启动 pi: node ${cliPath} ${args.join(" ")}`);
+
+        const proc = spawn("node", [cliPath, ...args], {
+            cwd: this.cwd,
+            stdio: ["pipe", "pipe", "pipe"],
+        });
+        this.proc = proc;
+        this.listen(proc);
+
+        try {
+            // 握手 = 一次普通请求(走同一张等待表)
+            const res = await this.request(proc, { type: "get_state" }, START_TIMEOUT_MS);
+            if (!(res.type === "response" && res.success === true)) {
+                throw new PiPipeError({ type: "getPack", response: res });
+            }
+            this.lastErr = null;
+            this.log.info("pi 已就绪");
+        } catch (err) {
+            this.lastErr = err instanceof PiPipeError ? err.detail : null;
+            this.stopProc(proc, "pi 启动失败");
+            throw err;
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════
+    //  通道: send / reply
+    // ═══════════════════════════════════════════════════════
+
+    /** 发一条命令并等回执(内部自动等启动就绪) */
+    async send(command: RpcCommand): Promise<RpcResponse> {
+        await this.start();
+        const proc = this.proc;
+        if (!proc) throw new Error("pi 未在运行(可能刚刚退出)");
+        return this.request(proc, command, REQUEST_TIMEOUT_MS);
     }
 
     /**
      * 回复扩展的 UI 请求(select / confirm / input / editor 的结果)
-     *
-     * 现在只是转发给传输层 - 那里真有出口了(不再绕私有字段 )
-     *   OwnRpcClient.reply() 直接写 stdin,并且[不等回执](因为 pi 不发 )
+     * pi 对 extension_ui_response 不发回执 → 直接写 stdin,不走 send
      */
-    replyExtensionUi(response: RpcExtensionUIResponse): void {
-        log.debug(`回复扩展请求 id=${response.id}`);
-        this.client?.reply(response);
+    reply(response: RpcExtensionUIResponse): void {
+        const stdin = this.proc?.stdin;
+        if (!stdin || stdin.destroyed || !stdin.writable) {
+            this.log.error("无法回复扩展请求: stdin 不可写");
+            return;
+        }
+        stdin.write(JSON.stringify(response) + "\n");
     }
 
-    /**
-     * 通用命令入口:RpcCommand → 对应调用
-     *
-     * [为什么这么设计]
-     *   前端消息经 format 层变成 RpcCommand
-     *   这里按 type 分派 → 业务代码不需要知道具体怎么发
-     *
-     * 新增命令只需在这里加一个 case(或直接用下面的 sendRaw )
-     */
-    async send(cmd: RpcCommand): Promise<RpcResponse | undefined> {
-        await this.ensureStarted(); // 懒启动:发命令前确保 pi 已就绪
+    /** 往 stdin 写一行并在等待表里开一条等待 */
+    private request(
+        proc: ChildProcess,
+        command: RpcCommand,
+        timeoutMs: number,
+    ): Promise<RpcResponse> {
+        const stdin = proc.stdin;
+        if (!stdin || stdin.destroyed || !stdin.writable) {
+            return Promise.reject(new PiPipeError({ type: "stdin_writable" }));
+        }
 
-        // ensureStarted 成功后 client 必定已建
-        const client = this.client;
-        if (!client) throw new Error("pi 未启动");
-
-        // 直接转发(B20 修 )
-        //
-        // [为什么去掉原来的 switch 白名单?]
-        //   原来是 prompt / abort 两个 case,其余直接报错
-        //   意图是好的(拼错命令时不要静默忽略 )但现在成了坑 :
-        //     · 前端发 steer(插话)→ [被这里拒掉]而且只在日志里报错
-        //     · 用户看到的就是“插话完全没效果”(实际是我的层给拦了 )
-        //
-        // [为什么不担心拼错?]
-        //   我们已经有两层白名单了 :
-        //     ① 类型层:cmd 是 RpcCommand 联合类型 拼错根本编译不过
-        //     ② format-frontend 的表驱动 + 前端消息联合类型
-        //   → 到达这里的命令[必然合法]再拦一次只会造坑
-        return (await client.send(cmd)) as RpcResponse | undefined;
+        const { id, promise } = this.waiter.open(command.type, timeoutMs);
+        try {
+            stdin.write(JSON.stringify({ ...command, id }) + "\n");
+        } catch (err) {
+            this.waiter.cancel(id, new PiPipeError({
+                type: "stdin_write",
+                error: err instanceof Error ? err.message : String(err),
+            }));
+        }
+        return promise;
     }
 
-    /**
-     * 直接发任意命令并拿回执(新增命令时不用改 send 的分派表 )
-     * 比如:await pi.sendRaw({ type: "get_available_models" })
-     */
-    async sendRaw(cmd: RpcCommand): Promise<unknown> {
-        await this.ensureStarted();
-        const client = this.client;
-        if (!client) throw new Error("pi 未启动");
-        return client.send(cmd);
+    // ═══════════════════════════════════════════════════════
+    //  监听与收尾: listen → onLine → onDead / stopProc
+    // ═══════════════════════════════════════════════════════
+
+    /** 挂三类监听. 启动期和运行期行为完全一样 */
+    private listen(proc: ChildProcess): void {
+        // ── stdout: 行缓冲 + 分发(行缓冲是闭包局部变量,随进程生灭) ──
+        let buf = "";
+        proc.stdout?.on("data", (chunk: Buffer) => {
+            buf += chunk.toString();
+            let idx: number;
+            while ((idx = buf.indexOf("\n")) >= 0) {
+                const line = buf.slice(0, idx);
+                buf = buf.slice(idx + 1);
+                if (line.trim()) this.onLine(line);
+            }
+        });
+
+        // ── stderr: 统一成一个本地事件 ──
+        proc.stderr?.on("data", (chunk: Buffer) => {
+            this.emit({ type: "stderr", text: chunk.toString() });
+        });
+
+        // ── 退出 / spawn 失败 ──
+        proc.once("exit", (code, signal) => {
+            const detail: PiQuit = { type: "pi_quit", code, signal };
+            const local: PiLocalEvent = { type: "pi_exit", code, signal };
+            this.onDead(proc, detail, local);
+        });
+        proc.once("error", (err) => {
+            const detail: PiProc = { type: "pi_proc", error: err.message };
+            const local: PiLocalEvent = { type: "pi_spawn_error", text: err.message };
+            this.onDead(proc, detail, local);
+        });
+    }
+
+    /** 一行 stdout: 回执 → 对号入座; 全部广播(回执也广播, 调试板要看) */
+    private onLine(line: string): void {
+        let data: stdOutEvent;
+        try {
+            data = JSON.parse(line) as stdOutEvent;
+        } catch {
+            this.log.error(`pi 输出非 JSON 行: ${line.slice(0, 120)}`);
+            this.emit({ type: "pi_stdout_raw", text: line });
+            return;
+        }
+        if (data.type === "response") {
+            if (typeof data.id === "string") this.waiter.settle(data.id, data);
+            // 先更新缓存再广播 → 订阅者收到事件时 getStateSnapshot() 已是新值
+            if (data.success && data.command === "get_state") this.state = data.data;
+        }
+        this.emit(data);
+    }
+
+    /** 进程死了(自然退出 / spawn 失败): 不负责 kill */
+    private onDead(proc: ChildProcess, detail: PiQuit | PiProc, local: PiLocalEvent): void {
+        if (this.proc !== proc) return; // 已被 stopProc 清理过 → 不重复处理
+
+        this.proc = null;
+        this.ready = null; // 下次 send 会自动重新启动
+        this.state = null; // 进程没了 → 缓存状态也失效
+        this.lastErr = detail;
+        this.waiter.failAll(new PiPipeError(detail));
+        this.emit(local);
+    }
+
+    /** 主动停掉一个进程: 摘引用 → 所有等待失败 → SIGTERM(宽限后 SIGKILL) */
+    private stopProc(proc: ChildProcess, reason: string): void {
+        if (this.proc === proc) {
+            this.proc = null;
+            this.ready = null;
+            this.state = null;
+        }
+        this.waiter.failAll(new Error(reason));
+
+        if (proc.exitCode !== null || proc.signalCode !== null) return;
+        proc.kill("SIGTERM");
+        const timer = setTimeout(() => {
+            if (proc.exitCode === null && proc.signalCode === null) proc.kill("SIGKILL");
+        }, KILL_GRACE_MS);
+        proc.once("exit", () => clearTimeout(timer));
+    }
+
+    /** 主动停止(等进程真的退出) */
+    async stop(): Promise<void> {
+        const proc = this.proc;
+        if (!proc) return;
+
+        const gone = new Promise<void>((resolve) => {
+            if (proc.exitCode !== null || proc.signalCode !== null) return resolve();
+            proc.once("exit", () => resolve());
+            setTimeout(resolve, KILL_GRACE_MS + 200); // 兜底:不多等
+        });
+        this.stopProc(proc, "pi 已被主动停止");
+        await gone;
+    }
+
+    /** 重启 pi(应用最新启动参数 / 最新 cwd) */
+    async reload(): Promise<void> {
+        const wasRunning = this.isStarted();
+        this.log.info("reload: 重启 pi 进程(读取最新启动参数)");
+        await this.stop();
+        if (wasRunning) await this.start();
     }
 }
