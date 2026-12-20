@@ -97,6 +97,8 @@ function toast(text: string, err = false): void {
 
 function render(): void {
     formEl.textContent = "";
+    // 收纳器里的子命令只能是按钮(后端也会再校验一遍)
+    if (draft.parent) draft.type = "button";
 
     // 基本信息:一行两个(B32 ③ 用户要求 )
     //   原来四个都独占一行 四行高度白白浪费
@@ -195,7 +197,10 @@ function render(): void {
         return c;
     };
     types.appendChild(mkCard("button", "按钮", "点一下注入一条斜杠命令(可以要求填参数 )"));
-    types.appendChild(mkCard("group", "收纳器", "点开弹出一横排按钮 用来装一批同类命令 "));
+    // 装在收纳器里的子命令只能是按钮 → 不提供「收纳器」这个选项
+    if (!draft.parent) {
+        types.appendChild(mkCard("group", "收纳器", "点开弹出一横排按钮 用来装一批同类命令 "));
+    }
     formEl.appendChild(row("类型", "这个选择会改变下面的表单 ", types));
 
     // ── 按类型分叉 ──
@@ -432,7 +437,7 @@ function renderFields(asTemplate = false): void {
     draft.fields.forEach((f, idx) => {
         const line = el("div", "fline");
         line.appendChild(el("span", "fidx", String(idx + 1)));
-        line.appendChild(el("span", "flabel", f.label || "(未命名)"));
+        line.appendChild(el("span", "flabel", f.kind === "fixed" ? "" : f.label || "(未命名)"));
         line.appendChild(el("span", "fkind", describeField(f)));
         line.appendChild(el("span", "spacer"));
 
@@ -490,16 +495,20 @@ function buildFieldEditor(f: CmdField): HTMLElement {
     const card = el("div", "fcard");
     card.appendChild(el("div", "fhead", editingIndex >= 0 ? `修改参数 ${editingIndex + 1}` : "新参数"));
 
-    card.appendChild(
-        row(
-            "标签",
-            "收集面板上显示的名字(如“操作” / “路径” )",
-            textInput(f.label, "例如:操作", (v) => {
-                f.label = v;
-                validate();
-            }),
-        ),
-    );
+    // 标签只对「有限值可选 / 任意值」有意义(收集面板上显示的名字)
+    //   固定值不需要收集标签
+    if (f.kind !== "fixed") {
+        card.appendChild(
+            row(
+                "标签",
+                "收集面板上显示的名字(如“操作” / “路径” )",
+                textInput(f.label, "例如:操作", (v) => {
+                    f.label = v;
+                    validate();
+                }),
+            ),
+        );
+    }
 
     const kinds = el("div", "kinds");
     const mkKind = (k: CmdField["kind"], text: string, hint: string): HTMLElement => {
@@ -569,6 +578,7 @@ function buildFieldEditor(f: CmdField): HTMLElement {
     const ok = el("button", "fok", editingIndex >= 0 ? "确定修改" : "确定添加");
     ok.addEventListener("click", () => {
         if (!editing) return;
+        if (editing.kind === "fixed") editing.label = ""; // 固定值不保存标签
         if (editingIndex >= 0) draft.fields[editingIndex] = editing;
         else draft.fields.push(editing);
         editing = null;
@@ -621,7 +631,7 @@ function validate(): void {
             for (let i = 0; i < draft.fields.length; i++) {
                 const f = draft.fields[i];
                 const at = `参数 ${i + 1}`;
-                if (!f.label.trim()) {
+                if (f.kind !== "fixed" && !f.label.trim()) {
                     err = `${at}:标签不能为空`;
                     break;
                 }
@@ -662,9 +672,10 @@ saveBtn.addEventListener("click", () => {
     if (draft.type === "button" && draft.fields.length > 0) {
         item.fields = draft.fields.map((f) => {
             if (f.kind === "select" && (f.options ?? []).length === 1) {
-                return { id: f.id, label: f.label, kind: "fixed", value: f.options![0] };
+                return { id: f.id, label: "", kind: "fixed", value: f.options![0] };
             }
-            return { ...f };
+            // 固定值不保存标签
+            return f.kind === "fixed" ? { ...f, label: "" } : { ...f };
         });
         item.inputMode = draft.inputMode;
     }

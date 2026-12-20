@@ -14,6 +14,8 @@ import { createSkillsHost } from "./view/skills/host.js";
 import { createSkillsActions } from "./view/skills/actions.js";
 import { CommandController } from "./view/command/controller.js";
 import { bashCallsOfBubbles, pushCmdSummaries } from "./bridge/cmd-summary.js";
+import { notifyAgentDone } from "./pi/notify.js";
+import { compactHome } from "./utils/paths.js";
 import { createSettingsHost } from "./view/settings/host.js";
 import { createSettingsActions } from "./view/settings/actions.js";
 import { createSettingsPoster } from "./view/settings/post.js";
@@ -52,6 +54,8 @@ export function activate(context: vscode.ExtensionContext) {
     const panelSwitch = createPanelSwitch();
 
     // ── 会话领域(面板 + 动作 + 重放 + 待生效会话参数) ──
+    // chatHost 在 sessions 之后才创建 → 用可变引用把 isBusy 接进来
+    let busyOfChatHost: () => boolean = () => false;
     const sessions = new SessionController({
         extensionUri: context.extensionUri,
         context,
@@ -60,6 +64,7 @@ export function activate(context: vscode.ExtensionContext) {
         postChat: postToChat,
         focusChatInput: () => chat.focusInput(),
         showPanel: () => panelSwitch.show("session", true),
+        isAgentBusy: () => busyOfChatHost(),
     });
     panelSwitch.register("session", {
         isVisible: () => sessions.isVisible(),
@@ -127,7 +132,8 @@ export function activate(context: vscode.ExtensionContext) {
         const snap = chatState.snapshot();
         chat.post("snapshot", snap);
         // 握手缓存就绪就读它; 否则显示 settings.json 默认值(不拉起 pi)
-        if (!status.syncFromPi()) status.pushDefaults();
+        //   force=true: webview 重建后新页面是空的, 值没变也必须重发
+        if (!status.syncFromPi(true)) status.pushDefaults(true);
         commands.push();
         // webview 重建后前端 cmdCache 是空的 → 已有 bash 块的摘要重推一遍
         void pushCmdSummaries(bashCallsOfBubbles(snap.bubbles), postToChat);
@@ -148,6 +154,7 @@ export function activate(context: vscode.ExtensionContext) {
         commands,
     });
     chat.onMessage = (msg) => chatHost.handle(msg);
+    busyOfChatHost = () => chatHost.isBusy();
 
     // ── 第二块板子:调试板(显示 pi 的原始事件) ──
     const debug = new DebugPanel(context.extensionUri, context);
@@ -157,6 +164,14 @@ export function activate(context: vscode.ExtensionContext) {
     //   聊天:   翻译成 BackendMessage → patch 进 ChatState / 其余直推视图
     pi.onEvent((event) => {
         debug.log(event);
+        // AI 完成一轮工作 → 提醒(off / vscode / system; 用户手动中断的不提醒)
+        if (event.type === "agent_settled" && !event.aborted) {
+            const title = "pi 已完成工作";
+            const body = cwd ? `工作目录 ${compactHome(cwd)}` : "任务已结束";
+            notifyAgentDone(vsSettings.get("pi-bridge.notice.onAgentDone"), title, body, {
+                showVscode: (t, b) => void vscode.window.showInformationMessage(`${t} · ${b}`),
+            });
+        }
         // bash 开跑 → 解析主体命令推给前端填摘要行(宿主侧做: 解析器不进前端包)
         if (event.type === "tool_execution_start" && event.toolName === "bash" && event.toolCallId) {
             const raw = event.args;
@@ -164,6 +179,10 @@ export function activate(context: vscode.ExtensionContext) {
             if (typeof obj?.command === "string") {
                 void pushCmdSummaries([{ callId: event.toolCallId, command: obj.command }], postToChat);
             }
+        }
+        // 压缩条目落盘 ⇒ 界面跟着塌缩(摘要 + 保留段), 否则界面与 pi 上下文脱节
+        if (event.type === "entry_appended" && event.entry.type === "compaction") {
+            void sessions.rebuildAfterCompaction();
         }
         // get_state 回执(启动握手 / 切会话 / 重载探针) → 用新缓存刷新显示
         if (event.type === "response" && event.success && event.command === "get_state") {

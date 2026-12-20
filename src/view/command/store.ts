@@ -95,6 +95,16 @@ export function findCommand(items: CmdItem[], id: string): CmdItem | undefined {
     return undefined;
 }
 
+/** 递归查找某个条目的[父收纳器](顶层条目 → undefined) */
+export function findParentCommand(items: CmdItem[], id: string): CmdItem | undefined {
+    for (const x of items) {
+        if (x.children?.some((c) => c.id === id)) return x;
+        const hit = x.children ? findParentCommand(x.children, id) : undefined;
+        if (hit) return hit;
+    }
+    return undefined;
+}
+
 /** 递归删除(返回新数组 不就地改 )*/
 export function removeCommand(items: CmdItem[], id: string): CmdItem[] {
     const out: CmdItem[] = [];
@@ -215,7 +225,8 @@ function normalizeField(x: unknown): CmdField {
         o.kind === "select" || o.kind === "any" ? o.kind : "fixed";
     const f: CmdField = {
         id: typeof o.id === "string" && o.id ? o.id : newId(),
-        label: typeof o.label === "string" ? o.label : "",
+        // 固定值不需要展示名(只有 select / any 的收集面板才用标签)
+        label: kind === "fixed" ? "" : typeof o.label === "string" ? o.label : "",
         kind,
     };
     if (typeof o.value === "string") f.value = o.value;

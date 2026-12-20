@@ -1,139 +1,179 @@
 # HANDOFF — 压缩/换人后先读这份
 
 > 项目: `pi-bridge-vs-new`（把 pi 包装成 VS Code 扩展的重写版）
-> 旧仓: `/home/liuqingxue/Projects/pi-bridge-vs`（只当**要做什么的清单**参考，不照抄结构）
+> 旧仓: `/home/liuqingxue/Projects/pi-bridge-vs`（只当**要做哪些事**的参考，不照抄结构）
 > 详细功能清单见 `docs/PORTING.md`（✅已接 / ⬜未接 / ❌待设计）
+> 当前进度：①~⑦ 全部接通并测过；⑧ 做了一部分（见 §3）；⑨ in-pi / 提案未开始（先设计再写）
+> 最近提交：0.0.17；工作区有未提交改动（见 §3 末尾）
 
 ---
 
-## 1. 硬性约定（已被用户反复强调，别破坏）
+## 1. 硬性约定（用户反复强调，别破坏）
 
-1. **冷启动只能由用户动作触发**：发消息 / 敲斜杠 / 切模型 / 点重载 / 改 cwd / 打开会话面板点刷新……
+1. **冷启动只能由用户动作触发**：发消息 / 敲斜杠 / 切模型 / 点重载 / 改 cwd / 切会话（用户动作）……
    打开面板、webview ready、看快照、`replay`、打开调试板 **绝不能** 拉起 pi。
 2. **状态只放事实**：`proc / ready / lastErr / state`；没有 timer/resolve 挂在状态上。
-   启动握手用 single-flight promise（`PiClient.start()` 的 `ready`），不做队列。
-3. **一个事实只有一个写入者**。
-4. **事件只有一个出口**：`PiClient.onEvent(PiAllEvent)`（协议事件 + 本地事件 stderr/pi_exit/pi_stdout_raw/pi_spawn_error 一条流）。
-5. **单函数 + switch 分派**（`toChatPatch` 的榜样）；switch 用 `never` 守卫穷尽性。
-6. **类型规则**：
-   - 内部状态 / 我们自己产生的消息字段：**必选**，空值用 `null`（不要 `?`）。
-   - 只在**外部输入边界**（pi 事件字段、磁盘 JSON、webview 未知消息）才用 `?` / unknown + 运行时校验。
-   - 类型从 `pub-type` 派生（`BackMsg<K>` / `Extract<...>`），不手写第二份。
-   - 代码里 **不要 `as`**（构造测试假数据等极少数地方除外，集中注释）。
-   - `pub-type` 全是 `.d.ts` → 转发必须 `export type * from "...js"`，否则 esbuild 找不到运行时模块。
-7. 单文件尽量 < 400 行。注释简洁中文；长篇决策写文档（不是注释）。
-8. **不要提交 Git**（用户自己提交）；可以把建议 commit message 给他。
-9. 每完成一块：`npm run compile` 全绿 + `npm test` 全绿；**先补单测再往下**。
-10. 新增/改类型系统、或偏离旧仓行为的设计，先跟用户讨论。
-11. 用户看 `test_date/pi-debug-*.json`（调试板导出）时：**取目录里时间戳最新的那份**看。
+3. **事件只有一个出口**：`PiClient.onEvent(PiAllEvent)`（协议事件 + 本地事件 stderr/pi_exit/… 一条流）。
+4. **类型规则**：
+   - 内部/自己产生的字段**必填**，空值用 `null`；只有外部输入边界（pi 事件、磁盘 JSON、webview 原始消息）才用 `?`/unknown + 运行时校验。
+   - 类型从 `pub-type` 派生，不手写第二份；`pub-type` 全是 `.d.ts` → 转发必须 `export type * from "*.js"`（否则 esbuild 找不到运行时模块）。
+   - **不要 `as`**（测试构造假数据等极少数地方除外）。
+5. 单文件尽量 < 400 行；注释简洁中文；长篇决策写文档。
+6. **不要提交 Git**；可以给用户建议 commit message。改完通常要 `npm run pack` 安装给用户验收。
+7. 每完成一块：`npm run compile` 全绿（8 步）+ `npm test` 全绿；先补单测。
+8. 用户提**可行性/认识确认**问题 → 立刻回答事实，不要擅自往那个方向改。
+9. 用户发“截图” → 去 `test_date/` 找**时间戳最新**的图片/文件看。
+10. **改了 `package.json` 的 `contributes.configuration` 必须跑 `npm run gen:settings`**（compile 第一步 `check:settings` 会检查漂移）。
 
 ---
 
-## 2. 代码结构（本轮重构后）
+## 2. 代码结构（当前）
 
 ```
-pub-type/          契约层（前后端共享，纯类型 .d.ts；backend-msg.ts/frontend-msg.ts 是 .ts 但只有类型）
-src/
-  main.ts          装配: Chat + ChatHost + ChatState + ChatStatus + InteractionHost + SessionController + DebugPanel + PiClient
-  logger.ts / vscode.ts / vs-settings.ts（带热加载的配置单例，监听存 watchs）
-  pi/              与 pi 打交道的所有东西
-    client.ts            PiClient（唯一一层: spawn/握手/等待表/事件流/reply/stop/reload/cwd/状态缓存）
-    waiter-table.ts / pipe-error.ts / start-err.ts
-    paths.ts（resolvePiCliPath 等）/ pi-env.ts（纯路径解析）/ pi-selfcheck.ts
-    settings.ts（pi settings.json 读写 + readPiDefaults）/ settings-schema.ts / auth.ts
-    session-store.ts（SessionStore 类: 列表缓存/持久化）
-    session-scan.ts（文件名解析 / 全文流式扫描 scanSessionFile / SessionInfo / shortIdOf）
-    session-files.ts（deleteSessionFile / sessionDirForCwd / validateSessionFile）
-    model-catalog.ts / model-limits.ts / theme-loader.ts / version-check.ts
-  bridge/          format-backend.ts（toChatPatch 单函数 switch → BackendMessage/patch）
-                   replay.ts（messagesToPatches: 历史消息 → ChatPatch）
-                   session-file.ts（读会话 jsonl）/ tool-facts.ts / proposal.ts / patch-reverse.ts
-  types/           back-type.ts / pi-type.ts / pi-type-gen.ts / pi-local.ts / vs-settings.ts
-  utils/           paths(expandHome/compactHome) / fmt-err / format-stamp / ring-buffer / simple-schema
-  in-pi/           pi 进程内扩展（提案/回答/剧本工具；尚未打包挂载）
-  view/            ← 按面板分目录（公共的留在根）
-    公共: html-loader.ts  style-config.ts  virtual-docs.ts  proposal-comments.ts
-    chat/          index(Chat 视图) host(ChatHost 消息路由) status(ChatStatus 模型/思考)
-                   state(ChatState) editor-open.ts cmd-summary.ts
-    debug/         index(DebugPanel) rule(CollapseRule)
-    interaction/   index(InteractionPanel) host(InteractionHost)
-    session/       index(SessionPanel) controller(SessionController) actions(createSessionActions)
-                   host(createSessionHost) transfer(导出/导入) remove(删除)
-    settings/      index actions host post utils extensions
-    skills/        index actions host scan
-    history/       index host
-    command/       index(配置页) host store
-    walkthrough/   index(Walkthrough) locate(定位纯函数) tour-player
+pub-type/               契约层（前后端共享；backend-msg.ts / backend-chat-msg/* 等）
 scripts/
-  f5.mjs + f5/*     编译管线（tsc 检查 → esbuild 扩展 → html/css/kaTeX → webview ts 检查 → webview 打包）
-  test/             npm test: run.mjs(esbuild 打包 + node --test) + vscode-stub.ts + 32 个用例
-webview-src/        前端（用户基本没动，类型统一过）: 顶层 chat/debug/... .ts/.html/.css + TS/ + css/
-docs/PORTING.md     迁移清单（✅/⬜/❌）
-docs/HANDOFF.md     本文件
+  f5.mjs                编译 8 步：check:settings → tsc 扩展 → esbuild 扩展 → html/css → tsc webview → esbuild webview
+  f5/                   各编译子脚本（build-webview-ts.mjs 的 entryPoints 必须包含所有 html 对应 ts）
+  dev-code-gen/settings-manage.ts   配置生成：gen / check（node 24 直接跑 TS）
+  test/                 npm test：esbuild 打包 scripts/test/*.test.ts → dist/test + vscode-stub.ts
+  pack.sh               npm run pack：compile → vsce package → codium 卸载旧版清账本 → --force 安装
+src/
+  main.ts               装配所有领域（见下）
+  logger.ts / vscode.ts / vs-settings.ts（带热监听的配置单例）
+  pi/
+    client.ts           PiClient：唯一一层（spawn/握手/等待表/单事件流/reply/stop/reload/cwd/状态缓存）
+    paths.ts            resolvePiCliPath / currentAgentDir（用户设置 piAgentDir > env > 默认）
+    pi-env.ts           纯路径/环境逻辑（不 import vscode，可单测）
+    settings.ts         settings.json 读写 / patchSettings / resolveSessionRoot / readPiDefaults
+    settings-schema.ts  auth.ts  model-catalog.ts  model-limits.ts（电池分母）
+    notify.ts           AI 完成提醒（off/vscode/system，system 用 notify-send）
+    session-store.ts / session-scan.ts / session-files.ts
+    waiter-table.ts / pipe-error.ts / start-err.ts / theme-loader.ts / version-check.ts
+  bridge/
+    format-backend.ts   toChatPatch：pi 事件 → ChatPatch/BackendMessage（单函数 switch + never 守卫）
+    replay.ts           messagesToPatches：会话消息 → ChatPatch
+    session-file.ts     readSessionFile（读会话 jsonl）
+    tool-facts.ts       readToolResultMessage（工具结果字段唯一读取处）
+    cmd-summary.ts      bash 主体命令提取（bash-parser；剥离 heredoc；失败 debug + 兜底；缓存）
+    proposal.ts / patch-reverse.ts
+  view/
+    公共: panel-switch.ts（三面板互斥） gap-rules.ts（间距规则纯函数） style-config.ts
+          html-loader.ts  virtual-docs.ts  proposal-comments.ts
+    chat/   index(Chat 视图) host(ChatHost 路由 + isBusy) status(ChatStatus 模型/思考)
+            state(ChatState 权威状态) editor-open.ts
+    debug/  index rule
+    interaction/ index host（含本地参数收集分流 pushMany/dropTask/resolved/setLocalReplyHandler）
+    session/ index controller actions host transfer remove
+    settings/ index actions host post utils extensions
+    skills/ index actions host scan
+    history/ index host（未接）
+    command/ index(CommandPanel) host store controller(装配+rail/保存) icons params
+    walkthrough/ index locate tour-player（未接）
+webview-src/             前端（用户基本没动，我们按需修 bug/优化）
+  TS/chat/               ansi.ts(ANSI→span) line-fold-plan.ts(折叠规则纯算) term-lines.ts(命令拆行)
+                         tool-fold.ts(applyFold / applyBashFold) tool.ts thinking.ts segments.ts
+                         markdown.ts topbar.ts(花费/out/cache/电池) model-picker.ts validate…
+  TS/chat/tool-fold.ts   bash 工具块：命令行行 + 输出行 = 统一行序列，applyBashFold 只应用一次规则
+  css/                   base / markdown / bubbles / tool / input / topbar / notices / cmdrail / proposal …
+  settings.ts skills.ts cmd-config.ts …（独立面板的 html/css/ts，build 清单要包含）
+docs/PORTING.md / HANDOFF.md / test_date/
 ```
 
 ### 关键数据流
 
 ```
-pi stdout/stderr/exit → PiClient.onEvent(PiAllEvent)
-   ├─ DebugPanel.log(原始事件, 按 DebugMessage 形状推送)
-   ├─ status.onPiEvent(thinking_level_changed / entry_appended(model_change))
-   ├─ InteractionHost.handleEvent(extension_ui_request 的 select/confirm/input/editor → 面板; 返回 true 停止)
-   └─ toChatPatch(event, post):
-         patch → ChatState.apply → onChange → chat.post("patch", p) → 前端渲染
-         其它(agentState/queueUpdate) → chat.post 直推
+pi 事件 → PiClient.onEvent(PiAllEvent)
+  ├─ main: debug.log
+  ├─ main: tool_execution_start(bash) → pushCmdSummaries → chat.post("cmdSummary")
+  ├─ main: agent_settled(!aborted) → notifyAgentDone(配置 pi-bridge.notice.onAgentDone)
+  ├─ main: response(get_state) → status.syncFromPi()
+  ├─ status.onPiEvent(thinking_level_changed / entry_appended(model_change))
+  ├─ interaction.handleEvent(extension_ui_request select/confirm/input/editor → 面板)
+  └─ toChatPatch(event, post) → ChatState.apply / 直推 chat
 
-前端消息 → Chat 视图 → chat.onMessage → ChatHost.handle(FrontendMessage)
-   prompt/steer/abort/compact（prompt、compact 前先 sessions.applyPendingSession()）
-   listCommands / listModels / listThinkingLevels / setModel / setThinkingLevel
-   newSession/renameSession/openSessions/cloneSession/forkSession → SessionController
-   reloadPi / changeCwd / noticeRemove / noticeClearAll / uiResponse / interactionFocus
-ready → Chat 推 styleVars+cwd → onReady: snapshot + status.syncFromPi() 或 pushDefaults()
+前端消息 → Chat.onMessage → ChatHost.handle(FrontendMessage)
+  prompt/steer/abort/compact、list*/set*、会话类、openSettings/openSkills/command*、uiResponse…
+
+webview ready:
+  Chat: post styleVars / cwd(compactHome) / modelLimits
+  main.onReady: snapshot → if(!status.syncFromPi(true)) status.pushDefaults(true) → commands.push() → pushCmdSummaries(bashCallsOfBubbles)
 ```
 
 ---
 
 ## 3. 进度
 
-**已完成 ✅**（详见 PORTING.md）
-- 侧栏 chat 核心：发消息(忙时自动 steer)/中断/压缩/斜杠补全/模型+思考等级/通知/重载(reload 后切回原会话+重放)/改 cwd/ready/主题/webviewLog
-- pi 事件 → 聊天渲染链（含 tool_result、tool_execution_*、retry、compaction、notify、stderr→通知）
-- 调试板（折叠规则修复 + 热重载重放 + enabled=false 明确提示）
-- 交互面板（extension_ui_request 4 种 → 编辑器面板 → pi.reply）
-- 会话面板：SessionStore(SessionInfo/两级 IO)、列表/新建/改名/切换/克隆分叉/删除/导出/导入、
-  `replay()`（读文件→ChatState；不启动 pi）、`applyPendingSession()`、`pushTitle()`、`reloadPi`、`changeCwd`
-- 会话名读取修复：全文流式扫描（旧版只读尾巴 16KB 读不到长会话名字）+ 最新 session_info 语义(含清空)
-- 状态：PiClient 缓存 get_state 回执(`getStateSnapshot()`)，ChatStatus 读缓存+事件增量（不再二次探测）
-- 测试设施 + 32 用例（含本地模型端到端）
+### 已完成 ✅（0.0.17 + 未提交改动）
 
-**未完成 ⬜**
-- ⑤ 设置面板：`view/settings/*` 已迁移未接线；`openSettings/reloadSettings/saveSettings/addApiKey/removeAuth`；用到 `pi/auth.ts`、`settings-schema.ts`
-- ⑥ 技能面板：`view/skills/*`；`openSkills`；`skillInsert/skillAsCommand/...` 面板私有通道
-- ⑦ 自由按钮容器 + 命令配置页：`railCommands` 推送(`view/command/store.ts` readCommands + icon data URI)、
-  `view/command/index.ts`(CommandPanel) + `host.ts`、`commandRun` 串行收集参数（旧 main 的 localTasks 逻辑）
-- ⑧ 完整历史面板(`view/history/*` + `showFullHistory` 目前是提示占位)、
-  `openInEditor`/`openCompaction`（`view/chat/editor-open.ts` + `virtual-docs.ts` + `patch-reverse.ts`）、
-  `walkthrough/`(index 610 行待拆) 接线
-- 小项：`cmdSummary`（bash 摘要，`view/chat/cmd-summary.ts` 未接）、`pi-bridge:` 内部请求(vs_symbols/vs_hover…)、
-  `entry_appended(compaction)` 触发重放、`extension_ui_request` 的 setStatus 等
-- ⑨ 提案：`in-pi/index.ts` 打包 `dist/in-pi/index.mjs` + 启动参数挂载、`view/proposal-comments.ts`、
-  `proposalAction` 等；**提案功能本身待与用户设计**（用户说设计定稿后再写）
+- ① 侧栏 chat：发消息(忙时 steer)/中断/压缩/斜杠补全/模型+思考/通知/重载/改 cwd/ready/主题/webviewLog
+- ② 调试板：折叠规则修复(支持 type / type:path / type:path=value)+热重载；enabled=false 提示；showDebug 不启 pi
+- ③ 交互面板：select/confirm/input/editor → pi.reply；本地答复分流（命令独立窗口参数收集用）
+- ④ 会话面板：列表/新建/改名/切换/克隆分叉/删除/导出/导入/replay/applyPendingSession/pushTitle/标题修复/cwd 显示(~+中间省略)
+  - **切会话时 AI 正在工作**：模态警告「切换会中断当前对话」；确认→abort + 等 agent_settled→切换；取消不动
+  - 标题跟随界面显示的会话(renderedFile)不是 pi 旧缓存；`newSession`/`changeCwd` clearCurrent
+- ⑤ 设置面板：全接线（openSettings/save/reload/addKey/removeKey；sessionDir 变化刷新会话根；style 热刷新）
+- ⑥ 技能面板：全接线（openSkills / 7 个消息 / closeAfterAction / 配置变化重扫 / showSkills）
+- ⑦ 自由按钮容器 + 配置页：railCommands 推送(ready/配置变化/增删改)、controller/icons/params、
+  5 个消息、commandRun(无参/固定值/串行/独立窗口)、icon 物化与兜底、父约束二次校验
+  - 最近修复：子命令编辑/新建时**不再显示「收纳器」选项**、`edit(id)` 带 parent（修保存变新增顶层 bug）；
+    固定值字段**不收集 label**（前端隐藏+校验跳过+保存清空；后端 normalizeField 也清）
+- ⑧ 已做部分：
+  - bash 工具块：`toolEnd.args = { args }` 形状修复；命令行 cwd 提示符 + 多行命令按行拆；
+    ANSI 渲染(ansi.ts)；统一行序列折叠(applyBashFold，头 head/尾 tail 只应用一次)；输出前绿色 `>>>>>` 分隔行
+  - 思考气泡：整块/整行可点折叠(enableBlockToggle)；内容 Markdown 渲染(流式/重放/封尾)；
+    间距收紧；「已思考」行加横线；.bubble pre-wrap 不再继承进 .md（修列表嵌套间距过大）
+  - 电池：pub-type 增加 modelLimits；model-limits 读 models.json+models-store.json；ready/reload/cwd 重推；
+    前端接回 modelLimits；totalTokens 兜底；**modelInfo 在 webview 重建时 force 重发**（修“模型/思考不见了”）
+  - cmdSummary：实时/重放/快照重建三路；解析前剥 heredoc；失败落 debug+兜底；结果缓存
+- 配置体系（0.0.17）：描述全部精简(70→当前 65 项? 实际以 package.json 为准)、代码生成脚本 + drift 检查；
+  `piAgentDir` 真正接入（currentAgentDir + 子进程 env）；新增 toolFontSize/inputFontSize/inputPadding；
+  8 个 gap 合并为 `pi-bridge.style.gapRules`（`A>B:px`，对象 user/text/thinking/tool/compaction/*）
+- 系统通知：`pi-bridge.notice.onAgentDone` = off/vscode/system（默认 system）；`pi/notify.ts`；
+  agent_settled 且 !aborted 时触发
+- 压缩上下文（B22/B46）审计修复：
+  - `entry_appended(compaction)` 落盘 → `SessionController.rebuildAfterCompaction()`：reset + 从文件重放（摘要气泡 + 保留段）+ 清通知 + 推 snapshot（旧代码缺失导致压缩后界面与 pi 上下文脱节）
+  - `readSessionFile` 按 parentId 活跃路径重建（不再线性混入被丢弃分支）；压缩边界用全量条目 id 定位（修 `firstKeptEntryId` 指向 model_change 等元数据条目时定位失败）；raw 模式无压缩不再误标 compacted；指针失效仍安全回落全量显示
+  - 真实带分支 + 两次压缩的会话文件对照 pi `buildContextEntries` 口径一致（267 条）
+- 测试：108 个用例全绿（node:test + esbuild + vscode-stub）
+
+### 未完成 ⬜
+
+- ⑧ 剩余：
+  - 完整历史面板 `showFullHistory`（现在是提示占位；`view/history/*` 已迁移未接）
+  - `openInEditor` / `openCompaction`（`view/chat/editor-open.ts` + `virtual-docs.ts` + `patch-reverse.ts` 未接）
+  - walkthrough / tour-player 接线（`view/walkthrough/*`，index 610 行待拆）
+  - `pi-bridge:` 内部请求（vs_symbols / vs_hover …，旧 main 有，交互面板 + in-pi 配合）
+- ⑨ in-pi 扩展：打包 `dist/in-pi/index.mjs` + 启动参数挂载、提案存储/编辑器 UI/接受拒绝/自动继续、
+  `view/proposal-comments.ts`（546 行）、`entry_appended(custom: vs-proposal/vs-answer/vs-tour)` —— **先和用户设计再写**
 - 大文件待拆：`view/walkthrough/index.ts` 610、`view/proposal-comments.ts` 546、`in-pi/index.ts` 456
+- 旧仓有、新仓未接的小项可对照旧 `src/main.ts` 搜索
+
+### 最近未提交改动（相对 0.0.17）
+
+- 命令配置页：子命令无「收纳器」选项 + `edit` 带 parent + 保存回 children；固定值不收集 label
+- `ChatStatus` force 重发 modelInfo（webview 重建不再丢模型/思考按钮）+ chat-status 测试
+- 切会话时 AI 工作中：警告→abort→等空闲→切（session actions/controller + chatHost.isBusy）+ 测试
+- 系统通知 `pi-bridge.notice.onAgentDone` + `pi/notify.ts` + 测试（package.json 已 gen:settings）
+- 压缩审计修复：`rebuildAfterCompaction` + `session-file.ts` 活跃路径/边界修正 + 测试
 
 ---
 
 ## 4. 常用命令 / 验证
 
-- `npm run compile` — 全量（8 步：先 `check:settings`，必须全绿）
-- `npm run gen:settings` — 改了 `package.json` 的 `contributes.configuration` 后**必须跑**（生成 `pub-type/vs-settings-type.d.ts` + `src/types/vs-settings.ts`）；`compile` 第一步会跑 `check:settings` 拦住忘记重新生成的情况
-- `npm test` / `node scripts/test/run.mjs [文件名过滤]` — 单测（node:test；esbuild 打包到 dist/test；
-  `vscode` 在测试里被 alias 到 `scripts/test/vscode-stub.ts`，用 `setConfig("pi-bridge","键",值)` + `vsSettings.refresh()` 注入配置）
+- `npm run compile` — 全量 8 步（第一步 `check:settings`），必须全绿
+- `npm run gen:settings` — 改 package.json 配置后必须跑（生成 `pub-type/vs-settings-type.d.ts` + `src/types/vs-settings.ts`）
+- `npm test` / `node scripts/test/run.mjs [过滤]` — 单测（vscode 被 alias 到 `scripts/test/vscode-stub.ts`；
+  用 `setConfig("pi-bridge","键",值)` + `vsSettings.refresh()`；`setWarningAnswer`/`setInputAnswer`/`setQuickPickAnswer`）
+- `npm run pack` — 编译 + vsce package + codium 卸载旧版 + --force 安装（用户编辑器是 **codium**；
+  装完要**完全退出重开**，不能只 reload）
+- 调试数据/截图：`test_date/` 取时间戳最新；最近一次调试导出 `pi-debug-20261220-141130.json`
+- 本地模型集成测试：`--no-session --no-extensions --no-tools --provider local-model --model local-model`（127.0.0.1:8080，不可达自动 skip）
 
 ## 5. 用户偏好（协作）
 
-- 用中文；讨论框架/设计优先于赶功能；**该反驳就反驳**（不要盲从），按"框架优雅性"做判断并说理由
-- 每块里程碑做完给他验收（F5 或点按钮）；每块先补测试
-- 类型系统改动要跟他对齐；他讨厌 `as`、重复定义、可选字段滥用、静默失败
-- 喜欢 `switch` 穷尽性 > 表驱动；喜欢单文件小而清晰
-- 旧仓代码可以复制过来先跑通再重构，但**不要丢进度、不要屎山**
-- 提案（proposal/评论/vs_write）是最后的标志性里程碑，设计要先聊
+- 中文；讨论框架/第一性原理优先；该反驳就反驳，给出理由与多级方案
+- 每块里程碑做完让他验收；有影响架构/行为的取舍先问
+- 讨厌：`as`、重复类型、`?` 滥用于内部字段、静默失败、写死魔数、注释里长篇大论
+- 喜欢：配置化/规则化（如 gapRules/toolFold）、等价默认值、复用现成逻辑而不是造轮子
+- 发现 bug 现象会直接丢日志/截图（截图在 test_date/ 最新）让你自己查根因
+- 提案功能是最后大块，**先跟他聊设计**再写

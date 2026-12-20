@@ -9,6 +9,7 @@ export interface SettingTypeMap {
   "pi-bridge.style.noticeFontSize": number;
   "pi-bridge.style.noticeItemPadding": string;
   "pi-bridge.style.noticeAutoOpen": boolean;
+  "pi-bridge.notice.onAgentDone": "off" | "vscode" | "system";
   "pi-bridge.style.sessionTitleWidth": number;
   "pi-bridge.style.appToolbarHeight": number;
   "pi-bridge.style.topBarHeight": number;
@@ -78,6 +79,7 @@ export interface SettingDefaultMap {
   "pi-bridge.style.noticeFontSize": 12;
   "pi-bridge.style.noticeItemPadding": "6px 8px 6px 10px";
   "pi-bridge.style.noticeAutoOpen": false;
+  "pi-bridge.notice.onAgentDone": "system";
   "pi-bridge.style.sessionTitleWidth": 160;
   "pi-bridge.style.appToolbarHeight": 36;
   "pi-bridge.style.topBarHeight": 26;

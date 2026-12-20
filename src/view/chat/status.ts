@@ -57,20 +57,21 @@ export class ChatStatus {
 
     /**
      * 用 pi 握手缓存的 get_state 初始化并推一次
+     * @param force webview 重建时强制重发(值没变也要发, 否则新页面永远收不到)
      * @returns 缓存未就绪(握手还没完成) → false
      */
-    syncFromPi(): boolean {
+    syncFromPi(force = false): boolean {
         const st = this.pi.getStateSnapshot();
         if (!st) return false;
-        this.setState(st.model?.id ?? "", st.model?.provider ?? "", st.thinkingLevel);
+        this.setState(st.model?.id ?? "", st.model?.provider ?? "", st.thinkingLevel, force);
         return true;
     }
 
     /** pi 未启动时: 显示 settings.json 的默认值(不拉起 pi) */
-    pushDefaults(): void {
+    pushDefaults(force = false): void {
         const d = readPiDefaults();
         if (!d.model && !d.thinkingLevel) return;
-        this.setState(d.model ?? "", d.provider ?? "", toThinkingLevel(d.thinkingLevel));
+        this.setState(d.model ?? "", d.provider ?? "", toThinkingLevel(d.thinkingLevel), force);
     }
 
     /** pi 事件 → 增量更新(只处理会改变这两个字段的事件) */
@@ -92,9 +93,15 @@ export class ChatStatus {
         this.setState(this.model, this.provider, level);
     }
 
-    /** 值变了才推 modelInfo */
-    private setState(model: string, provider: string, level: ThinkingLevel | null): void {
-        if (this.model === model && this.provider === provider && this.thinkingLevel === level) return;
+    /** 值变了才推 modelInfo(force = webview 重建时不管变没变都推) */
+    private setState(
+        model: string,
+        provider: string,
+        level: ThinkingLevel | null,
+        force = false,
+    ): void {
+        const changed = this.model !== model || this.provider !== provider || this.thinkingLevel !== level;
+        if (!changed && !force) return;
         this.model = model;
         this.provider = provider;
         this.thinkingLevel = level;

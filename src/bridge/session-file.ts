@@ -44,54 +44,124 @@ export interface SessionFileData {
     live: SessionLiveState;
 }
 
-/** 一条已读入的条目(裁剪需要按 id 定位 所以不能边读边丢)*/
+/** 一条已读入的条目(裁剪需要按 id 定位 所以不能边读边丢) */
 interface Entry {
     id?: string;
-    kind: "message" | "compaction";
+    parentId?: string | null;
+    kind: "message" | "compaction" | "meta";
     /** kind=message */
     msg?: ReplayMessage;
     /** kind=compaction */
     comp?: CompactionInfo;
-    /** kind=compaction:保留起点(第一条不压的条目 id)*/
+    /** kind=compaction:保留起点(第一条不压的条目 id) */
     firstKeptEntryId?: string;
+    /** 活状态(来自 model_change / thinking_level_change / assistant 消息) */
+    model?: string;
+    provider?: string;
+    thinkingLevel?: string;
 }
 
 /**
- * B46:压缩裁剪
- *
- * [pi 怎么做的](源码 session-manager.js 的 buildContextEntries)
- *   · 压缩条目[自己变成一条消息](即那条摘要)
- *   · 只看[最新那个]compaction(老的贡献为空 等于不存在)
- *   · 保留范围 = [firstKeptEntryId ... 末尾] 它之前的统统丢弃
- *   每次压缩的输入 = 上一次的摘要 + 新增对话 ⇒ 老摘要[已被吸收]进新摘要
- *      (这就是用户说的"嵌套"消费时它塌缩成一层 )
- *
- * [我们照着做]:渲染时也只显示[最新]的压缩气泡 它之前的消息不渲染
- *   (用户明确要求:与其显示一堆内容重复的摘要 不如只显示一个 )
- *
- * 安全原则:指针找不到 ⇒ [从 0 开始]⇒ 宁可多显示也不丢内容
+ * 活跃路径: 会话文件是棵树(parentId 链), 只有从[当前叶子]往根的那一串
+ * 才是 pi 实际看到的上下文(被重走/丢弃的分支还在文件里但不算数)
+ *   · 叶子 = 最后一条带 id 的记录(pi 的 leafId 语义; 尾部无 id 的 session_info 不算)
+ *   · 老文件没有 parentId 链 → 回落线性(与旧行为一致)
  */
-function applyCompaction(entries: Entry[]): ReplayMessage[] {
-    let last: Entry | null = null;
-    for (const e of entries) {
-        if (e.kind === "compaction" && e.comp) last = e;
+function activePath(entries: Entry[]): Entry[] {
+    const withId = entries.filter((e): e is Entry & { id: string } => typeof e.id === "string");
+    if (withId.length === 0) return entries;
+    const hasParentLink = withId.some((e) => typeof e.parentId === "string" && e.parentId);
+    if (!hasParentLink) return entries;
+    const byId = new Map<string, Entry & { id: string }>();
+    for (const e of withId) byId.set(e.id, e);
+    const path: Entry[] = [];
+    const seen = new Set<string>();
+    let cur: Entry | undefined = withId[withId.length - 1];
+    while (cur) {
+        if (cur.id) {
+            if (seen.has(cur.id)) break;
+            seen.add(cur.id);
+        }
+        path.push(cur);
+        const pid: string | null | undefined = cur.parentId;
+        const next: Entry | undefined = typeof pid === "string" && pid ? byId.get(pid) : undefined;
+        cur = next;
     }
+    path.reverse();
+    return path;
+}
 
-    const out: ReplayMessage[] = [];
-    if (!last) {
-        for (const e of entries) if (e.kind === "message" && e.msg) out.push(e.msg);
-        return out;
+/** 活跃路径上[最新]那个压缩条目的下标(没有 → -1) */
+function latestCompactionIndex(path: Entry[]): number {
+    for (let i = path.length - 1; i >= 0; i--) {
+        const e = path[i];
+        if (e.kind === "compaction" && e.comp) return i;
     }
+    return -1;
+}
 
+/**
+ * 保留起点在路径上的下标
+ *   ⚠️ 必须用[全量条目]找 id: firstKeptEntryId 可能指向 model_change /
+ *      thinking_level_change 这类没有消息正文的元数据条目(pi 的 findCutPoint 会)
+ *   · 找不到 / 位置异常 → 返回 -1 ⇒ 调用方安全回落(宁可多显示, 不丢内容)
+ */
+function boundaryIndex(path: Entry[], comp: Entry, compIdx: number): number {
+    if (!comp.firstKeptEntryId) return -1;
+    const at = path.findIndex((e) => e.id === comp.firstKeptEntryId);
+    return at >= 0 && at < compIdx ? at : -1;
+}
+
+/**
+ * B46:压缩裁剪(与 pi 的 buildContextEntries 语义对齐)
+ *   · 只看[最新那个] compaction(老的贡献为空 等于不存在)
+ *   · 保留范围 = [firstKeptEntryId ... 末尾](compaction 自己变成最前那条摘要)
+ *   每次压缩的输入 = 上一次的摘要 + 新增对话 ⇒ 老摘要[已被吸收]进新摘要
+ *
+ * 安全原则:指针找不到 ⇒ 从 0 开始 ⇒ 宁可多显示也不丢内容
+ */
+function applyCompaction(path: Entry[]): ReplayMessage[] {
+    const compIdx = latestCompactionIndex(path);
+    if (compIdx < 0) {
+        return path.filter((e) => e.kind === "message" && e.msg).flatMap((e) => (e.msg ? [e.msg] : []));
+    }
+    const comp = path[compIdx];
     // 压缩气泡排在最前(它代表"这之前的一切")
-    out.push({ role: "__compaction", compaction: last.comp });
-
-    const at = last.firstKeptEntryId ? entries.findIndex((e) => e.id === last!.firstKeptEntryId) : -1;
-    for (let i = at >= 0 ? at : 0; i < entries.length; i++) {
-        const e = entries[i];
+    const out: ReplayMessage[] = [{ role: "__compaction", compaction: comp.comp }];
+    const at = boundaryIndex(path, comp, compIdx);
+    const start = at >= 0 ? at : 0;
+    for (let i = start; i < path.length; i++) {
+        if (i === compIdx) continue; // 摘要已排最前
+        const e = path[i];
         if (e.kind === "message" && e.msg) out.push(e.msg);
     }
     return out;
+}
+
+/**
+ * B45:完整历史(raw)模式 - 全都放出来 但标注"哪些已经被压掉了"
+ *   边界 = 最新压缩的 firstKeptEntryId; 它之前的条目标 compacted:true
+ *   (没有压缩 ⇒ 全都不算已压缩)
+ */
+function rawMessages(path: Entry[]): ReplayMessage[] {
+    const compIdx = latestCompactionIndex(path);
+    let boundary = 0;
+    if (compIdx >= 0) {
+        const at = boundaryIndex(path, path[compIdx], compIdx);
+        boundary = at >= 0 ? at : 0;
+    }
+    const all: ReplayMessage[] = [];
+    for (let i = 0; i < path.length; i++) {
+        const e = path[i];
+        const compacted = i < boundary;
+        if (e.kind === "compaction" && e.comp) {
+            all.push({ role: "__compaction", compaction: e.comp, compacted });
+        } else if (e.kind === "message" && e.msg) {
+            // 不污染原对象(它可能被别处引用) ⇒ 浅拷贝加标记
+            all.push(compacted ? { ...e.msg, compacted: true } : e.msg);
+        }
+    }
+    return all;
 }
 
 /**
@@ -110,8 +180,10 @@ export interface ReadOptions {
 
 export function readSessionFile(filePath: string, opts?: ReadOptions): SessionFileData {
     const live: SessionLiveState = { records: 0 };
-    /** 先按[文件顺序]收下条目(裁剪要看 id 所以不能边读边丢) */
+    /** 先按[文件顺序]收下全部条目(裁剪/找路径要看 id 所以不能边读边丢) */
     const entries: Entry[] = [];
+    /** 无 id 的 session_info(改名)单独记: 最新一条生效 */
+    let latestName: string | undefined;
 
     let raw: string;
     try {
@@ -132,18 +204,34 @@ export function readSessionFile(filePath: string, opts?: ReadOptions): SessionFi
         live.records++;
         const type = rec.type;
         const id = typeof rec.id === "string" ? rec.id : undefined;
+        const parentId =
+            typeof rec.parentId === "string" || rec.parentId === null ? rec.parentId : undefined;
 
         if (type === "message") {
             const m = rec.message;
             if (m && typeof m === "object") {
-                entries.push({ id, kind: "message", msg: m as ReplayMessage });
-                // 顺手更新"活状态"(assistant 消息自带 model / thinkingLevel)
-                const mm = m as { role?: unknown; model?: unknown; provider?: unknown; thinkingLevel?: unknown };
-                if (mm.role === "assistant") {
-                    if (typeof mm.model === "string") live.model = mm.model;
-                    if (typeof mm.provider === "string") live.provider = mm.provider;
-                    if (typeof mm.thinkingLevel === "string") live.thinkingLevel = mm.thinkingLevel;
-                }
+                const msg = m as ReplayMessage;
+                const mm = m as {
+                    role?: unknown;
+                    model?: unknown;
+                    provider?: unknown;
+                    thinkingLevel?: unknown;
+                };
+                entries.push({
+                    id,
+                    parentId,
+                    kind: "message",
+                    msg,
+                    model: mm.role === "assistant" && typeof mm.model === "string" ? mm.model : undefined,
+                    provider: mm.role === "assistant" && typeof mm.provider === "string" ? mm.provider : undefined,
+                    thinkingLevel:
+                        mm.role === "assistant" && typeof mm.thinkingLevel === "string"
+                            ? mm.thinkingLevel
+                            : undefined,
+                });
+            } else if (id) {
+                // 畸形消息也要占位(否则 parentId 链会断)
+                entries.push({ id, parentId, kind: "meta" });
             }
             continue;
         }
@@ -153,6 +241,7 @@ export function readSessionFile(filePath: string, opts?: ReadOptions): SessionFi
             if (typeof rec.summary === "string" && rec.summary) {
                 entries.push({
                     id,
+                    parentId,
                     kind: "compaction",
                     firstKeptEntryId: typeof rec.firstKeptEntryId === "string" ? rec.firstKeptEntryId : undefined,
                     comp: {
@@ -161,56 +250,42 @@ export function readSessionFile(filePath: string, opts?: ReadOptions): SessionFi
                         time: typeof rec.timestamp === "string" ? rec.timestamp : undefined,
                     },
                 });
+            } else if (id) {
+                entries.push({ id, parentId, kind: "meta" });
             }
             continue;
         }
 
-        // ── 其余事件型:只挑我们关心的几个 ──
-        if (type === "model_change") {
-            if (typeof rec.modelId === "string") live.model = rec.modelId;
-            if (typeof rec.provider === "string") live.provider = rec.provider;
-        } else if (type === "thinking_level_change") {
-            if (typeof rec.thinkingLevel === "string") live.thinkingLevel = rec.thinkingLevel;
-        } else if (type === "session_info") {
-            // 最新一条生效; 空 = 显式清空(与 pi 官方 buildSessionInfo 一致)
+        // ── 其余记录: session_info(无 id) / 带 id 的元数据 ──
+        if (type === "session_info") {
             const nm = typeof rec.name === "string" ? rec.name.trim() : "";
-            live.name = nm || undefined;
-        } else if (type === "session") {
+            latestName = nm || undefined;
+            continue;
+        }
+        if (type === "session") {
             if (typeof rec.cwd === "string") live.cwd = rec.cwd;
+            continue;
         }
+        if (!id) continue; // 其它无 id 记录不参与路径
+        const e: Entry = { id, parentId, kind: "meta" };
+        if (type === "model_change") {
+            if (typeof rec.modelId === "string") e.model = rec.modelId;
+            if (typeof rec.provider === "string") e.provider = rec.provider;
+        } else if (type === "thinking_level_change") {
+            if (typeof rec.thinkingLevel === "string") e.thinkingLevel = rec.thinkingLevel;
+        }
+        entries.push(e);
     }
 
-    if (opts?.raw) {
-        // B45:raw 模式 - 全都放出来 但标注"哪些已经被压掉了"
-        //
-        // [怎么算]跟 pi 的语义对齐(见 applyCompaction 的注释):
-        //   最后一个 compaction 的 firstKeptEntryId ⇒ 它[之前]的消息都已被压缩
-        //   之前的那些老 compaction 事件本身[也算](它们的内容已被新摘要吸收 )
-        //
-        // 为什么要标:完整历史面板是"看档案"得让用户一眼看出
-        //   "从哪儿开始,pi 已经不记得原文了"(那之后才是它真读得到的 )
-        let boundary = entries.length; // 未压缩起点(默认:全都算已压缩)
-        for (let i = entries.length - 1; i >= 0; i--) {
-            const e = entries[i];
-            if (e.kind === "compaction" && e.firstKeptEntryId) {
-                const at = entries.findIndex((x) => x.id === e.firstKeptEntryId);
-                boundary = at >= 0 ? at : 0;
-                break;
-            }
-        }
+    const path = activePath(entries);
 
-        const all: ReplayMessage[] = [];
-        for (let i = 0; i < entries.length; i++) {
-            const e = entries[i];
-            const compacted = i < boundary;
-            if (e.kind === "compaction" && e.comp) {
-                all.push({ role: "__compaction", compaction: e.comp, compacted });
-            } else if (e.kind === "message" && e.msg) {
-                // 不污染原对象(它可能被别处引用 )⇒ 浅拷贝加标记
-                all.push(compacted ? { ...e.msg, compacted: true } : e.msg);
-            }
-        }
-        return { messages: all, live };
+    // 活状态(模型/思考): 只跟[活跃路径]走(被丢弃分支的切换不算数)
+    for (const e of path) {
+        if (e.model !== undefined) live.model = e.model;
+        if (e.provider !== undefined) live.provider = e.provider;
+        if (e.thinkingLevel !== undefined) live.thinkingLevel = e.thinkingLevel;
     }
-    return { messages: applyCompaction(entries), live };
+    if (latestName !== undefined) live.name = latestName;
+
+    return { messages: opts?.raw ? rawMessages(path) : applyCompaction(path), live };
 }

@@ -62,6 +62,8 @@ export interface SessionActionsDeps {
     pushTitle: (overrideName?: string) => Promise<void>;
     /** 回到空会话(新建): 清掉"界面正在显示哪个文件"与待生效参数 */
     clearCurrent: () => void;
+    /** agent 是否正在工作(切会话前要警告并中断当前一轮) */
+    isAgentBusy: () => boolean;
     /**
      * B46:改"待生效的会话参数"(纯变量 不碰 pi )
      *
@@ -252,8 +254,6 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
      *     (cwd 是启动参数 → 必须重启子进程才能变 )
      */
     const switchTo = async (sessionPath: string): Promise<void> => {
-        // B35:绘画面板「点了就关」(同 newSession )
-        deps.closePanelAfterAction();
         const entries = await sessionStore.listEntries();
         const info = entries.find((s) => s.path === sessionPath);
         if (!info) {
@@ -264,6 +264,38 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
             void vscode.window.showErrorMessage(`该会话文件有问题:${info.broken}`);
             return;
         }
+
+        // AI 正在工作: 切会话会中断当前对话 → 先弹模态确认, 确认后先中断再切
+        //   (不中断的话 pi 还在旧会话上跑, 后续流式事件会灌进新会话界面)
+        if (deps.isAgentBusy()) {
+            const pick = await vscode.window.showWarningMessage(
+                "AI 正在工作，切换会话会中断当前对话",
+                {
+                    modal: true,
+                    detail: "继续操作会先中断当前正在进行的回复，然后切换到所选会话。",
+                },
+                "中断并切换",
+            );
+            if (pick !== "中断并切换") {
+                log.info("切换会话: AI 正在工作, 用户取消了切换");
+                return;
+            }
+            try {
+                await pi.send({ type: "abort" });
+                // 等这一轮真正结束(agent_settled 会把 busy 翻回去)再切,
+                // 否则迟到的 message_end 等事件会落到新会话界面上
+                const deadline = Date.now() + 3000;
+                while (deps.isAgentBusy() && Date.now() < deadline) {
+                    await new Promise((r) => setTimeout(r, 50));
+                }
+                log.info("切换会话前已中断当前工作");
+            } catch (err) {
+                log.warn(`切换会话前中断失败: ${toErrorMessage(err)}`);
+            }
+        }
+
+        // B35:绘画面板「点了就关」(同 newSession )
+        deps.closePanelAfterAction();
 
         try {
             // B46:切换会话 = [只改一个参数]完全不碰 pi

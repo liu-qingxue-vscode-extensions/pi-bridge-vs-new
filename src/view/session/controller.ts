@@ -41,6 +41,8 @@ export interface SessionControllerDeps {
     focusChatInput: () => void;
     /** 打开/切到会话面板(来自 panel-switch, 负责与设置/技能互斥) */
     showPanel: () => void;
+    /** agent 是否正在工作(切会话前要确认并中断) */
+    isAgentBusy: () => boolean;
 }
 
 export class SessionController implements vscode.Disposable {
@@ -72,6 +74,7 @@ export class SessionController implements vscode.Disposable {
             pushTitle: (overrideName?: string) => this.pushTitle(overrideName),
             setPendingSession: (p: string | null) => this.store.setPendingSession(p),
             clearCurrent: () => this.clearCurrent(),
+            isAgentBusy: () => this.deps.isAgentBusy(),
             // 完整历史面板是 ⑧, 还没接 → 明确提示, 不静默
             showFullHistory: (sessionPath: string) => {
                 log.warn(`完整历史面板尚未接入(⑧): ${compactHome(sessionPath)}`);
@@ -225,6 +228,43 @@ export class SessionController implements vscode.Disposable {
         for (const patch of messagesToPatches(messages)) this.deps.chatState.apply(patch);
         // 历史里的 bash 调用 → 命令摘要(前端 cmdCache 靠它显示摘要行)
         void pushCmdSummaries(bashCallsOfMessages(messages), this.deps.postChat);
+    }
+
+    /**
+     * 压缩条目落盘(entry_appended compaction) ⇒ 重建会话界面
+     *
+     * [为什么必须重建]
+     *   压缩把"此刻之前的一切"变成了摘要(pi 的上下文里旧消息已经没了)
+     *   界面还停在压缩前的样子 → 与 pi 的实际上下文脱节
+     *   重建后只剩: 最前一个压缩摘要气泡 + 保留段消息
+     *
+     * [零子进程] 优先用 renderedFile; 不知道路径且 pi 已启动时问一次 get_state
+     *   (此时 pi 必然已启动 —— 压缩事件就是它发的, 不算冷启动)
+     */
+    async rebuildAfterCompaction(): Promise<void> {
+        let file = this.store.getRenderedFile() ?? this.deps.pi.getStateSnapshot()?.sessionFile ?? null;
+        if (!file && this.deps.pi.isStarted()) {
+            try {
+                const r = await this.deps.pi.send({ type: "get_state" });
+                if (r.success && r.command === "get_state") file = r.data.sessionFile ?? null;
+            } catch (err) {
+                log.warn(`压缩重建取会话路径失败: ${errText(err)}`);
+            }
+        }
+        if (!file || !fs.existsSync(file)) {
+            log.warn(
+                `压缩完成但找不到会话文件(界面无法塌缩, 重开会话可恢复): ` +
+                    `${file ? compactHome(file) : "无路径"}`,
+            );
+            return;
+        }
+        this.store.setRenderedFile(file);
+        log.info(`压缩落盘 ⇒ 重建会话界面: ${compactHome(file)}`);
+        this.deps.chatState.reset();
+        await this.replay(file);
+        this.deps.chatState.clearNotices();
+        this.deps.postChat("noticesCleared", true);
+        this.deps.postChat("snapshot", this.deps.chatState.snapshot());
     }
 
     /** 打开会话顺手回写名字/轮次缓存(越用越准, 省一次点刷新) */

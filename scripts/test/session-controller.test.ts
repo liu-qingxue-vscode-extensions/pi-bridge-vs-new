@@ -42,6 +42,7 @@ const controller = new SessionController({
     postChat: (kind, payload) => posted.push({ kind, payload }),
     focusChatInput: () => {},
     showPanel: () => {},
+    isAgentBusy: () => false,
 });
 
 test("replay(读文件) → ChatState 还原气泡", async () => {
@@ -99,6 +100,53 @@ test("pushTitle: 跟随界面显示的会话(renderedFile), 而不是 pi 的旧�
     await controller.replay(unnamed);
     await controller.pushTitle();
     assert.equal((posted.at(-1) as { payload: string }).payload, "后来才起的名字");
+});
+
+test("rebuildAfterCompaction: 压缩落盘后界面塌缩成 摘要+保留段, 且不拉起 pi", async () => {
+    const compacted = path.join(tmpDir, "2026-01-04_compacted.jsonl");
+    const before = [
+        JSON.stringify({ type: "session", id: "s4", cwd: tmpDir }),
+        JSON.stringify({ type: "message", id: "u1", parentId: null, message: { role: "user", content: "旧问题" } }),
+        JSON.stringify({
+            type: "message",
+            id: "a1",
+            parentId: "u1",
+            message: { role: "assistant", content: [{ type: "text", text: "旧回答" }], stopReason: "stop" },
+        }),
+        JSON.stringify({ type: "message", id: "u2", parentId: "a1", message: { role: "user", content: "保留问题" } }),
+    ];
+    fs.writeFileSync(compacted, before.join("\n"), "utf8");
+    // 界面先显示压缩前的样子(旧气泡都在)
+    chatState.reset();
+    await controller.replay(compacted);
+    assert.equal(chatState.snapshot().bubbles.length, 3);
+
+    // 模拟 pi 压缩完成: 往会话文件追加一条 compaction 记录
+    fs.appendFileSync(
+        compacted,
+        "\n" +
+            JSON.stringify({
+                type: "compaction",
+                id: "c1",
+                parentId: "u2",
+                summary: "压缩摘要",
+                firstKeptEntryId: "u2",
+                tokensBefore: 888,
+            }),
+        "utf8",
+    );
+    posted.length = 0;
+
+    await controller.rebuildAfterCompaction();
+
+    const bubbles = chatState.snapshot().bubbles;
+    assert.equal(bubbles.length, 2, "摘要气泡 + 保留段");
+    assert.equal(bubbles[0].role, "compaction");
+    assert.equal(bubbles[1].role, "user");
+    assert.equal(bubbles[1].blocks[0].text, "保留问题");
+    assert.ok(posted.some((p) => p.kind === "snapshot"), "要推全量快照(前端旧 DOM 才会被替换)");
+    assert.ok(posted.some((p) => p.kind === "noticesCleared"), "压缩后清空通知");
+    assert.equal(pi.isStarted(), false, "压缩重建必须零子进程");
 });
 
 test("clearCurrent: 回到空会话后 pushTitle 不再推旧会话名", async () => {

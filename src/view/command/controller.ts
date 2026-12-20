@@ -18,6 +18,7 @@ import {
     buildCommandLine,
     collectIcons,
     findCommand,
+    findParentCommand,
     moveCommand,
     needsInput,
     normalizeItem,
@@ -106,14 +107,30 @@ export class CommandController {
         );
     }
 
-    /** 侧栏「编辑...」:递归找到条目(子按钮也能改) */
+    /** 侧栏「编辑...」:递归找到条目(子按钮也能改)
+     *  子按钮必须带上 parent(宿主据此锁住类型/命令, 保存时写回收纳器 children) */
     edit(id: string): void {
-        const item = findCommand(readCommands(), id);
+        const items = readCommands();
+        const item = findCommand(items, id);
         if (!item) {
             log.warn(`编辑按钮: 找不到 ${id}`);
             return;
         }
-        this.panel.open({ ...item }, false);
+        const parent = findParentCommand(items, id);
+        this.panel.open(
+            parent
+                ? {
+                    ...item,
+                    parent: {
+                        id: parent.id,
+                        label: parent.label,
+                        command: parent.command,
+                        lockCommand: parent.lockCommand === true,
+                    },
+                }
+                : { ...item },
+            false,
+        );
     }
 
     /** 侧栏「删除」:递归删 + 清理图标文件 */

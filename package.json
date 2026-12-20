@@ -129,6 +129,21 @@
             "type": "boolean",
             "default": false,
             "markdownDescription": "新通知到达时自动展开通知面板。"
+          },
+          "pi-bridge.notice.onAgentDone": {
+            "type": "string",
+            "enum": [
+              "off",
+              "vscode",
+              "system"
+            ],
+            "default": "system",
+            "enumDescriptions": [
+              "不发提醒",
+              "VS Code 内通知",
+              "系统通知（Linux 用 notify-send）"
+            ],
+            "markdownDescription": "AI 完成一轮工作时的提醒方式。"
           }
         }
       },

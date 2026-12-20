@@ -12,6 +12,7 @@ export const settingDefaults: SettingTypeMap = {
   "pi-bridge.style.noticeFontSize": 12,
   "pi-bridge.style.noticeItemPadding": "6px 8px 6px 10px",
   "pi-bridge.style.noticeAutoOpen": false,
+  "pi-bridge.notice.onAgentDone": "system",
   "pi-bridge.style.sessionTitleWidth": 160,
   "pi-bridge.style.appToolbarHeight": 36,
   "pi-bridge.style.topBarHeight": 26,

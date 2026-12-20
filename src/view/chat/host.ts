@@ -59,6 +59,11 @@ export class ChatHost {
         });
     }
 
+    /** agent 是否正在跑(会话切换等需要先中断的场景用它) */
+    isBusy(): boolean {
+        return this.busy;
+    }
+
     async handle(msg: FrontendMessage): Promise<void> {
         switch (msg.kind) {
             case "listCommands":

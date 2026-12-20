@@ -16,6 +16,7 @@ import {
     buildCommandLine,
     collectIcons,
     findCommand,
+    findParentCommand,
     moveCommand,
     normalizeItem,
     removeCommand,
@@ -49,6 +50,7 @@ test("normalizeItem: 外部形状 → 合法条目(补 id / 默认 type / 丢弃
     assert.equal((item as unknown as Record<string, unknown>).bogus, undefined);
     assert.equal(item.fields?.length, 2);
     assert.equal(item.fields?.[0].kind, "fixed");
+    assert.equal(item.fields?.[0].label, "", "固定值不保留标签");
     assert.deepEqual(item.fields?.[1].options, ["a", "b"]);
     assert.equal(item.children?.[0].id, "kid");
 
@@ -75,12 +77,14 @@ test("buildCommandLine: fixed/select/any 默认值与空值跳过", () => {
     assert.equal(buildCommandLine(item, { f3: "" }), "/dir add write");
 });
 
-test("findCommand / removeCommand / collectIcons 递归", () => {
+test("findCommand / findParentCommand / removeCommand / collectIcons 递归", () => {
     const items: CmdItem[] = [
         { id: "g", label: "组", type: "group", children: [{ id: "c", label: "子", type: "button", icon: "icons/c.png" }] },
         { id: "b", label: "按钮", type: "button", icon: "icons/b.png" },
     ];
     assert.equal(findCommand(items, "c")?.label, "子");
+    assert.equal(findParentCommand(items, "c")?.id, "g");
+    assert.equal(findParentCommand(items, "b"), undefined, "顶层条目没有父收纳器");
     const withoutG = removeCommand(items, "g");
     assert.equal(withoutG.length, 1);
     assert.deepEqual(collectIcons(findCommand(items, "g")!), ["icons/c.png"]);
@@ -220,6 +224,13 @@ test("newDraft / edit: 发 commandDraft 到配置页(含 parent 锁与 isNew)", 
     assert.equal(draftMsg.payload.isNew, false);
     assert.equal((draftMsg.payload.draft as { label: string }).label, "子按钮");
     assert.equal((draftMsg.payload.draft as { command: string }).command, "other");
+    // 编辑子按钮要带上 parent(前端据此隐藏「收纳器」选项并锁命令, 保存时写回 children)
+    assert.deepEqual((draftMsg.payload.draft as { parent: unknown }).parent, {
+        id: "g1",
+        label: "收纳器",
+        command: "dir",
+        lockCommand: true,
+    });
     panel.dispose();
 });
 
@@ -352,6 +363,25 @@ test("save(配置页): 换图标清旧图 / 子按钮父亲约束 / 取消关闭
     assert.ok(kid);
     assert.equal(kid!.type, "button");
     assert.equal(kid!.command, "dir");
+
+    // 编辑已有子按钮(带 parentId) → 更新 children 里的那一条, 不新增顶层
+    resetWebviewPanels();
+    controller.edit("c1");
+    panel = lastWebviewPanel()!;
+    const topBefore = buttonsOnDisk().length;
+    panel.emit({
+        kind: "commandSave",
+        payload: {
+            item: { id: "c1", label: "改过的子", command: "hack", type: "button" },
+            parentId: "g1",
+        },
+    });
+    await tick();
+    assert.equal(buttonsOnDisk().length, topBefore, "不能多出一个顶层按钮");
+    const g1After = buttonsOnDisk().find((x) => x.id === "g1")!;
+    const editedKid = g1After.children!.find((x) => x.id === "c1")!;
+    assert.equal(editedKid.label, "改过的子");
+    assert.equal(editedKid.command, "dir", "父收纳器强制命令锁死");
 
     // 取消 → 关面板, 不改配置
     resetWebviewPanels();
