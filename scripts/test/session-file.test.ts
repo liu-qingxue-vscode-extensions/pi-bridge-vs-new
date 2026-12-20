@@ -154,3 +154,82 @@ test("live 状态(模型/思考/名字/cwd)跟随活跃路径与最新改名", (
 test.after(() => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
 });
+
+test("会话文件里的 custom_message: 进重放(display=false 保留在消息里但渲染时跳过)", () => {
+    const f = writeSession([
+        userMsg("u1", null, "问"),
+        {
+            type: "custom_message",
+            id: "cm1",
+            parentId: "u1",
+            customType: "mode-guard-notice",
+            content: "已切到 full 模式",
+            display: true,
+            timestamp: "2026-12-20T10:50:54.222Z",
+        },
+        {
+            type: "custom_message",
+            id: "cm2",
+            parentId: "cm1",
+            customType: "hidden-notice",
+            content: "上下文注入但隐藏",
+            display: false,
+            timestamp: "2026-12-20T10:50:55.000Z",
+        },
+        asstMsg("a1", "cm2", "好的"),
+    ]);
+    const { messages } = readSessionFile(f);
+    assert.equal(messages.length, 4);
+    assert.equal(messages[1].role, "custom");
+    assert.equal(messages[1].customType, "mode-guard-notice");
+    assert.equal(messages[1].display, true);
+    assert.equal(messages[2].display, false);
+    // 模型/名字等 live 逻辑不受影响
+    assert.equal(readSessionFile(f).live.name, undefined);
+});
+
+test("压缩边界可以落在 custom_message 上(保留段含自定义消息)", () => {
+    const f = writeSession([
+        userMsg("u1", null, "旧问"),
+        asstMsg("a1", "u1", "旧答"),
+        {
+            type: "custom_message",
+            id: "cm1",
+            parentId: "a1",
+            customType: "dir-notice",
+            content: "范围提示",
+            display: true,
+            timestamp: "T",
+        },
+        asstMsg("a2", "cm1", "新答"),
+        compaction("c1", "a2", "摘要", "cm1"),
+    ]);
+    const msgs = readSessionFile(f).messages;
+    assert.equal(msgs[0].role, "__compaction");
+    assert.equal(msgs[1].role, "custom");
+    assert.equal(msgs[1].customType, "dir-notice");
+    assert.equal(msgs[2].role, "assistant");
+});
+
+test("中间带 id 的 session_info 不能打断 parentId 链(否则更早的历史会丢)", () => {
+    const f = writeSession([
+        userMsg("u0", null, "你好"),
+        { type: "session_info", id: "si1", parentId: "u0", name: "main" },
+        asstMsg("a0", "si1", "你好！"),
+        userMsg("u1", "a0", "继续"),
+        compaction("c1", "u1", "摘要", "u0"),
+    ]);
+    const raw = readSessionFile(f, { raw: true });
+    // 完整历史(raw)必须从最开头的"你好"开始(即使中间有 session_info)
+    assert.equal(raw.messages[0].role, "user");
+    assert.equal(raw.messages[0].content, "你好");
+    assert.ok(
+        raw.messages.some((m) => JSON.stringify(m.content ?? "").includes("你好！")),
+        "session_info 之后的消息也在",
+    );
+    // 压缩模式: 边界 firstKeptEntryId=u0 → 也必须能找到 u0(位于 session_info 之前)
+    const trimmed = readSessionFile(f);
+    assert.equal(trimmed.messages[0].role, "__compaction");
+    assert.equal(trimmed.messages[1].role, "user", "保留段应从 u0 开始");
+    assert.equal(trimmed.messages[1].content, "你好");
+});

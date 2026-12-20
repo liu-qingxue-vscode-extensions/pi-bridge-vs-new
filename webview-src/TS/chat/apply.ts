@@ -25,6 +25,7 @@ import { createThinkingBubble, markThinkDone } from "./thinking.js";
 // B39:fillToolBubble = 工具气泡的[唯一]填充入口(实时流 / snapshot 都走它)
 import { createToolBubble, fillToolBubble } from "./tool.js";
 import { createCompactionBubbleSnapshot, fillCompactionBubble } from "./compact-bubble.js";
+import { createCustomBubble } from "./custom-bubble.js";
 import type { CompactionData } from "./compact-bubble.js";
 import { appendStopNote, showRetryNotice } from "./notices.js";
 // 提案卡片(AI 要改代码 ⇒ 先让用户审 不是消息气泡 )
@@ -173,6 +174,15 @@ export function replaySnapshot(payload: Snapshot, opts?: { keepNotices: boolean 
                     ...blk,
                     commands: cmdCache.get(blk.toolCallId || ""),
                 });
+            } else if (blk.type === "custom") {
+                // 扩展注入的自定义消息(如模式/目录提示)
+                last = mark(
+                    createCustomBubble({
+                        customType: blk.customType ?? "custom",
+                        text: blk.text ?? "",
+                        time: blk.time,
+                    }),
+                );
             } else if (blk.type === "thinking") {
                 // 历史里的思考:也是可折叠气泡(已完成,无时长可显示)
                 if (!last || !last.classList.contains("thinking")) {
@@ -278,6 +288,12 @@ function applyPatch(patch: ApplyPatch): void {
 
         // 压缩(B22):开始/结束共用一种 patch,原地更新同一个气泡
         // B46:压缩[结果]气泡
+        case "customBubble": {
+            createCustomBubble(patch.customData);
+            ui.bubble = null;
+            return;
+        }
+
         case "compactionBubble": {
             const compId = patch.compId;
             const data: CompactionData = patch.compactionData;
@@ -289,6 +305,10 @@ function applyPatch(patch: ApplyPatch): void {
             fillCompactionBubble(el, data);
             break;
         }
+
+        case "compactedMark":
+            // 完整历史模式的区段标记:状态在宿主 ChatState, 这里只等随后的 snapshot 重画
+            return;
 
         case "compactionStart":
             showCompactionStart(patch.payload.reason);

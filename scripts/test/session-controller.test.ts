@@ -7,8 +7,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { SessionController } from "../../src/view/session/controller.js";
-import { PiClient } from "../../src/pi/client.js";
+import { PiClient, buildPiBootArgs } from "../../src/pi/client.js";
 import { ChatState } from "../../src/view/chat/state.js";
+import { AgentRuntime } from "../../src/runtime/agent-runtime.js";
+import { vsSettings } from "../../src/vs-settings.js";
+import { resetConfig, setConfig } from "./vscode-stub.js";
 
 /** 最小 ExtensionContext 替身(SessionStore 只用到 globalState) */
 const fakeContext = {
@@ -32,6 +35,11 @@ fs.writeFileSync(
 );
 
 const pi = new PiClient(tmpDir);
+const runtime = new AgentRuntime({
+    pi,
+    confirm: async () => true,
+    warn: () => {},
+});
 const chatState = new ChatState();
 const posted: Array<{ kind: string; payload?: unknown }> = [];
 const controller = new SessionController({
@@ -42,7 +50,7 @@ const controller = new SessionController({
     postChat: (kind, payload) => posted.push({ kind, payload }),
     focusChatInput: () => {},
     showPanel: () => {},
-    isAgentBusy: () => false,
+    runtime,
 });
 
 test("replay(读文件) → ChatState 还原气泡", async () => {
@@ -147,6 +155,111 @@ test("rebuildAfterCompaction: 压缩落盘后界面塌缩成 摘要+保留段, �
     assert.ok(posted.some((p) => p.kind === "snapshot"), "要推全量快照(前端旧 DOM 才会被替换)");
     assert.ok(posted.some((p) => p.kind === "noticesCleared"), "压缩后清空通知");
     assert.equal(pi.isStarted(), false, "压缩重建必须零子进程");
+});
+
+test("applyPendingSession(pi 未启动): 设置 --session 而不是拉起空会话", async () => {
+    const target = path.join(tmpDir, "2026-01-05_pending.jsonl");
+    fs.writeFileSync(
+        target,
+        [
+            JSON.stringify({ type: "session", id: "s5", cwd: tmpDir }),
+            JSON.stringify({ type: "message", id: "u1", parentId: null, message: { role: "user", content: "预览" } }),
+        ].join("\n"),
+        "utf8",
+    );
+    const view = controller as unknown as {
+        store: {
+            listEntries: () => Promise<unknown[]>;
+            setPendingSession: (p: string | null) => void;
+            getPendingSession: () => string | null;
+            getRenderedFile: () => string | null;
+        };
+    };
+    const oldList = view.store.listEntries.bind(view.store);
+    view.store.listEntries = async () => [
+        { path: target, id: "s5", cwd: tmpDir, createdAt: 1, name: "预览会话" },
+    ];
+    try {
+        view.store.setPendingSession(target);
+        await controller.applyPendingSession();
+        assert.equal(pi.isStarted(), false, "切会话不能拉起 pi");
+        assert.equal(view.store.getPendingSession(), null, "pending 要清掉");
+        assert.equal(pi.getBootSession(), target, "应把目标交给 --session 冷启动参数");
+        assert.equal(view.store.getRenderedFile(), target);
+    } finally {
+        view.store.listEntries = oldList;
+        controller.clearCurrent();
+    }
+    assert.equal(pi.getBootSession(), null, "clearCurrent 要清掉 bootSession");
+});
+
+test("buildPiBootArgs: --mode rpc + 可选 --session + 用户额外参数", () => {
+    assert.deepEqual(buildPiBootArgs([], null), ["--mode", "rpc"]);
+    assert.deepEqual(buildPiBootArgs(["--no-tools"], "/tmp/a.jsonl"), [
+        "--mode",
+        "rpc",
+        "--session",
+        "/tmp/a.jsonl",
+        "--no-tools",
+    ]);
+});
+
+test("showFullHistory 开关: 重放模式在 完整历史(raw) 与 压缩后上下文 间切换", async () => {
+    const file = path.join(tmpDir, "2026-01-06_fullhistory.jsonl");
+    fs.writeFileSync(
+        file,
+        [
+            JSON.stringify({ type: "session", id: "s6", cwd: tmpDir }),
+            JSON.stringify({ type: "message", id: "u1", parentId: null, message: { role: "user", content: "旧问题" } }),
+            JSON.stringify({
+                type: "message",
+                id: "a1",
+                parentId: "u1",
+                message: { role: "assistant", content: [{ type: "text", text: "旧回答" }], stopReason: "stop" },
+            }),
+            JSON.stringify({ type: "message", id: "u2", parentId: "a1", message: { role: "user", content: "保留问题" } }),
+            JSON.stringify({
+                type: "compaction",
+                id: "c1",
+                parentId: "u2",
+                summary: "压缩摘要",
+                firstKeptEntryId: "u2",
+                tokensBefore: 500,
+            }),
+        ].join("\n"),
+        "utf8",
+    );
+
+    try {
+        // 默认(压缩后上下文): 摘要 + 保留消息
+        resetConfig();
+        vsSettings.refresh();
+        chatState.reset();
+        await controller.replay(file);
+        assert.equal(chatState.snapshot().bubbles.length, 2, "默认只显示摘要 + 保留段");
+
+        // 打开开关 → 完整历史(旧消息带 compacted 标注)
+        setConfig("pi-bridge", "sessions.showFullHistory", true);
+        vsSettings.refresh();
+        posted.length = 0;
+        await controller.reloadRenderedHistory();
+        const full = chatState.snapshot().bubbles;
+        assert.equal(full.length, 4, "完整历史: 旧问 + 旧答 + 保留问 + 摘要");
+        assert.equal(full[0].compacted, true, "旧消息应标为已压缩");
+        assert.equal(full[1].compacted, true, "旧回答应标为已压缩");
+        assert.equal(full[2].compacted, undefined, "保留消息不标");
+        assert.equal(full[3].role, "compaction");
+        assert.ok(posted.some((x) => x.kind === "snapshot"), "切换开关要推快照重画");
+
+        // 关掉开关 → 重新塌缩
+        setConfig("pi-bridge", "sessions.showFullHistory", false);
+        vsSettings.refresh();
+        await controller.reloadRenderedHistory();
+        assert.equal(chatState.snapshot().bubbles.length, 2);
+    } finally {
+        resetConfig();
+        vsSettings.refresh();
+    }
 });
 
 test("clearCurrent: 回到空会话后 pushTitle 不再推旧会话名", async () => {

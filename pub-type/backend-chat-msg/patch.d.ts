@@ -55,6 +55,17 @@ export type ChatPatch =
         }
     }
     | {
+        kind: "customBubble";
+        customData: {
+            /** 扩展自定义类型(如 mode-guard-notice) */
+            customType: string;
+            /** 正文(markdown / 纯文本) */
+            text: string;
+            /** 发生时间(ISO 串, 可空) */
+            time?: string;
+        }
+    }
+    | {
         kind: "compactionBubble";
         compId?: string;
         compactionData: {
@@ -79,6 +90,11 @@ export type ChatPatch =
             tokensBefore?: number;
             tokensAfter?: number;
         }
+    }
+    | {
+        /** 历史重放时切换"以下气泡属于已压缩区段"的标记 */
+        kind: "compactedMark";
+        on: boolean;
     }
     | { kind: "thinkStart" }
     | { kind: "thinkEnd" }

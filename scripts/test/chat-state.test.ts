@@ -124,3 +124,19 @@ test("reset 只清空气泡, 不动通知", () => {
     assert.equal(snap.bubbles.length, 0);
     assert.equal(snap.notices.length, 1);
 });
+
+test("自定义消息进 bubbles(customBubble)", () => {
+    const s = new ChatState();
+    s.apply({
+        kind: "customBubble",
+        customData: { customType: "mode-guard-notice", text: "当前 full 模式", time: "T" },
+    });
+    const b = s.snapshot().bubbles.at(-1);
+    if (!b) throw new Error("应有自定义消息气泡");
+    assert.equal(b.role, "custom");
+    assert.equal(b.done, true);
+    assert.equal(b.blocks[0].type, "custom");
+    assert.equal(b.blocks[0].customType, "mode-guard-notice");
+    assert.equal(b.blocks[0].text, "当前 full 模式");
+    assert.equal(b.blocks[0].time, "T");
+});

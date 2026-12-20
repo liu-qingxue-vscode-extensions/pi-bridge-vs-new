@@ -36,11 +36,13 @@ test("默认规则: 产出与旧 8 个 gap 配置一致的组合值", () => {
     assert.equal(vars["--pi-gap-text-text"], "10px");
     assert.equal(vars["--pi-gap-tool-tool"], "10px");
     assert.equal(vars["--pi-gap-compaction-text"], "10px");
-    // 25 个组合都在
+    assert.equal(vars["--pi-gap-custom-text"], "10px");
+    assert.equal(vars["--pi-gap-user-custom"], "12px");
+    // 36 个组合都在(6 种气泡类型: user/text/thinking/tool/compaction/custom)
     const pairs = Object.keys(vars).filter((k) =>
-        /^--pi-gap-(user|text|thinking|tool|compaction)-(user|text|thinking|tool|compaction)$/.test(k),
+        /^--pi-gap-(user|text|thinking|tool|compaction|custom)-(user|text|thinking|tool|compaction|custom)$/.test(k),
     );
-    assert.equal(pairs.length, 25);
+    assert.equal(pairs.length, 36);
 });
 
 test("优先级: 精确 > A>* > *>B > *>*; 后者覆盖前者", () => {

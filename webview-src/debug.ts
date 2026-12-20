@@ -21,6 +21,14 @@ import { needEl } from "./TS/get-dom";
 const logEl = needEl("log");
 const countEl = needEl("count");
 let count = 0;
+/** 是否跟随最新(用户往上翻时自动关闭; 回到底部附近再恢复) */
+let followTail = true;
+logEl.addEventListener("scroll", () => {
+    followTail = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 40;
+});
+function followIfNeeded(): void {
+    if (followTail) logEl.scrollTop = logEl.scrollHeight;
+}
 
 // ===== 分类:决定色条颜色(一眼看出这是哪类事件)=====
 function categorize(type: PiAllEvent["type"]) {
@@ -111,7 +119,7 @@ window.addEventListener("message", (event) => {
     if (msg.kind === "debug") {
         bumpCount();
         logEl.appendChild(renderEntry(msg.payload.event, msg.payload.ts));
-        logEl.scrollTop = logEl.scrollHeight;
+        followIfNeeded();
         return;
     }
 
@@ -133,7 +141,7 @@ window.addEventListener("message", (event) => {
             logEl.appendChild(renderFolded(fold.label, fold.count, fold.ts));
         }
 
-        logEl.scrollTop = logEl.scrollHeight;
+        followIfNeeded();
         return;
     }
 
@@ -142,6 +150,7 @@ window.addEventListener("message", (event) => {
         logEl.innerHTML = "";
         count = 0;
         countEl.textContent = "0 条";
+        followTail = true;
     }
 });
 
@@ -149,6 +158,7 @@ needEl("clear")!.addEventListener("click", () => {
     logEl.innerHTML = "";
     count = 0;
     countEl.textContent = "0 条";
+    followTail = true;
     // 通知宿主清空它的环形缓冲(否则关掉面板重开会把旧数据刷回来)
     post({ kind: "clear" });
 });

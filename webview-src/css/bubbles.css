@@ -408,6 +408,34 @@ body.vscode-light {
 .bubble-wrap.compaction + .bubble-wrap.thinking { margin-top: var(--pi-gap-compaction-thinking, 10px); }
 .bubble-wrap.compaction + .bubble-wrap.tool { margin-top: var(--pi-gap-compaction-tool, 10px); }
 .bubble-wrap.compaction + .bubble-wrap.compaction { margin-top: var(--pi-gap-compaction-compaction, 10px); }
+.bubble-wrap.user + .bubble-wrap.custom { margin-top: var(--pi-gap-user-custom, 12px); }
+.bubble-wrap.text + .bubble-wrap.custom { margin-top: var(--pi-gap-text-custom, 10px); }
+.bubble-wrap.thinking + .bubble-wrap.custom { margin-top: var(--pi-gap-thinking-custom, 10px); }
+.bubble-wrap.tool + .bubble-wrap.custom { margin-top: var(--pi-gap-tool-custom, 10px); }
+.bubble-wrap.compaction + .bubble-wrap.custom { margin-top: var(--pi-gap-compaction-custom, 10px); }
+.bubble-wrap.custom + .bubble-wrap { margin-top: var(--pi-gap-custom-any, 10px); }
+.bubble-wrap.custom + .bubble-wrap.user { margin-top: var(--pi-gap-custom-user, 10px); }
+.bubble-wrap.custom + .bubble-wrap.text { margin-top: var(--pi-gap-custom-text, 10px); }
+.bubble-wrap.custom + .bubble-wrap.thinking { margin-top: var(--pi-gap-custom-thinking, 10px); }
+.bubble-wrap.custom + .bubble-wrap.tool { margin-top: var(--pi-gap-custom-tool, 10px); }
+.bubble-wrap.custom + .bubble-wrap.compaction { margin-top: var(--pi-gap-custom-compaction, 10px); }
+.bubble-wrap.custom + .bubble-wrap.custom { margin-top: var(--pi-gap-custom-custom, 10px); }
+
+/* ===== 自定义消息气泡(扩展注入, 如切换模式/目录范围提示) ===== */
+.bubble.custom {
+    background: color-mix(in srgb, var(--vscode-editor-background, #1e1e1e) 88%, #a371f7 12%);
+    border-color: color-mix(in srgb, var(--vscode-editor-background, #1e1e1e) 62%, #a371f7 38%);
+    border-left: 3px solid var(--vscode-charts-purple, #a371f7);
+}
+.custom-label {
+    font-size: .82em;
+    font-weight: 600;
+    color: var(--vscode-charts-purple, #a371f7);
+    margin-bottom: 4px;
+    user-select: none;
+}
+.custom-body > :first-child { margin-top: 0; }
+.custom-body > :last-child { margin-bottom: 0; }
 
 /* ===== 居中内容列模式(centerColumn = true)=====
    它控制的是一套[对齐方案]不是某个气泡的属性

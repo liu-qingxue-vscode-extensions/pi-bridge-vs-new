@@ -104,3 +104,75 @@ test("重放结果喂给 ChatState: 气泡/工具块都能还原", () => {
     assert.equal(toolBlk.resultIsError, true);
     assert.equal(snap.bubbles.at(-1)?.blocks[0].text, "结束");
 });
+
+test("自定义消息(custom): display=true 渲染 customBubble, display=false 跳过", () => {
+    const patches = messagesToPatches([
+        {
+            role: "custom",
+            customType: "mode-guard-notice",
+            content: "已切到 readonly 模式",
+            display: true,
+            timestamp: "2026-12-20T10:50:14.525Z",
+        },
+        {
+            role: "custom",
+            customType: "hidden",
+            content: "只在上下文里",
+            display: false,
+            timestamp: "2026-12-20T10:50:15Z",
+        },
+        {
+            role: "custom",
+            customType: "dir-notice",
+            content: [{ type: "text", text: "范围已更新" }],
+            display: true,
+            timestamp: 1797747000000,
+        },
+    ]);
+    assert.deepEqual(patches, [
+        {
+            kind: "customBubble",
+            customData: {
+                customType: "mode-guard-notice",
+                text: "已切到 readonly 模式",
+                time: "2026-12-20T10:50:14.525Z",
+            },
+        },
+        {
+            kind: "customBubble",
+            customData: {
+                customType: "dir-notice",
+                text: "范围已更新",
+                time: new Date(1797747000000).toISOString(),
+            },
+        },
+    ]);
+});
+
+test("完整历史模式: compacted 标记 → compactedMark + 气泡带 compacted", () => {
+    const patches = messagesToPatches([
+        { role: "user", content: "旧问", compacted: true },
+        { role: "assistant", content: "旧答", stopReason: "stop", compacted: true },
+        {
+            role: "__compaction",
+            compaction: { summary: "摘要", tokensBefore: 100, time: "T" },
+            compacted: false,
+        },
+        { role: "user", content: "保留问" },
+    ]);
+    assert.deepEqual(patches[0], { kind: "compactedMark", on: true });
+    assert.equal(patches[1].kind, "startBubble");
+
+    // 应用到 ChatState: 气泡级 compacted 标记正确
+    const s = new ChatState();
+    for (const p of patches) s.apply(p);
+    const bs = s.snapshot().bubbles;
+    assert.equal(bs[0].compacted, true, "旧用户消息应标已压缩");
+    assert.equal(bs[1].compacted, true, "旧助手消息应标已压缩");
+    const comp = bs.find((b) => b.role === "compaction");
+    assert.ok(comp, "应有压缩摘要气泡");
+    assert.equal(comp.compacted, undefined, "最新摘要不算已压缩");
+    const kept = bs.at(-1);
+    assert.equal(kept?.role, "user");
+    assert.equal(kept?.compacted, undefined, "保留段不算已压缩");
+});

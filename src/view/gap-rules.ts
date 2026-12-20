@@ -6,12 +6,12 @@
  *   `A>*:像素`    A 后接任意气泡的间距(如 user>*:12)
  *   `*>B:像素`    任意气泡后接 B 的间距
  *   `*:像素`      默认相邻间距(= *>*)
- *   对象类型: user(用户) / text(正文) / thinking(思考) / tool(工具) / compaction(压缩)
+ *   对象类型: user(用户) / text(正文) / thinking(思考) / tool(工具) / compaction(压缩) / custom(自定义消息)
  *
  * [优先级] 精确 A>B > A>* > *>B > *>* > 内置 10px; 同 key 后者覆盖前者
- * [产出]  直接给 CSS 的变量映射: --pi-gap-turn(兜底) + 25 个具体组合
+ * [产出]  直接给 CSS 的变量映射: --pi-gap-turn(兜底) + 36 个具体组合
  */
-export const BUBBLE_KINDS = ["user", "text", "thinking", "tool", "compaction"] as const;
+export const BUBBLE_KINDS = ["user", "text", "thinking", "tool", "compaction", "custom"] as const;
 export type BubbleKind = (typeof BUBBLE_KINDS)[number];
 
 const VALID = new Set<string>([...BUBBLE_KINDS, "*"]);

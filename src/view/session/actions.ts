@@ -30,6 +30,7 @@ import { deleteSessionFile } from "../../pi/session-files.js";
 import { createSessionTransfer } from "./transfer.js";
 import { createSessionRemove } from "./remove.js";
 import type { ChatState } from "../chat/state.js";
+import type { AgentRuntime } from "../../runtime/agent-runtime.js";
 import { createVSLogger } from "../../logger.js";
 import { toErrorMessage } from "../../utils/fmt-err.js";
 import { compactHome } from "../../utils/paths.js";
@@ -62,8 +63,10 @@ export interface SessionActionsDeps {
     pushTitle: (overrideName?: string) => Promise<void>;
     /** 回到空会话(新建): 清掉"界面正在显示哪个文件"与待生效参数 */
     clearCurrent: () => void;
-    /** agent 是否正在工作(切会话前要警告并中断当前一轮) */
-    isAgentBusy: () => boolean;
+    /** 活跃作业仲裁(统一中断闸门) */
+    runtime: AgentRuntime;
+    /** 让"预览中的待生效会话"先作用到 pi(冷启动 --session / 已启动 switch_session) */
+    applyPendingSession: () => Promise<void>;
     /**
      * B46:改"待生效的会话参数"(纯变量 不碰 pi )
      *
@@ -73,16 +76,9 @@ export interface SessionActionsDeps {
      *   ⇒ 所以点击会话列表 = 改这个变量 + 读文件渲染(零进程 )
      */
     setPendingSession: (sessionPath: string | null) => void;
-    /**
-     * B47:打开"完整历史"面板(含已被压缩掉的部分 )
-     * 它是[纯只读]的显示 不碰 pi 不动当前会话
-     */
-    showFullHistory: (sessionPath: string, name?: string) => void;
 }
 
 export interface SessionActions {
-    /** B47:全量渲染(右键菜单 )*/
-    showFullHistory: (sessionPath: string, name?: string) => void;
     /** 打开 / 切到会话面板(侧栏 ☰ · 命令入口 顺带刷一下顶栏名字 )*/
     open(): void;
     /** 重扫文件名 + 补名字 / 标异常 → 推列表(用户点「⟳ 刷新」)*/
@@ -178,42 +174,60 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
      *     它会在你发第一句话之后,下次刷新时才出现
      */
     const newSession = async (): Promise<void> => {
-        // B35:绘画面板「点了就关」(点击即关 不等结果 )
-        deps.closePanelAfterAction();
-        try {
-            const r = (await pi.send({ type: "new_session" })) as {
-                success?: boolean;
-                error?: string;
-                data?: { cancelled?: boolean };
-            };
-            log.info(
-                `新建会话:success=${r.success} cancelled=${r.data?.cancelled}` +
-                (r.error ? ` error=${r.error}` : ""),
-            );
-            if (!r.success || r.data?.cancelled) {
-                void vscode.window.showErrorMessage(`新建会话未成功:${r.error ?? "已取消"}`);
-                return;
-            }
+        await deps.runtime.guard("newSession", async () => {
+            // B35:绘画面板「点了就关」
+            deps.closePanelAfterAction();
+            try {
+                // pi 没启动: 新建 = 清空预览/归属即可(启动时本来就是新会话)
+                //   不拉起 pi → 也避免空会话 session_start 注入被清掉/错位
+                if (!pi.isStarted()) {
+                    deps.clearCurrent();
+                    chatState.reset();
+                    chatState.clearNotices();
+                    deps.postChat("noticesCleared", true);
+                    deps.postChat("snapshot", chatState.snapshot());
+                    void deps.pushTitle("");
+                    log.info("新建会话完成(pi 未启动, 保持懒启动)");
+                    return;
+                }
 
-            // 新会话 = 界面不再对应旧文件, 之前点开但未生效的会话参数也作废
-            deps.clearCurrent();
-            // 清空界面(新会话是空的 )+ 清通知(旧进程周期的事 )
-            chatState.reset();
-            chatState.clearNotices();
-            deps.postChat("noticesCleared", true);
-            deps.postChat("snapshot", chatState.snapshot());
-            // 标题更新:新会话还没名字
-            void deps.pushTitle("");
-            log.info("新建会话完成(文件将在首条消息时创建 )");
-        } catch (err) {
-            log.error(`新建会话失败: ${toErrorMessage(err)}`);
-            void vscode.window.showErrorMessage(`新建会话失败:${toErrorMessage(err)}`);
-        }
+                const r = (await pi.send({ type: "new_session" })) as {
+                    success?: boolean;
+                    error?: string;
+                    data?: { cancelled?: boolean };
+                };
+                log.info(
+                    `新建会话:success=${r.success} cancelled=${r.data?.cancelled}` +
+                    (r.error ? ` error=${r.error}` : ""),
+                );
+                if (!r.success || r.data?.cancelled) {
+                    void vscode.window.showErrorMessage(`新建会话未成功:${r.error ?? "已取消"}`);
+                    return;
+                }
+
+                // 新会话 = 界面不再对应旧文件, 之前点开但未生效的会话参数也作废
+                deps.clearCurrent();
+                // 清空旧界面 + 从 pi 当前上下文重放(新会话可能已有扩展在
+                //   session_start 注入的 custom_message → 不能直接清空丢掉)
+                chatState.reset();
+                chatState.clearNotices();
+                await deps.replay();
+                deps.postChat("noticesCleared", true);
+                deps.postChat("snapshot", chatState.snapshot());
+                // 标题更新:新会话还没名字
+                void deps.pushTitle("");
+                log.info("新建会话完成(文件将在首条消息时创建 )");
+            } catch (err) {
+                log.error(`新建会话失败: ${toErrorMessage(err)}`);
+                void vscode.window.showErrorMessage(`新建会话失败:${toErrorMessage(err)}`);
+            }
+        });
     };
 
     /** 给[当前会话]改名(点按钮行中间的标题区 )*/
     const rename = async (): Promise<void> => {
         try {
+            await deps.applyPendingSession();
             const st = (await pi.send({ type: "get_state" })) as {
                 data?: { sessionFile?: unknown };
             };
@@ -265,72 +279,37 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
             return;
         }
 
-        // AI 正在工作: 切会话会中断当前对话 → 先弹模态确认, 确认后先中断再切
-        //   (不中断的话 pi 还在旧会话上跑, 后续流式事件会灌进新会话界面)
-        if (deps.isAgentBusy()) {
-            const pick = await vscode.window.showWarningMessage(
-                "AI 正在工作，切换会话会中断当前对话",
-                {
-                    modal: true,
-                    detail: "继续操作会先中断当前正在进行的回复，然后切换到所选会话。",
-                },
-                "中断并切换",
-            );
-            if (pick !== "中断并切换") {
-                log.info("切换会话: AI 正在工作, 用户取消了切换");
-                return;
-            }
+        await deps.runtime.guard("switchSession", async () => {
+            // B35:绘画面板「点了就关」(同 newSession )
+            deps.closePanelAfterAction();
             try {
-                await pi.send({ type: "abort" });
-                // 等这一轮真正结束(agent_settled 会把 busy 翻回去)再切,
-                // 否则迟到的 message_end 等事件会落到新会话界面上
-                const deadline = Date.now() + 3000;
-                while (deps.isAgentBusy() && Date.now() < deadline) {
-                    await new Promise((r) => setTimeout(r, 50));
-                }
-                log.info("切换会话前已中断当前工作");
+                // B46:切换会话 = [只改一个参数]完全不碰 pi
+                //   参数记下来 ⇒ 在[发 prompt 的那一刻]才生效(懒启动)
+                deps.setPendingSession(sessionPath);
+
+                log.info(`预览会话(改参数 不启动 pi):${sessionPath}`);
+                // 清空当前界面 + 读文件重放该会话历史(零子进程 )
+                chatState.reset();
+                await deps.replay(sessionPath);
+                // 通知跟着会话走:切了会话就是另一个上下文了
+                chatState.clearNotices();
+                // 显示目标会话的 cwd 不是 pi 现在的(此刻 pi 还没切过去)
+                const shownCwd = info.cwd ?? pi.getCwd();
+                deps.postChat("cwd", { path: shownCwd, short: compactHome(shownCwd) });
+                deps.postChat("noticesCleared", true);
+                deps.postChat("snapshot", chatState.snapshot());
+                // B35:会话列表走独立面板
+                void list();
+                // 标题也要更新
+                void deps.pushTitle();
+                void vscode.window.showInformationMessage(
+                    `已切换到会话 ${info.name ?? info.id.slice(0, 8)}`,
+                );
             } catch (err) {
-                log.warn(`切换会话前中断失败: ${toErrorMessage(err)}`);
+                log.error(`切换会话失败: ${toErrorMessage(err)}`);
+                void vscode.window.showErrorMessage(`切换会话失败:${toErrorMessage(err)}`);
             }
-        }
-
-        // B35:绘画面板「点了就关」(同 newSession )
-        deps.closePanelAfterAction();
-
-        try {
-            // B46:切换会话 = [只改一个参数]完全不碰 pi
-            //
-            //[为什么以前会启动 pi]原来是这里直接发 switch_session(RPC )
-            //   ⇒ 打开扩展点一下会话列表,pi 就被拉起来了 (懒加载在这条路上是漏的 )
-            //[现在]参数记下来 ⇒ 在[发 prompt 的那一刻]才生效
-            //   · 那才是"用户真的要 pi 干活"的时刻(启动它理所当然 )
-            //   · 生效逻辑见 main.ts 的 applyPendingSession(同 cwd → switch 跨 cwd → reload )
-            deps.setPendingSession(sessionPath);
-
-            log.info(`预览会话(改参数 不启动 pi):${sessionPath}`);
-            // 清空当前界面 + 读文件重放该会话历史(零子进程 )
-            chatState.reset();
-            await deps.replay(sessionPath);
-            // 通知[跟着会话走]:切了会话就是另一个上下文了
-            //   (用户定的:切换会话应该清通知 )
-            chatState.clearNotices();
-            // B46:显示[目标会话的]cwd 不是 pi 现在的(此刻 pi 还没切过去 )
-            //   不这么改的话:点开一个别目录的会话 ⇒ 顶栏还是旧 cwd 与画面不符
-            const shownCwd = info.cwd ?? pi.getCwd();
-            deps.postChat("cwd", { path: shownCwd, short: compactHome(shownCwd) });
-            deps.postChat("noticesCleared", true);
-            deps.postChat("snapshot", chatState.snapshot());
-            // B35:会话列表走独立面板
-            void list();
-            // 标题也要更新(用户报的 bug )
-            void deps.pushTitle();
-            void vscode.window.showInformationMessage(
-                `已切换到会话 ${info.name ?? info.id.slice(0, 8)}`,
-            );
-        } catch (err) {
-            log.error(`切换会话失败: ${toErrorMessage(err)}`);
-            void vscode.window.showErrorMessage(`切换会话失败:${toErrorMessage(err)}`);
-        }
+        });
     };
 
     /**
@@ -343,52 +322,56 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
      */
     const branch = async (opts: { isFork: boolean; userIndex?: number }): Promise<void> => {
         const label = opts.isFork ? "分叉" : "克隆";
-        try {
-            const cmd: Record<string, unknown> = { type: opts.isFork ? "fork" : "clone" };
-            if (opts.isFork) {
-                const fm = (await pi.send({ type: "get_fork_messages" })) as {
-                    data?: { messages?: { entryId: string; text: string }[] };
+        await deps.runtime.guard("branch", async () => {
+            try {
+                // 分叉/克隆作用在"当前显示的会话"上 → 先让预览会话生效
+                await deps.applyPendingSession();
+                const cmd: Record<string, unknown> = { type: opts.isFork ? "fork" : "clone" };
+                if (opts.isFork) {
+                    const fm = (await pi.send({ type: "get_fork_messages" })) as {
+                        data?: { messages?: { entryId: string; text: string }[] };
+                    };
+                    const msgs = fm?.data?.messages ?? [];
+                    const target = msgs[opts.userIndex ?? -1];
+                    if (!target) {
+                        log.warn(
+                            `分叉失败:没有下标为 ${opts.userIndex} 的用户消息(共 ${msgs.length} 条)`,
+                        );
+                        void vscode.window.showWarningMessage("分叉失败:找不到对应的分界点");
+                        return;
+                    }
+                    log.info(`分叉锚点 [${opts.userIndex}]:${target.text.slice(0, 40)}`);
+                    cmd.entryId = target.entryId;
+                }
+
+                const res = (await pi.send(cmd as never)) as {
+                    success?: boolean;
+                    data?: { cancelled?: boolean };
+                    error?: string;
                 };
-                const msgs = fm?.data?.messages ?? [];
-                const target = msgs[opts.userIndex ?? -1];
-                if (!target) {
-                    log.warn(
-                        `分叉失败:没有下标为 ${opts.userIndex} 的用户消息(共 ${msgs.length} 条)`,
-                    );
-                    void vscode.window.showWarningMessage("分叉失败:找不到对应的分界点");
+                if (res?.success === false) throw new Error(res.error ?? "未知错误");
+                if (res?.data?.cancelled) {
+                    log.info(`${label}被取消`);
                     return;
                 }
-                log.info(`分叉锚点 [${opts.userIndex}]:${target.text.slice(0, 40)}`);
-                cmd.entryId = target.entryId;
-            }
 
-            const res = (await pi.send(cmd as never)) as {
-                success?: boolean;
-                data?: { cancelled?: boolean };
-                error?: string;
-            };
-            if (res?.success === false) throw new Error(res.error ?? "未知错误");
-            if (res?.data?.cancelled) {
-                log.info(`${label}被取消`);
-                return;
+                // 切到了新会话(自动的 )→ 和 switchTo 一样收尾
+                chatState.reset();
+                await deps.replay();
+                chatState.clearNotices();
+                deps.postChat("cwd", { path: pi.getCwd(), short: compactHome(pi.getCwd()) });
+                deps.postChat("noticesCleared", true);
+                deps.postChat("snapshot", chatState.snapshot());
+                // 列表要重扫:新文件刚生成
+                await list();
+                void deps.pushTitle();
+                log.info(`${label}完成`);
+                void vscode.window.showInformationMessage(`已${label}为新会话`);
+            } catch (err) {
+                log.error(`${label}失败: ${toErrorMessage(err)}`);
+                void vscode.window.showErrorMessage(`${label}失败:${toErrorMessage(err)}`);
             }
-
-            // 切到了新会话(自动的 )→ 和 switchTo 一样收尾
-            chatState.reset();
-            await deps.replay();
-            chatState.clearNotices();
-            deps.postChat("cwd", { path: pi.getCwd(), short: compactHome(pi.getCwd()) });
-            deps.postChat("noticesCleared", true);
-            deps.postChat("snapshot", chatState.snapshot());
-            // 列表要重扫:新文件刚生成
-            await list();
-            void deps.pushTitle();
-            log.info(`${label}完成`);
-            void vscode.window.showInformationMessage(`已${label}为新会话`);
-        } catch (err) {
-            log.error(`${label}失败: ${toErrorMessage(err)}`);
-            void vscode.window.showErrorMessage(`${label}失败:${toErrorMessage(err)}`);
-        }
+        });
     };
 
     const remove = createSessionRemove({ pi, list });
@@ -405,7 +388,5 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
         remove,
         exportOne,
         importOne,
-        // B47:就转给 main.ts(面板在那边组装 这里只管路由 )
-        showFullHistory: (sessionPath, name) => deps.showFullHistory(sessionPath, name),
     };
 }

@@ -44,6 +44,8 @@ export class ChatState {
     private noticeLimit = 50;
     /** 压缩块 id 序号 */
     private compSeq = 0;
+    /** 完整历史模式下: 新气泡是否属于"已被压缩"区段(compactedMark 切换) */
+    private compacted = false;
 
     /** 状态变化的订阅者(视图订阅它,把 patch 推给 webview) */
     private readonly listeners = new Set<(patch: ChatPatch) => void>();
@@ -62,6 +64,7 @@ export class ChatState {
     /** 清空全部气泡(pi 重启 / 切会话后调用) */
     reset(): void {
         this.bubbles.length = 0;
+        this.compacted = false;
     }
 
     /** 设置通知容量(环形缓冲上限), 超出丢掉最旧的 */
@@ -118,6 +121,7 @@ export class ChatState {
                     role: patch.role,
                     blocks: patch.text ? [{ type: "text", text: patch.text }] : [],
                     done: false,
+                    ...(this.compacted ? { compacted: true } : {}),
                 });
                 break;
             }
@@ -217,6 +221,29 @@ export class ChatState {
             case "compactionEnd":
                 break;
 
+            // 自定义消息(扩展注入): 是历史的一部分 → 进 bubbles
+            case "customBubble": {
+                const cd = patch.customData;
+                this.bubbles.push({
+                    role: "custom",
+                    blocks: [{
+                        type: "custom",
+                        customType: cd.customType,
+                        text: cd.text,
+                        time: cd.time,
+                    }],
+                    done: true,
+                    ...(this.compacted ? { compacted: true } : {}),
+                });
+                break;
+            }
+
+            // 完整历史模式: 切换后续气泡的"已压缩"标注
+            case "compactedMark": {
+                this.compacted = patch.on;
+                break;
+            }
+
             // 压缩结果: 是历史的一部分 → 进 bubbles
             case "compactionBubble": {
                 const compId = patch.compId ?? `c${this.compSeq++}`;
@@ -230,6 +257,7 @@ export class ChatState {
                         compId,
                     }],
                     done: true,
+                    ...(this.compacted ? { compacted: true } : {}),
                 });
                 break;
             }

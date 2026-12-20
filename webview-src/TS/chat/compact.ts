@@ -21,6 +21,7 @@ import { btnCompact, messagesEl } from "./dom.js";
 import { ui } from "./state.js";
 import { scrollToBottom } from "./bubbles.js";
 import { post } from "../post.js";
+import { setCompactionBusy } from "./input.js";
 import { CompactionReason } from "../../../pub-type/backend-chat-msg/compaction.js";
 import { PatchOf } from "../back-type.js";
 /** 三种原因的中文说法 */
@@ -30,17 +31,30 @@ const REASON_TEXT: Record<CompactionReason, string> = {
     overflow: "上一次响应超窗口(自动救场)",
 };
 
-/** 点按钮 → 请宿主发 compact */
+/** 点按钮 → 只发意图(转圈/气泡只由 pi 事件驱动, 取消确认时界面不会假忙) */
 export function setupCompact(): void {
     btnCompact.addEventListener("click", () => {
-        // 视觉反馈(压缩可能要跑十几秒 不反馈像没反应 )
-        btnCompact.classList.add("spinning");
         post({ kind: "compact" });
-        // 兜底:30 秒后无论如何解除转圈
-        //   万一[没收到 compaction_end](比如命令本身报错 或者 pi 挂了 )
-        //   → 不兜底的话它会[永远转下去]看着像卡死
-        setTimeout(() => btnCompact.classList.remove("spinning"), 30000);
     });
+}
+
+/** 兜底定时器: 万一没收到 compaction_end(pi 崩溃等) → 最多转 5 分钟后恢复 */
+let spinnerFallbackTimer: number | undefined;
+
+function clearSpinnerFallback(): void {
+    if (spinnerFallbackTimer !== undefined) {
+        window.clearTimeout(spinnerFallbackTimer);
+        spinnerFallbackTimer = undefined;
+    }
+}
+
+function armSpinnerFallback(): void {
+    clearSpinnerFallback();
+    spinnerFallbackTimer = window.setTimeout(() => {
+        spinnerFallbackTimer = undefined;
+        btnCompact.classList.remove("spinning");
+        setCompactionBusy(false);
+    }, 5 * 60_000);
 }
 
 /** 拿到(或新建)本次压缩的气泡 - 同一批压缩复用同一个气泡 */
@@ -68,6 +82,8 @@ export function showCompactionStart(reason: CompactionReason): void {
     const why = REASON_TEXT[reason];
     el.textContent = `正在压缩上下文...(${why})`;
     btnCompact.classList.add("spinning");
+    setCompactionBusy(true);
+    armSpinnerFallback();
     scrollToBottom();
 }
 
@@ -82,7 +98,9 @@ type CompactionEndData = PatchOf<"compactionEnd">["payload"]
  *   else            → 正常完成 显示省了多少 token
  */
 export function showCompactionEnd(p: CompactionEndData): void {
+    clearSpinnerFallback();
     btnCompact.classList.remove("spinning");
+    setCompactionBusy(false);
     const el = ensureBubble();
     el.dataset.done = "true";
 

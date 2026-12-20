@@ -15,6 +15,7 @@
  *   构建工具(esbuild)需要一个人口文件;而且"启动顺序"本身就是一种信息
  */
 import { setupInput } from "./TS/chat/input.js";
+import { setupScrollbar } from "./TS/chat/scrollbar.js";
 import { setupFoot } from "./TS/chat/foot-cwd.js";
 import { setupTop } from "./TS/chat/top-bar.js";
 import { setupNoticeBoard } from "./TS/chat/noticeboard.js";
@@ -77,6 +78,8 @@ safe("markdown", setupMarkdown);
 
 // ② 宿主消息监听(最关键:无论前面谁崩,它必须挂上 )
 safe("hostBridge", setupHostBridge);
+// 自定义滚动条(整页进度条: 点击跳转/拖动/左边界高亮)
+safe("scrollbar", setupScrollbar);
 
 // ③ 通知宿主:webview 已就绪 → 请求重放快照
 //    (webview 被销毁重建后靠这个恢复画面 - "显示器"没脑子,状态都在插件端)

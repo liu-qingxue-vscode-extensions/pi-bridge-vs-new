@@ -2,11 +2,20 @@ export interface FieldView {
     key: string;
     label: string;
     desc: string | null;
-    kind: "text" | "number" | "boolean" | "select" | "list" | "extlist" | "providers";
+    kind: "text" | "number" | "boolean" | "select" | "list" | "extlist" | "providers" | "json";
     options: { value: string; label: string; title?: string }[] | null;
     min: number | null;
     max: number | null;
     needsRestart: boolean;
     value: unknown;
     exists: boolean;
+}
+
+
+/** 设置分组(支持嵌套: 如 "VS Code" 下按分类有多个子分组 ) */
+export interface SettingGroup {
+    title: string;
+    items: FieldView[];
+    /** 子分组(递归; 有子分组时父组自己的 items 一般为空) */
+    children?: SettingGroup[];
 }

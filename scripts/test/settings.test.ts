@@ -108,21 +108,31 @@ fs.writeFileSync(
 const posted: Array<{ kind: string; payload: unknown }> = [];
 const postSettings = createSettingsPoster({
     post: (kind, payload) => posted.push({ kind, payload }),
+    extensionPath: process.cwd(),
 });
 const lastSettingsPayload = () => {
     const msg = posted.filter((x) => x.kind === "settings").at(-1);
     assert.ok(msg, "还没推过 settings 消息");
     return msg.payload as {
         path: string;
-        groups: { title: string; items: FieldView[] }[];
+        groups: { title: string; items: FieldView[]; children?: { title: string; items: FieldView[] }[] }[];
     };
 };
 const fieldOf = (key: string): FieldView => {
-    for (const g of lastSettingsPayload().groups) {
-        const f = g.items.find((x) => x.key === key);
-        if (f) return f;
-    }
-    throw new Error(`没找到设置项 ${key}`);
+    const search = (groups: { items: FieldView[]; children?: { title: string; items: FieldView[] }[] }[]): FieldView | undefined => {
+        for (const g of groups) {
+            const f = g.items.find((x) => x.key === key);
+            if (f) return f;
+            if (g.children) {
+                const c = search(g.children);
+                if (c) return c;
+            }
+        }
+        return undefined;
+    };
+    const hit = search(lastSettingsPayload().groups);
+    if (!hit) throw new Error(`没找到设置项 ${key}`);
+    return hit;
 };
 
 test("postSettings: 现读磁盘 + defaultModel 合成 provider/id + 选项/分组", () => {
@@ -255,4 +265,41 @@ test.after(() => {
     if (oldEnv === undefined) delete process.env.PI_CODING_AGENT_DIR;
     else process.env.PI_CODING_AGENT_DIR = oldEnv;
     fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+
+test("postSettings: VS Code 顶层分组 + 嵌套分类 + 枚举/列表/JSON/布尔", () => {
+    setConfig("pi-bridge", "sessions.showFullHistory", true);
+    setConfig("pi-bridge", "notice.onAgentDone", "vscode");
+    postSettings();
+    const payload = lastSettingsPayload();
+    const vs = payload.groups.find((g) => g.title === "VS Code");
+    assert.ok(vs, "应有 VS Code 顶层分组");
+    assert.equal(payload.groups.at(-1)?.title, "VS Code", "VS Code 分组应排在最后");
+    assert.ok((vs.children ?? []).length >= 10, "下面应嵌套多个分类");
+    const titles = (vs.children ?? []).map((g) => g.title);
+    assert.ok(titles.includes("启动"));
+    assert.ok(titles.includes("会话"));
+    assert.ok(titles.includes("气泡:main"), "分类标题去掉 pi-bridge: 前缀");
+    // pi 的 settings.json 组里不能再重复出现 pi-bridge.* 字段
+    for (const g of payload.groups) {
+        if (g.title === "VS Code") continue;
+        assert.equal(g.items.some((x) => x.key.startsWith("pi-bridge.")), false, `${g.title} 不应重复 pi-bridge 配置`);
+    }
+    const full = fieldOf("pi-bridge.sessions.showFullHistory");
+    assert.equal(full.kind, "boolean");
+    assert.equal(full.value, true, "应读 VS Code 配置当前值");
+    const notice = fieldOf("pi-bridge.notice.onAgentDone");
+    assert.equal(notice.kind, "select");
+    assert.deepEqual(notice.options?.map((o) => o.value), ["off", "vscode", "system"]);
+    assert.equal(notice.options?.[1].title, "VS Code 内通知");
+    const launchArgs = fieldOf("pi-bridge.launchArgs");
+    assert.equal(launchArgs.kind, "list");
+    assert.equal(launchArgs.value instanceof Array, true);
+    const buttons = fieldOf("pi-bridge.commands.buttons");
+    assert.equal(buttons.kind, "json");
+    const width = fieldOf("pi-bridge.style.inputWidth");
+    assert.equal(width.kind, "number");
+    assert.equal(width.min, 30);
+    assert.equal(width.max, 100);
 });

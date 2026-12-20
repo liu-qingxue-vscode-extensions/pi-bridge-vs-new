@@ -86,6 +86,14 @@ body {
   user-select: none;
 }
 .sg-title:hover { opacity: 1; }
+/* 嵌套子分类(如 VS Code 组下的 启动/通知/输入区...): 略缩进 + 略弱 */
+.sg-title.sg-nested {
+  font-size: var(--pi-settings-font, 12px);
+  text-transform: none;
+  letter-spacing: 0;
+  padding-top: 6px;
+  padding-bottom: 2px;
+}
 /* 指示器(▾ 展开 / ▸ 收起 )*/
 .sg-title::before { content: "▾"; flex: 0 0 auto; font-size: 9px; }
 .sg-title[data-collapsed="true"]::before { content: "▸"; }
@@ -138,6 +146,23 @@ body {
 /* 标签在左,控件在右 - 已改纵向 (见上面的 .s-item )
  *   保留一条:未保存的项 → 左边黄色竖条 */
 .s-ctl input[type="checkbox"] { width: 14px; height: 14px; cursor: pointer; }
+/* JSON 文本编辑(对象数组等复杂配置) */
+.s-ctl textarea.s-json {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  padding: 4px 6px;
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
+  border-radius: 3px;
+  background: var(--vscode-input-background, transparent);
+  color: var(--vscode-input-foreground, var(--vscode-foreground));
+  font-size: 11px;
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+.s-item[data-invalid="true"] { box-shadow: inset 3px 0 0 var(--vscode-errorForeground, #e05252); }
+.s-item[data-invalid="true"] textarea.s-json { border-color: var(--vscode-errorForeground, #e05252); }
 /* 未保存标记(改过的项 → 左边一条黄线 )*/
 .s-item[data-dirty="true"] { box-shadow: inset 3px 0 0 var(--vscode-charts-yellow, #d7a12c); }
 .s-loading { padding: 20px 12px; font-size: 12px; opacity: .6; }

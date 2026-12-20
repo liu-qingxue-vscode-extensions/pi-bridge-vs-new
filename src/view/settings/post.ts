@@ -16,9 +16,13 @@ import { readInstalledExtensions } from "./extensions.js";
 import * as vscode from "vscode";
 import { defaultForKind } from "./utils.js";
 import { getByPath } from "../../pi/settings-schema.js";
+import type { SettingGroup } from "../../../pub-type/backend-setting-msg.js";
+import { readVscodeConfigGroups } from "./vscode-settings.js";
 
 export function createSettingsPoster(deps: {
     post: (kind: string, payload: unknown) => void;
+    /** 扩展根目录(读 package.json 的 contributes.configuration → VS Code 配置分组) */
+    extensionPath: string;
 }): () => void {
     return function postSettings(): void {
     const all = readSettings();
@@ -26,7 +30,7 @@ export function createSettingsPoster(deps: {
     const catalog = readModelCatalog();
     const providers = [...new Set(catalog.map((m) => m.provider))].sort();
 
-    const groups = SETTINGS_GROUPS.map((g) => ({
+    const piGroups: SettingGroup[] = SETTINGS_GROUPS.map((g) => ({
         title: g.title,
         items: g.items.map((f) => {
             // 动态注入选项(B24 用户要求:这些字段改成“有限字段”下拉 )
@@ -91,7 +95,7 @@ export function createSettingsPoster(deps: {
                 label: f.label,
                 desc: f.desc ?? null,
                 kind: f.kind,
-                options,
+                options: options ?? null,
                 min: f.min ?? null,
                 max: f.max ?? null,
                 needsRestart: f.needsRestart ?? false,
@@ -100,6 +104,13 @@ export function createSettingsPoster(deps: {
             };
         }),
     }));
-    deps.post("settings", { path: settingsPath(), groups });
+    // VS Code 自己的配置项目: 顶层一个 "VS Code" 分组, 下面按 package.json 分类嵌套
+    const vscodeGroup: SettingGroup = {
+        title: "VS Code",
+        items: [],
+        children: readVscodeConfigGroups(deps.extensionPath),
+    };
+    // VS Code 分组放在最后(pi 的设置在前; VS Code 项目作为收尾)
+    deps.post("settings", { path: settingsPath(), groups: [...piGroups, vscodeGroup] });
 }
 }

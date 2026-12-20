@@ -64,6 +64,15 @@ export interface CompactionFields {
 }
 
 /**
+ * 自定义消息块(pi 扩展 sendMessage 注入的 custom_message, 如模式/目录提示)
+ *   渲染形态见 frontend custom-bubble.ts: [customType] 标签 + Markdown 正文
+ */
+export interface CustomBlockFields {
+    /** 扩展定义的 customType(如 mode-guard-notice / dir-notice) */
+    customType?: string;
+}
+
+/**
  * B39:工具气泡的[数据]- 前端唯一的权威状态
  *   以前这些字段散在 DOM 的 dataset 和几条渲染路径里 没有一份权威数据
  *
@@ -85,7 +94,7 @@ export type ToolData =
 * B40:工具字段[继承共享定义 ToolBlockFields]不再手写一份
 *   (B39 就是这里和 ToolData 两份手写 ⇒ 漏传 details ⇒ diff 画不出来)
 */
-export interface SnapBlock extends ToolBlockFields, CompactionFields {
-    type: "text" | "thinking" | "tool" | "compaction";
+export interface SnapBlock extends ToolBlockFields, CompactionFields, CustomBlockFields {
+    type: "text" | "thinking" | "tool" | "compaction" | "custom";
     text?: string;
 }

@@ -6,7 +6,7 @@ export { CmdItem } from "./rail-cmd.js"
 export { ProposalItem } from "./proposal.js"
 // ToolSnapBlock
 export {
-    ToolBlockFields, CompactionFields, ToolData, SnapBlock
+    ToolBlockFields, CompactionFields, CustomBlockFields, ToolData, SnapBlock
 } from "./tool-block.js"
 //snapshot
 export { UiNotice, Usage, NoticeLevel } from "./snapshot.js"
@@ -42,7 +42,7 @@ export type ChatMessage =
     | {
         kind: "snapshot"; payload: {
             bubbles: {
-                role: "user" | "assistant" | "tool" | "compaction";
+                role: "user" | "assistant" | "tool" | "compaction" | "custom";
                 usage?: Usage;
                 /** 是否已封口(流式结束) */
                 done: boolean;

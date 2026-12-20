@@ -92,7 +92,7 @@
 | `replay()`（读会话文件 → ChatState） | ✅ |
 | `applyPendingSession()`（发消息前生效） | ✅ |
 | `reloadPi` / `changeCwd` | ✅ |
-| 完整历史面板 `showFullHistory`（现在是提示占位） | ⬜ ⑧ |
+| 完整历史面板取消 → 改为开关 `pi-bridge.sessions.showFullHistory`（完整历史/压缩后 + 紫色标注 + 分界线） | ✅ |
 
 ## ⑤ 设置面板
 

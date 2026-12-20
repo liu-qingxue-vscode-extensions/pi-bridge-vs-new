@@ -4,7 +4,7 @@ import { Chat } from "./view/chat/index.js";
 import { ChatHost } from "./view/chat/host.js";
 import { ChatStatus } from "./view/chat/status.js";
 import { ChatState } from "./view/chat/state.js";
-import { toChatPatch } from "./bridge/format-backend.js";
+import { customMessagePatch, toChatPatch } from "./bridge/format-backend.js";
 import { DebugPanel } from "./view/debug/index.js";
 import { InteractionHost } from "./view/interaction/host.js";
 import { SessionController } from "./view/session/controller.js";
@@ -22,6 +22,7 @@ import { createSettingsPoster } from "./view/settings/post.js";
 import { createPanelSwitch } from "./view/panel-switch.js";
 import { PiClient } from "./pi/client.js";
 import { vsSettings } from "./vs-settings.js";
+import { AgentRuntime } from "./runtime/agent-runtime.js";
 
 const log = createVSLogger("main")
 
@@ -35,6 +36,22 @@ export function activate(context: vscode.ExtensionContext) {
     // ── pi 客户端(唯一一层) ──
     const pi = new PiClient(cwd);
 
+    // ── 活跃作业仲裁(唯一事实源 + 统一中断闸门) ──
+    const runtime = new AgentRuntime({
+        pi,
+        confirm: async (opts) => {
+            const pick = await vscode.window.showWarningMessage(
+                opts.title,
+                { modal: true, detail: opts.detail },
+                opts.confirmLabel,
+            );
+            return pick === opts.confirmLabel;
+        },
+        warn: (message) => {
+            void vscode.window.showWarningMessage(message);
+        },
+    });
+
     // ── 第一块板子:侧栏 chat ──
     const chat = new Chat(context.extensionUri, cwd);
     const postToChat = (kind: string, payload?: unknown): void => chat.post(kind, payload);
@@ -45,6 +62,20 @@ export function activate(context: vscode.ExtensionContext) {
 
     const status = new ChatStatus(pi, postToChat);
 
+    /** 自定义消息去重: 同类型+同内容 2 秒内视为同一条(两条事件通道只渲染一次) */
+    const recentCustom = new Map<string, number>();
+    const claimCustomRendered = (customType: unknown, content: unknown): boolean => {
+        const now = Date.now();
+        for (const [k, t] of recentCustom) {
+            if (now - t > 5000) recentCustom.delete(k);
+        }
+        const key = `${typeof customType === "string" ? customType : "custom"}|${JSON.stringify(content)}`;
+        const prev = recentCustom.get(key);
+        if (prev !== undefined && now - prev < 2000) return false;
+        recentCustom.set(key, now);
+        return true;
+    };
+
     // ── 交互回复桥(编辑器区面板 + 侧栏提示) ──
     const interaction = new InteractionHost(
         context.extensionUri, pi, postToChat, () => chat.focusInput(),
@@ -54,8 +85,6 @@ export function activate(context: vscode.ExtensionContext) {
     const panelSwitch = createPanelSwitch();
 
     // ── 会话领域(面板 + 动作 + 重放 + 待生效会话参数) ──
-    // chatHost 在 sessions 之后才创建 → 用可变引用把 isBusy 接进来
-    let busyOfChatHost: () => boolean = () => false;
     const sessions = new SessionController({
         extensionUri: context.extensionUri,
         context,
@@ -64,7 +93,7 @@ export function activate(context: vscode.ExtensionContext) {
         postChat: postToChat,
         focusChatInput: () => chat.focusInput(),
         showPanel: () => panelSwitch.show("session", true),
-        isAgentBusy: () => busyOfChatHost(),
+        runtime,
     });
     panelSwitch.register("session", {
         isVisible: () => sessions.isVisible(),
@@ -80,6 +109,7 @@ export function activate(context: vscode.ExtensionContext) {
     });
     const postSettings = createSettingsPoster({
         post: (kind, payload) => settingsPanel.post(kind, payload),
+        extensionPath: context.extensionUri.fsPath,
     });
     const settingsActions = createSettingsActions({
         postSettings,
@@ -152,9 +182,9 @@ export function activate(context: vscode.ExtensionContext) {
             void skillsActions.refresh();
         },
         commands,
+        runtime,
     });
     chat.onMessage = (msg) => chatHost.handle(msg);
-    busyOfChatHost = () => chatHost.isBusy();
 
     // ── 第二块板子:调试板(显示 pi 的原始事件) ──
     const debug = new DebugPanel(context.extensionUri, context);
@@ -184,6 +214,28 @@ export function activate(context: vscode.ExtensionContext) {
         if (event.type === "entry_appended" && event.entry.type === "compaction") {
             void sessions.rebuildAfterCompaction();
         }
+        // 自定义消息(custom_message)可能从两条路来:
+        //   message_start(role=custom) 或 entry_appended(entry.type=custom_message)
+        //   pi 版本不同可能只走其一/两者都发 → 按 类型+内容 2 秒内去重
+        let suppressChatPatch = false;
+        if (event.type === "message_start" && event.message.role === "custom") {
+            const m = event.message;
+            if (m.display === false || !claimCustomRendered(m.customType, m.content)) {
+                suppressChatPatch = true;
+            }
+        } else if (event.type === "entry_appended" && event.entry.type === "custom_message") {
+            const en = event.entry;
+            if (en.display !== false && claimCustomRendered(en.customType, en.content)) {
+                const p = customMessagePatch({
+                    customType: en.customType,
+                    content: en.content,
+                    display: en.display,
+                    timestamp: en.timestamp,
+                });
+                if (p) chatState.apply(p);
+            }
+            suppressChatPatch = true; // 已自行消费, 不再走 toChatPatch
+        }
         // get_state 回执(启动握手 / 切会话 / 重载探针) → 用新缓存刷新显示
         if (event.type === "response" && event.success && event.command === "get_state") {
             status.syncFromPi();
@@ -191,6 +243,7 @@ export function activate(context: vscode.ExtensionContext) {
         status.onPiEvent(event);
         // 需要回复的 extension_ui_request 走交互面板(返回 true = 已消费)
         if (interaction.handleEvent(event)) return;
+        if (suppressChatPatch) return;
         toChatPatch(event, (msg) => {
             if (msg.kind === "patch") {
                 chatState.apply(msg.payload);
@@ -207,6 +260,7 @@ export function activate(context: vscode.ExtensionContext) {
         chat,
         debug,
         sessions,
+        runtime,
         vsSettings.getDispose(),
         // 配置变了 → 技能面板重扫(单击行为 / 隐藏清单) / 设置面板刷新 CSS 变量
         vscode.workspace.onDidChangeConfiguration((e) => {
@@ -216,10 +270,18 @@ export function activate(context: vscode.ExtensionContext) {
             if (e.affectsConfiguration("pi-bridge.style") && settingsPanel.isOpen()) {
                 settingsPanel.refreshStyle();
             }
+            // 历史渲染模式开关变了 → 按新模式重画当前会话
+            if (e.affectsConfiguration("pi-bridge.sessions.showFullHistory")) {
+                void sessions.reloadRenderedHistory();
+            }
             // 自由按钮配置变了(如在 VS Code 原生设置里手改 JSON) → 重推
             if (e.affectsConfiguration("pi-bridge.commands.buttons")) commands.push();
         }),
-        vscode.window.registerWebviewViewProvider(chat.chatViewId, chat),
+        // retainContextWhenHidden: 切到资源管理器等其它视图时 webview 不销毁重建
+        //   (DOM / 输入框草稿 / 滚动位置 / 折叠状态 全部保留在后台)
+        vscode.window.registerWebviewViewProvider(chat.chatViewId, chat, {
+            webviewOptions: { retainContextWhenHidden: true },
+        }),
         vscode.commands.registerCommand("pi-bridge.showDebug", () => {
             // 只打开面板(显示已缓冲的事件)
             // ⚠️ 绝不在这里启动 pi: 冷启动只能由用户动作触发

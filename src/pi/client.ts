@@ -40,6 +40,17 @@ import { currentAgentDir, resolvePiCliPath } from "./paths.js";
 import { PiPipeError } from "./pipe-error.js";
 import { WaiterTable } from "./waiter-table.js";
 
+/** 构建 pi 启动参数(pure, 可单测): --mode rpc + 可选 --session + 用户额外参数 */
+export function buildPiBootArgs(
+    extraArgs: readonly string[],
+    bootSession: string | null,
+): string[] {
+    const args = ["--mode", "rpc"];
+    if (bootSession) args.push("--session", bootSession);
+    args.push(...extraArgs);
+    return args;
+}
+
 /** 普通命令等回执的超时(与官方一致: 30s) */
 const REQUEST_TIMEOUT_MS = 30_000;
 /** 启动握手超时:给 node 冷启动 + 扩展加载留足时间 */
@@ -77,6 +88,13 @@ export class PiClient {
 
     /** pi 的工作目录(启动参数之一 → 改了要 reload 才生效) */
     private cwd: string;
+    /**
+     * 冷启动时要直接进入的会话文件(--session)
+     *   有 pending 会话时由 SessionController.applyPendingSession 设置
+     *   → 避免先用默认空会话启动(空会话的 session_start 注入会污染界面)
+     *   启动握手成功即清空(之后进程再崩重启就是普通新会话)
+     */
+    private bootSession: string | null = null;
 
     constructor(cwd: string, logger?: Logger) {
         this.cwd = cwd;
@@ -90,6 +108,16 @@ export class PiClient {
 
     /** 最近一次 get_state 的回执数据(只读, 不发请求); 没握手/已退出 → null */
     getStateSnapshot(): GetStateData | null { return this.state; }
+
+    /** 设置/清除冷启动会话(--session; 仅在下次启动时生效) */
+    setBootSession(path: string | null): void {
+        this.bootSession = path;
+    }
+
+    /** 最近一次启动后实际带上的 --session(诊断/测试用) */
+    getBootSession(): string | null {
+        return this.bootSession;
+    }
 
     /** 改工作目录(不改当前进程;调用方需要跟着 reload) */
     setCwd(next: string): boolean {
@@ -152,7 +180,7 @@ export class PiClient {
             throw new PiPipeError(this.lastErr);
         }
         const extraArgs = vsSettings.get("pi-bridge.launchArgs");
-        const args = ["--mode", "rpc", ...extraArgs];
+        const args = buildPiBootArgs(extraArgs, this.bootSession);
         this.log.info(`启动 pi: node ${cliPath} ${args.join(" ")}`);
 
         const proc = spawn("node", [cliPath, ...args], {
@@ -171,6 +199,7 @@ export class PiClient {
                 throw new PiPipeError({ type: "getPack", response: res });
             }
             this.lastErr = null;
+            this.bootSession = null; // 已带入当前进程; 以后重启不再复用
             this.log.info("pi 已就绪");
         } catch (err) {
             this.lastErr = err instanceof PiPipeError ? err.detail : null;

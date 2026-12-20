@@ -18,6 +18,21 @@ type StyleVars = BackMsg<"styleVars">["payload"]
 type PromptGate = BackMsg<"promptGate">["payload"]
 type CwdData = BackMsg<"cwd">["payload"]
 type AgentState = BackMsg<"agentState">["payload"]
+/** 发送按钮的两个忙碌来源: agent 这一轮 / 上下文压缩(合成一个"工作中"态) */
+let agentBusy = false;
+let compactionBusy = false;
+
+/** 按当前忙碌来源刷新发送按钮形态(转圈 + 点击=中断) */
+function refreshSendButton(): void {
+    const busy = agentBusy || compactionBusy;
+    sendBtn.classList.toggle("busy", busy);
+    sendBtn.title = busy
+        ? compactionBusy && !agentBusy
+            ? "点击中断压缩"
+            : "点击中断"
+        : "发送 (Enter)";
+}
+
 /** 绑定输入区交互(入口调用一次 ) */
 export function setupInput(): void {
     // 点击发送按钮:工作中 → 中断;空闲 → 发送
@@ -174,9 +189,14 @@ export function setPromptGate(gate: PromptGate): void {
 }
 
 export function setAgentState(state: AgentState): void {
-    const busy = state === "working";
-    sendBtn.classList.toggle("busy", busy);
-    sendBtn.title = busy ? "点击中断" : "发送 (Enter)";
+    agentBusy = state === "working";
+    refreshSendButton();
+}
+
+/** 压缩开始/结束(由 compactionStart/End patch 驱动)→ 发送按钮同样进入"工作中" */
+export function setCompactionBusy(busy: boolean): void {
+    compactionBusy = busy;
+    refreshSendButton();
 }
 
 /** 工作目录(输入区下方极简栏;完整路径放 title ) */
@@ -209,13 +229,6 @@ export function applyStyleVars(vars: StyleVars): void {
     root.classList.toggle("centered", vars["--pi-centered-mode"] === "on");
     ui.defaultThinkCollapsed = vars["--pi-think-collapsed"] === "on";
     ui.defaultToolCollapsed = vars["--pi-tool-collapsed"] === "on";
-    if (ui.historyMode) {
-        // B45:历史面板的默认收起[独立配置](--pi-history-collapsed 默认 on )
-        //   为什么独立:主区你可能想全展开 但那个面板消息成百上千条,不收没法看
-        const c = vars["--pi-history-collapsed"] !== "off";
-        ui.defaultThinkCollapsed = c;
-        ui.defaultToolCollapsed = c;
-    }
     ui.noticeAutoOpen = vars["--pi-notice-auto-open"] === "on";
     // B41:代码过宽自动缩放(默认开 只有显式 "0" 才关)
     setCodeAutoFit(vars["--pi-code-autofit"] !== "0");

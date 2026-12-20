@@ -76,7 +76,8 @@ body {
   /* 顶部让出:[顶栏 + 按钮行]两条的高度(inset 展开写,方便单独改 top)*/
   top: calc(var(--pi-topbar-height) + var(--pi-app-toolbar-height, 28px));
   left: 0;
-  right: 0;
+  /* 右侧让出 12px 给自定义滚动条(替代原生滚动条占位) */
+  right: var(--pi-scrollbar-w, 12px);
   bottom: 0;
   overflow-y: auto;
   /* 底部留白由 JS 动态同步(= 输入区实际高度)*/
@@ -105,50 +106,71 @@ body {
   mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
 }
 
-/* ===== 滚动条美化(对话区 + 输入框 统一)=====
-   默认[完全透明](系统默认滚动条很突兀 )
-   只在鼠标悬停该区域时才显出(朦胧 )
-   用 border + background-clip 做内缩 → 视觉更细 */
-#messages,
-#input {
-  scrollbar-width: thin;                                   /* Firefox */
-  scrollbar-color: transparent transparent;
+/* ===== 滚动条 =====
+   对话区: 原生滚动条隐藏, 改用 #chat-scrollbar(整页进度条):
+     · 不被顶部 mask / 底部输入区渐变遮挡(z-index 高于输入区)
+     · 滑块常显, 不用悬停才看得到
+     · 点击轨道直接跳转到点击位置(而不是翻一页)
+     · 悬停/拖动时高亮轨道左边界 + 滑块变亮
+   输入框仍然用原生细滚动条 */
+#messages {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
-#messages:hover,
-#input:hover {
+#messages::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+#input {
+  scrollbar-width: thin;
   scrollbar-color: var(--vscode-scrollbarSlider-background, rgba(128, 128, 128, 0.35)) transparent;
 }
-#messages::-webkit-scrollbar,
-#input::-webkit-scrollbar {
-  width: 12px;
-  height: 12px;
-}
-#messages::-webkit-scrollbar-track,
-#input::-webkit-scrollbar-track {
-  background: transparent;
-}
-#messages::-webkit-scrollbar-thumb,
+#input::-webkit-scrollbar { width: 8px; height: 8px; }
+#input::-webkit-scrollbar-track { background: transparent; }
 #input::-webkit-scrollbar-thumb {
-  background: transparent;                                 /* 默认隐形 */
-  background-clip: content-box;                            /* 只填 content 区 → 内缩 */
-  border: 4px solid transparent;                           /* 4px 内缩 → 滑块更细 */
+  background: var(--vscode-scrollbarSlider-background, rgba(128, 128, 128, 0.35));
   border-radius: 999px;
 }
-#messages:hover::-webkit-scrollbar-thumb,
-#input:hover::-webkit-scrollbar-thumb {
-  background: var(--vscode-scrollbarSlider-background, rgba(128, 128, 128, 0.35));
-}
-#messages::-webkit-scrollbar-thumb:hover,
 #input::-webkit-scrollbar-thumb:hover {
   background: var(--vscode-scrollbarSlider-hoverBackground, rgba(128, 128, 128, 0.55));
 }
-#messages::-webkit-scrollbar-thumb:active,
-#input::-webkit-scrollbar-thumb:active {
-  background: var(--vscode-scrollbarSlider-activeBackground, rgba(128, 128, 128, 0.7));
-}
-#messages::-webkit-scrollbar-corner,
-#input::-webkit-scrollbar-corner {
+
+/* ----- 自定义滚动条(聊天区整页进度条) ----- */
+#chat-scrollbar {
+  position: absolute;
+  top: calc(var(--pi-topbar-height) + var(--pi-app-toolbar-height, 28px));
+  right: 0;
+  bottom: 0;
+  width: var(--pi-scrollbar-w, 12px);
+  z-index: 8;                                   /* 盖在输入区渐变/输入框之上, 不被遮蔽 */
+  pointer-events: auto;
+  user-select: none;
+  touch-action: none;
   background: transparent;
+  border-left: 2px solid transparent;           /* 左边界: 操作时高亮 */
+  transition: border-color .12s ease, background .12s ease;
+}
+#chat-scrollbar:hover,
+#chat-scrollbar[data-active="true"] {
+  border-left-color: var(--vscode-focusBorder, var(--vscode-scrollbarSlider-activeBackground, #3794ff));
+  background: color-mix(in srgb, var(--vscode-sideBar-background, #1e1e1e) 72%, #ffffff 8%);
+}
+#chat-scrollbar-thumb {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  top: 0;
+  height: 40px;                                 /* 实际高度由 JS 按比例写入 */
+  border-radius: 999px;
+  background: var(--vscode-scrollbarSlider-background, rgba(128, 128, 128, 0.45));
+  transition: background .12s ease;
+}
+#chat-scrollbar:hover #chat-scrollbar-thumb {
+  background: var(--vscode-scrollbarSlider-hoverBackground, rgba(128, 128, 128, 0.65));
+}
+#chat-scrollbar[data-active="true"] #chat-scrollbar-thumb {
+  background: var(--vscode-scrollbarSlider-activeBackground, rgba(128, 128, 128, 0.85));
 }
 
 /* ===== 回到底部按钮 =====

@@ -134,17 +134,36 @@ webview ready:
   - `entry_appended(compaction)` 落盘 → `SessionController.rebuildAfterCompaction()`：reset + 从文件重放（摘要气泡 + 保留段）+ 清通知 + 推 snapshot（旧代码缺失导致压缩后界面与 pi 上下文脱节）
   - `readSessionFile` 按 parentId 活跃路径重建（不再线性混入被丢弃分支）；压缩边界用全量条目 id 定位（修 `firstKeptEntryId` 指向 model_change 等元数据条目时定位失败）；raw 模式无压缩不再误标 compacted；指针失效仍安全回落全量显示
   - 真实带分支 + 两次压缩的会话文件对照 pi `buildContextEntries` 口径一致（267 条）
-- 测试：108 个用例全绿（node:test + esbuild + vscode-stub）
+- Runtime 分层框架（`src/runtime/` + `docs/ARCHITECTURE.md`）：
+  - `AgentRuntime` 唯一事实源 `RuntimeFacts`（agent / compaction / transport）+ 事件驱动等待
+  - `policy.ts` 动作×相位策略表；7 个破坏性动作统一走 `runtime.guard`（confirm → abort 等空闲 → run）
+  - 删除 `ChatHost.busy` / `isAgentBusy` 回调 / 50ms 轮询；`abort` 同时取消回复与压缩
+  - 前端：发送按钮忙碌 = agentBusy || compactionBusy；压缩转圈/忙碌仅由事件驱动
+- 自定义消息渲染（pi 扩展 sendMessage → custom_message / role=custom）：
+  - 新增气泡类型 `custom`（`customBubble` patch + custom-bubble.ts；display=false 过滤）
+  - 实时：`message_start(role=custom)` + `entry_appended(entry.type=custom_message)` 两条路（2s 去重）
+  - 重放：`readSessionFile` 读 `custom_message`，参与活跃路径/压缩边界；gapRules 支持 custom
+- 冷启动会话时态修复（避免空会话启动注入污染预览界面）：
+  - `PiClient` 支持 `--session <path>` 冷启动参数（applyPendingSession 在 pi 未启动时直接挂 bootSession）
+  - `listCommands` / `setModel` / `setThinkingLevel` / `listThinkingLevels` / `rename` / `branch` 先 applyPendingSession
+  - `newSession`：pi 未启动时不再发 RPC（保持懒启动）；已启动时 reset 后从 pi 上下文重放（保留 session_start 注入）
+  - 完整历史面板取消 → 开关 `pi-bridge.sessions.showFullHistory`（默认 false）：
+  - 开：raw 重放完整历史（旧消息 compacted 标记 → 紫色背景 + 左侧色条 + 分界提示）；关：只渲染压缩后上下文
+  - 配置变化热重画 `SessionController.reloadRenderedHistory()`；压缩落盘重建也遵守开关
+  - 删除 `showFullHistory` 面板接线/菜单/文件、`historyCollapsed` 配置；`compactedBg/compactedSplitBg` 改属完整历史模式
+- 测试：130 个用例全绿（node:test + esbuild + vscode-stub）
 
 ### 未完成 ⬜
 
 - ⑧ 剩余：
-  - 完整历史面板 `showFullHistory`（现在是提示占位；`view/history/*` 已迁移未接）
   - `openInEditor` / `openCompaction`（`view/chat/editor-open.ts` + `virtual-docs.ts` + `patch-reverse.ts` 未接）
   - walkthrough / tour-player 接线（`view/walkthrough/*`，index 610 行待拆）
   - `pi-bridge:` 内部请求（vs_symbols / vs_hover …，旧 main 有，交互面板 + in-pi 配合）
-- ⑨ in-pi 扩展：打包 `dist/in-pi/index.mjs` + 启动参数挂载、提案存储/编辑器 UI/接受拒绝/自动继续、
-  `view/proposal-comments.ts`（546 行）、`entry_appended(custom: vs-proposal/vs-answer/vs-tour)` —— **先和用户设计再写**
+- ⑨ 提案 / in-pi（下一块，**先和用户对齐设计再写**）：
+  - 打包 `dist/in-pi/index.mjs` + 启动参数 `-e` 挂载
+  - 提案数据来自 `entry_appended(entry.type === "custom")`：`customType` = `vs-proposal` / `vs-answer` / `vs-tour`（以及文件里的 type=custom / context_edit 结构）
+  - 需对齐：提案在聊天里如何呈现（气泡/卡片）、VS Code Comments API 编辑器内 diff/评论、接受/拒绝/回答后如何回传 pi（`pi-bridge:` 内部 extension_ui_request 桥：vs_symbols/vs_hover 等）、`proposal.autoReveal` / `revealNext` 语义、自动继续 `autoContinue`
+  - 旧仓参考：`/home/liuqingxue/Projects/pi-bridge-vs/src/in-pi/index.ts`、`view/proposal-comments.ts`（546行）、`main.ts` 的 `onOurEntry` / `handleInternalRequest` / `maybeAutoContinue` / `settlePending`
 - 大文件待拆：`view/walkthrough/index.ts` 610、`view/proposal-comments.ts` 546、`in-pi/index.ts` 456
 - 旧仓有、新仓未接的小项可对照旧 `src/main.ts` 搜索
 
@@ -155,6 +174,7 @@ webview ready:
 - 切会话时 AI 工作中：警告→abort→等空闲→切（session actions/controller + chatHost.isBusy）+ 测试
 - 系统通知 `pi-bridge.notice.onAgentDone` + `pi/notify.ts` + 测试（package.json 已 gen:settings）
 - 压缩审计修复：`rebuildAfterCompaction` + `session-file.ts` 活跃路径/边界修正 + 测试
+- Runtime 框架：`src/runtime/{policy,agent-runtime}.ts` + guard 接线（main/host/actions/controller）+ 前端忙碌态 + runtime 测试
 
 ---
 
@@ -168,6 +188,17 @@ webview ready:
   装完要**完全退出重开**，不能只 reload）
 - 调试数据/截图：`test_date/` 取时间戳最新；最近一次调试导出 `pi-debug-20261220-141130.json`
 - 本地模型集成测试：`--no-session --no-extensions --no-tools --provider local-model --model local-model`（127.0.0.1:8080，不可达自动 skip）
+
+## 4.5 最近一轮（0.0.19 待提交）改动清单
+
+- Runtime 分层框架：`src/runtime/{policy,agent-runtime}.ts`（RuntimeFacts 唯一事实源 + 动作×相位策略表 + guard 统一中断闸门；abort 同时取消回复与压缩；移除 ChatHost.busy / isAgentBusy / 50ms 轮询）；`docs/ARCHITECTURE.md`
+- 会话/冷启动时态修复：PiClient 支持 `--session` 冷启动参数（applyPendingSession 在 pi 未启动时挂 bootSession）；`listCommands/setModel/setThinkingLevel/listThinkingLevels/rename/branch` 先 applyPendingSession；`newSession` pi 未启动不发 RPC、已启动重置后从 pi 上下文重放；`sessionInfo` 带 id 断链修复（完整历史恢复「你好」开头）；`retainContextWhenHidden: true` 让侧栏 webview 常驻后台
+- 压缩：`entry_appended(compaction)` → `rebuildAfterCompaction()`；session-file 按 parentId 活跃路径；压缩边界按全量条目 id 定位（含元数据）；raw 无压缩不误标；switch/compact 等统一走闸门；前端压缩按钮事件驱动
+- 自定义消息渲染：`custom` 气泡类型（`customBubble` patch + custom-bubble.ts）；实时 `message_start(role=custom)` + `entry_appended(custom_message)` 双路去重；`custom_message` 进会话文件重放/活跃路径/压缩边界；gapRules 加 `custom`
+- 完整历史：删除完整历史面板及菜单/文件；开关 `pi-bridge.sessions.showFullHistory`（默认 false）；raw 重放旧消息 `compacted` 标注（紫色底/左书脊/分界线）；配置变化热重画；`compactedBg/compactedSplitBg` 复用于该模式
+- 交互前端：自定义整页滚动条（`scrollbar.ts`：常显、点击轨道跳转、拖动、左边界高亮、不被 mask/输入区遮挡）；debug 板只在贴底时自动跟随；追/插话恢复 `inserting` 提示；会话切换 busy/压缩确认
+- 设置面板：所有分组默认收起；新增「VS Code」顶层分组（**排在最后**）按 `contributes.configuration` 自动生成 16 个分类子分组；递归分组渲染复用 buildRow；支持 enum 下拉/字符串列表/JSON 文本（commands.buttons）；`getConfiguration("pi-bridge")` 分段读写；删除 pi schema 中重复的 6 个 pi-bridge.* 字段与自由按钮组；删除 historyCollapsed 配置
+- 测试：132 个用例全绿（node:test + esbuild + vscode-stub）；已 compile + pack
 
 ## 5. 用户偏好（协作）
 

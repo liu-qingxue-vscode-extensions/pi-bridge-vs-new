@@ -12,7 +12,7 @@
      而气泡的边距下沉到了 .bubble-wrap 的 margin 上
      ⇒ 两边彻底解耦:改气泡边距不会动输入框 */
   left: var(--pi-cmd-rail-w, 42px);
-  right: 0;
+  right: var(--pi-scrollbar-w, 12px);
   bottom: 0;
   /* B32:左右内边距一律[为 0]
      为什么?→ 输入框自己的 width% + margin:auto 就能居中

@@ -236,6 +236,23 @@ export function readSessionFile(filePath: string, opts?: ReadOptions): SessionFi
             continue;
         }
 
+        // ── 自定义消息(扩展 sendMessage 注入):参与路径/压缩边界, 也会进重放 ──
+        if (type === "custom_message") {
+            entries.push({
+                id,
+                parentId,
+                kind: "message",
+                msg: {
+                    role: "custom",
+                    customType: typeof rec.customType === "string" && rec.customType ? rec.customType : "custom",
+                    content: rec.content,
+                    display: typeof rec.display === "boolean" ? rec.display : true,
+                    timestamp: typeof rec.timestamp === "string" ? rec.timestamp : undefined,
+                },
+            });
+            continue;
+        }
+
         // ── 压缩条目(B46):摘要 + 保留起点 它决定"哪些历史不渲染" */
         if (type === "compaction") {
             if (typeof rec.summary === "string" && rec.summary) {
@@ -256,10 +273,13 @@ export function readSessionFile(filePath: string, opts?: ReadOptions): SessionFi
             continue;
         }
 
-        // ── 其余记录: session_info(无 id) / 带 id 的元数据 ──
+        // ── 其余记录: session_info / 带 id 的元数据 ──
         if (type === "session_info") {
             const nm = typeof rec.name === "string" ? rec.name.trim() : "";
             latestName = nm || undefined;
+            // ⚠️ 新版 pi 的 session_info 也带 id/parentId(会插在消息链中间!)
+            //   漏掉它 ⇒ parentId 链在这里断掉 ⇒ activePath 从它之后开始 ⇒ 开头历史丢失
+            if (id) entries.push({ id, parentId, kind: "meta" });
             continue;
         }
         if (type === "session") {

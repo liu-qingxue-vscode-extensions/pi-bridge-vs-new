@@ -18,7 +18,7 @@
 import { post } from "./TS/post";
 import { needEl } from "./TS/get-dom";
 import { BackendMessage } from "../pub-type/backend-msg";
-import { FieldView } from "../pub-type/backend-setting-msg";
+import { FieldView, SettingGroup } from "../pub-type/backend-setting-msg";
 
 
 const settingsBody = needEl("settings-body");
@@ -96,6 +96,7 @@ function buildRow(f: FieldView): HTMLElement {
             const op = document.createElement("option");
             op.value = o.value;
             op.textContent = o.label;
+            if (o.title) op.title = o.title;
             sel.appendChild(op);
         }
         sel.value = String(f.value ?? "");
@@ -272,6 +273,28 @@ function buildRow(f: FieldView): HTMLElement {
         add.append(prov, key, btn);
         box.appendChild(add);
         ctl.appendChild(box);
+    } else if (f.kind === "json") {
+        // 对象/对象数组(如 commands.buttons)→ JSON 文本编辑
+        const ta = document.createElement("textarea");
+        ta.className = "s-json";
+        ta.rows = 5;
+        ta.spellcheck = false;
+        ta.value = JSON.stringify(f.value ?? null, null, 2);
+        ta.addEventListener("input", () => {
+            try {
+                const parsed: unknown = JSON.parse(ta.value);
+                row.dataset.invalid = "false";
+                markDirty(f.key, parsed, row);
+            } catch {
+                // 非法 JSON: 标红并且不算有效改动(不提交)
+                row.dataset.invalid = "true";
+                dirty.delete(f.key);
+                row.dataset.dirty = "false";
+                settingsSave.disabled = dirty.size === 0;
+                settingsSave.textContent = dirty.size ? `保存 (${dirty.size})` : "保存";
+            }
+        });
+        ctl.appendChild(ta);
     } else if (f.kind === "extlist") {        // 已装扩展的启用/停用(B24 )
         //   值是一个字符串数组(= 已启用的 )
         //   而[全部候选]在 f.options 里 所以[每个包都能看到一个复选框]
@@ -321,10 +344,10 @@ function buildRow(f: FieldView): HTMLElement {
     return row;
 }
 
-/** 收到宿主推来的设置 → 渲染 */
+/** 收到宿主推来的设置 → 渲染(支持嵌套子分组, 全部默认收起) */
 export function renderSettings(p: {
     path: string;
-    groups: { title: string; items: FieldView[] }[];
+    groups: SettingGroup[];
 }): void {
     settingsPath.textContent = p.path;
     settingsPath.title = p.path;
@@ -334,29 +357,33 @@ export function renderSettings(p: {
     settingsSave.textContent = "保存";
     settingsBody.textContent = "";
 
-    for (const g of p.groups) {
+    /** 递归建一个分组(组标题 + 组体[字段行 + 子分组]) */
+    const addGroup = (g: SettingGroup, depth: number, parent: HTMLElement): void => {
         const t = document.createElement("div");
-        t.className = "sg-title";
+        t.className = depth === 0 ? "sg-title" : "sg-title sg-nested";
+        if (depth > 0) t.style.paddingLeft = `${12 + depth * 14}px`;
         t.textContent = g.title;
-        t.dataset.collapsed = "false";
-        // 点标题 → 收缩/展开该组(B24 用户要求 )
-        //   状态不做持久化 (重新打开就展开 简单且不意外 )
+        t.dataset.collapsed = "true"; // 默认收起(含嵌套子分类)
+
         const body = document.createElement("div");
-        body.className = "sg-body";
+        body.className = "sg-body collapsed";
+        parent.appendChild(t);
+        parent.appendChild(body);
+
         t.addEventListener("click", () => {
             const nowCollapsed = t.dataset.collapsed !== "true";
             t.dataset.collapsed = nowCollapsed ? "true" : "false";
             body.classList.toggle("collapsed", nowCollapsed);
         });
-        settingsBody.appendChild(t);
-        for (const f of g.items) {
+
+        for (const f of g.items ?? []) {
             original.set(f.key, f.value);
             body.appendChild(buildRow(f));
         }
-        settingsBody.appendChild(body);
-        // 标题也提供一个“折叠”的快捷?不用 (点标题就行 )
-        void g;
-    }
+        for (const child of g.children ?? []) addGroup(child, depth + 1, body);
+    };
+
+    for (const g of p.groups) addGroup(g, 0, settingsBody);
     bodyBuilt = true;
 }
 

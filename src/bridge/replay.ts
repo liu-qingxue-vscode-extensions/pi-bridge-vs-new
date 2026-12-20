@@ -58,6 +58,10 @@ export interface ReplayMessage {
     model?: string;
     /** B46:压缩条目专用(role="__compaction" 时才有 )*/
     compaction?: CompactionInfo;
+    /** 自定义消息(role="custom": pi 扩展 sendMessage 注入) */
+    customType?: string;
+    display?: boolean;
+    timestamp?: string | number;
     /** B45:这条消息[已经被压缩掉了]吗(只有完整历史 raw 模式会填) */
     compacted?: boolean;
 }
@@ -113,8 +117,16 @@ function readUsage(raw: unknown): Usage | null {
  */
 export function messagesToPatches(messages: ReplayMessage[]): ChatPatch[] {
     const out: ChatPatch[] = [];
+    /** 当前是否在"已被压缩"区段(只有 raw 完整历史模式会切换) */
+    let compacted = false;
 
     for (const msg of messages) {
+        // 完整历史模式: 按消息上的 compacted 标记切换区段(快照渲染据此加紫色标注)
+        const want = msg.compacted === true;
+        if (want !== compacted) {
+            out.push({ kind: "compactedMark", on: want });
+            compacted = want;
+        }
         const role = msg.role;
 
         // ── B46:压缩条目 → 一个压缩气泡(不建普通气泡 )──
@@ -126,6 +138,27 @@ export function messagesToPatches(messages: ReplayMessage[]): ChatPatch[] {
                     compactionData: { summary: c.summary, tokensBefore: c.tokensBefore, time: c.time },
                 });
             }
+            continue;
+        }
+
+        // ── 自定义消息(扩展注入):display=false 的只在上下文里, 不显示 ──
+        if (role === "custom") {
+            if (msg.display === false) continue;
+            const text = textOf(msg.content);
+            if (!text.trim()) continue;
+            out.push({
+                kind: "customBubble",
+                customData: {
+                    customType: msg.customType ?? "custom",
+                    text,
+                    time:
+                        typeof msg.timestamp === "string"
+                            ? msg.timestamp
+                            : typeof msg.timestamp === "number"
+                              ? new Date(msg.timestamp).toISOString()
+                              : undefined,
+                },
+            });
             continue;
         }
 

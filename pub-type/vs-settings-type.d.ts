@@ -32,6 +32,7 @@ export interface SettingTypeMap {
   "pi-bridge.skills.closeAfterAction": boolean;
   "pi-bridge.sessions.scope": "all" | "current";
   "pi-bridge.sessions.closeAfterAction": boolean;
+  "pi-bridge.sessions.showFullHistory": boolean;
   "pi-bridge.sessions.extraDirs": string[];
   "pi-bridge.debug.enabled": boolean;
   "pi-bridge.debug.collapse": string[];
@@ -45,7 +46,6 @@ export interface SettingTypeMap {
   "pi-bridge.style.toolCollapsed": boolean;
   "pi-bridge.style.compactedBg": string;
   "pi-bridge.style.compactedSplitBg": string;
-  "pi-bridge.style.historyCollapsed": boolean;
   "pi-bridge.style.bgThinking": string;
   "pi-bridge.style.railColorThinking": string;
   "pi-bridge.style.thinkCollapsed": boolean;
@@ -102,6 +102,7 @@ export interface SettingDefaultMap {
   "pi-bridge.skills.closeAfterAction": true;
   "pi-bridge.sessions.scope": "all";
   "pi-bridge.sessions.closeAfterAction": true;
+  "pi-bridge.sessions.showFullHistory": false;
   "pi-bridge.sessions.extraDirs": [];
   "pi-bridge.debug.enabled": true;
   "pi-bridge.debug.collapse": [];
@@ -115,7 +116,6 @@ export interface SettingDefaultMap {
   "pi-bridge.style.toolCollapsed": false;
   "pi-bridge.style.compactedBg": "";
   "pi-bridge.style.compactedSplitBg": "";
-  "pi-bridge.style.historyCollapsed": true;
   "pi-bridge.style.bgThinking": "";
   "pi-bridge.style.railColorThinking": "";
   "pi-bridge.style.thinkCollapsed": false;

@@ -178,3 +178,36 @@ test("不处理的事件不产生任何消息", () => {
     assert.deepEqual(run({ type: "pi_spawn_error", text: "spawn fail" }), []);
     assert.deepEqual(run({ type: "some_unknown_event" }), []);
 });
+
+test("message_start(custom): 渲染成 customBubble; display=false 不渲染", () => {
+    const ps = patchesOf(
+        run({
+            type: "message_start",
+            message: {
+                role: "custom",
+                customType: "mode-guard-notice",
+                content: "当前处于 full 模式",
+                display: true,
+                timestamp: 1797746990000,
+            },
+        }),
+    );
+    assert.deepEqual(ps, [
+        {
+            kind: "customBubble",
+            customData: {
+                customType: "mode-guard-notice",
+                text: "当前处于 full 模式",
+                time: new Date(1797746990000).toISOString(),
+            },
+        },
+    ]);
+
+    const hidden = patchesOf(
+        run({
+            type: "message_start",
+            message: { role: "custom", customType: "secret", content: "不该显示", display: false },
+        }),
+    );
+    assert.equal(hidden.length, 0);
+});

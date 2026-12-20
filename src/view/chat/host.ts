@@ -25,6 +25,7 @@ import { getEnabledModels, readModelCatalog, sortCatalog } from "../../pi/model-
 import { compactHome, expandHome } from "../../utils/paths.js";
 import { getModelContextWindowsObject } from "../../pi/model-limits.js";
 import { createVSLogger } from "../../logger.js";
+import type { AgentRuntime } from "../../runtime/agent-runtime.js";
 
 const log = createVSLogger("chat-host");
 
@@ -46,23 +47,12 @@ export interface ChatHostDeps {
     openSkills: () => void;
     /** 自由按钮容器(railCommands / 配置页 / 参数收集) */
     commands: CommandController;
+    /** 活跃作业仲裁(唯一事实源 + 统一中断闸门) */
+    runtime: AgentRuntime;
 }
 
 export class ChatHost {
-    /** agent 在不在跑(由 pi 事件维护,决定 prompt 还是 steer) */
-    private busy = false;
-
-    constructor(private readonly deps: ChatHostDeps) {
-        this.deps.pi.onEvent((event) => {
-            if (event.type === "agent_start") this.busy = true;
-            else if (event.type === "agent_settled") this.busy = false;
-        });
-    }
-
-    /** agent 是否正在跑(会话切换等需要先中断的场景用它) */
-    isBusy(): boolean {
-        return this.busy;
-    }
+    constructor(private readonly deps: ChatHostDeps) {}
 
     async handle(msg: FrontendMessage): Promise<void> {
         switch (msg.kind) {
@@ -137,6 +127,9 @@ export class ChatHost {
     /** 拉斜杠命令列表(这一步会触发 pi 启动) */
     private async listCommands(): Promise<void> {
         try {
+            // 敲斜杠会惰启动 pi: 先让预览会话(--session 或 switch_session)生效,
+            // 否则 pi 会以默认空会话启动并把它的启动注入渲染进当前界面
+            await this.deps.sessions.applyPendingSession();
             const r = await this.deps.pi.send({ type: "get_commands" });
             if (r.success && r.command === "get_commands") {
                 const commands = r.data.commands;
@@ -155,17 +148,25 @@ export class ChatHost {
     private async prompt(raw: string): Promise<void> {
         const text = raw.trim();
         if (!text) return;
-        try {
-            // 要 pi 干活之前: 先让"待生效的会话参数"生效(否则它在旧会话上操作)
-            await this.deps.sessions.applyPendingSession();
-            if (this.busy) {
-                await this.deps.pi.send({ type: "steer", message: text });
-            } else {
-                await this.deps.pi.send({ type: "prompt", message: text });
+        await this.deps.runtime.guard("prompt", async () => {
+            try {
+                // 要 pi 干活之前: 先让"待生效的会话参数"生效(否则它在旧会话上操作)
+                await this.deps.sessions.applyPendingSession();
+                const running = this.deps.runtime.getFacts().agent === "running";
+                if (running) {
+                    // 告诉前端:这条是"插话" → 先在输入框上方画「待插话」小条
+                    // (queue_update 里 steering 消失 = 真被吃进去了)
+                    this.deps.post("inserting", { text });
+                    const r = await this.deps.pi.send({ type: "steer", message: text });
+                    if (!r.success) log.warn(`steer 未成功: ${r.error}`);
+                } else {
+                    const r = await this.deps.pi.send({ type: "prompt", message: text });
+                    if (!r.success) log.warn(`prompt 未成功: ${r.error}`);
+                }
+            } catch (err) {
+                log.error(`发送消息失败: ${errText(err)}`);
             }
-        } catch (err) {
-            log.error(`发送消息失败: ${errText(err)}`);
-        }
+        });
     }
 
     private async abort(): Promise<void> {
@@ -177,16 +178,20 @@ export class ChatHost {
     }
 
     private async compact(): Promise<void> {
-        try {
-            await this.deps.sessions.applyPendingSession();
-            await this.deps.pi.send({ type: "compact" });
-        } catch (err) {
-            log.error(`压缩失败: ${errText(err)}`);
-        }
+        await this.deps.runtime.guard("compact", async () => {
+            try {
+                await this.deps.sessions.applyPendingSession();
+                const r = await this.deps.pi.send({ type: "compact" });
+                if (!r.success) log.warn(`压缩未成功: ${r.error}`);
+            } catch (err) {
+                log.error(`压缩失败: ${errText(err)}`);
+            }
+        });
     }
 
     private async setModel(provider: string, modelId: string): Promise<void> {
         try {
+            await this.deps.sessions.applyPendingSession();
             const r = await this.deps.pi.send({ type: "set_model", provider, modelId });
             if (!r.success) {
                 log.warn(`切换模型失败: ${r.error}`);
@@ -201,6 +206,7 @@ export class ChatHost {
 
     private async setThinkingLevel(level: ThinkingLevel): Promise<void> {
         try {
+            await this.deps.sessions.applyPendingSession();
             const r = await this.deps.pi.send({ type: "set_thinking_level", level });
             if (!r.success) {
                 log.warn(`切换思考等级失败: ${r.error}`);
@@ -248,6 +254,7 @@ export class ChatHost {
     /** 思考等级候选(直接问 pi; 这会惰启动 pi) */
     private async listThinkingLevels(): Promise<void> {
         try {
+            await this.deps.sessions.applyPendingSession();
             const r = await this.deps.pi.send({ type: "get_available_thinking_levels" });
             const levels = r.success && r.command === "get_available_thinking_levels" ? r.data.levels : [];
             this.deps.post("thinkingLevels", {
@@ -264,6 +271,17 @@ export class ChatHost {
      *   重载前是哪个会话, 重载后还得是它 → 重启完成后 switch_session 切回 + 重放历史
      */
     private async reloadPi(): Promise<void> {
+        await this.deps.runtime.guard("reloadPi", async () => {
+            try {
+                await this.deps.runtime.duringReload(() => this.doReloadPi());
+            } catch (err) {
+                log.error(`重载 pi 失败: ${errText(err)}`);
+            }
+        });
+    }
+
+    /** reloadPi 的实际动作(已在闸门内 + transport=reloading) */
+    private async doReloadPi(): Promise<void> {
         log.info("用户请求重启 pi");
         // ① 重启前记下当前会话文件(握手缓存的 state, 不发请求)
         const prev = this.deps.pi.getStateSnapshot()?.sessionFile ?? null;
@@ -327,25 +345,37 @@ export class ChatHost {
         if (!next) return; // 用户取消
 
         const abs = expandHome(next.trim());
-        if (!this.deps.pi.setCwd(abs)) {
+        // 路径没变 → 不弹中断确认, 直接提示(还没碰任何状态)
+        if (abs === this.deps.pi.getCwd()) {
             void vscode.window.showInformationMessage("工作目录没有变化");
             return;
         }
-
-        // 重启(用新 cwd)+ 清空界面(新目录 = 新会话)
-        await this.deps.pi.reload();
-        this.deps.sessions.clearCurrent();
-        this.deps.chatState.reset();
-        this.deps.chatState.clearNotices();
-        const cwd = this.deps.pi.getCwd();
-        this.deps.post("cwd", { path: cwd, short: compactHome(cwd) });
-        this.deps.post("modelLimits", getModelContextWindowsObject());
-        this.deps.post("noticesCleared", undefined);
-        this.deps.post("snapshot", this.deps.chatState.snapshot());
-        void this.deps.sessions.pushTitle("");
-        // cwd 变了 → 会话列表的 scope 过滤结果也变了 → 重推
-        void this.deps.sessions.list();
-        void vscode.window.showInformationMessage(`工作目录已切到 ${compactHome(cwd)}`);
+        await this.deps.runtime.guard("changeCwd", async () => {
+            try {
+                if (!this.deps.pi.setCwd(abs)) {
+                    void vscode.window.showInformationMessage("工作目录没有变化");
+                    return;
+                }
+                await this.deps.runtime.duringReload(async () => {
+                    // 重启(用新 cwd)+ 清空界面(新目录 = 新会话)
+                    await this.deps.pi.reload();
+                    this.deps.sessions.clearCurrent();
+                    this.deps.chatState.reset();
+                    this.deps.chatState.clearNotices();
+                    const cwd = this.deps.pi.getCwd();
+                    this.deps.post("cwd", { path: cwd, short: compactHome(cwd) });
+                    this.deps.post("modelLimits", getModelContextWindowsObject());
+                    this.deps.post("noticesCleared", undefined);
+                    this.deps.post("snapshot", this.deps.chatState.snapshot());
+                    void this.deps.sessions.pushTitle("");
+                    // cwd 变了 → 会话列表的 scope 过滤结果也变了 → 重推
+                    void this.deps.sessions.list();
+                    void vscode.window.showInformationMessage(`工作目录已切到 ${compactHome(cwd)}`);
+                });
+            } catch (err) {
+                log.error(`修改工作目录失败: ${errText(err)}`);
+            }
+        });
     }
 }
 

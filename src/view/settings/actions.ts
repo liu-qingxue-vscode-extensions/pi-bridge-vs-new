@@ -25,6 +25,7 @@ import { readModelCatalog } from "../../pi/model-catalog.js";
 import { needsRestartHint } from "./utils.js";
 import { createVSLogger } from "../../logger.js";
 import { toErrorMessage } from "../../utils/fmt-err.js";
+import { writeVscodeSetting } from "./vscode-settings.js";
 
 const log = createVSLogger("settings-actions")
 
@@ -73,9 +74,7 @@ export function createSettingsActions(deps: SettingsActionsDeps): SettingsAction
                 //   (用前缀判断就够 pi 的字段不可能以 pi-bridge. 开头 )
                 //   例如 pi-bridge.skills.clickAction(技能单击行为 )
                 if (k.startsWith("pi-bridge.")) {
-                    await vscode.workspace
-                        .getConfiguration()
-                        .update(k, v, vscode.ConfigurationTarget.Global);
+                    await writeVscodeSetting(k, v);
                     continue;
                 }
                 // defaultModel 是[合成字段](界面上的值是 "provider/id" )

@@ -331,6 +331,11 @@
             "default": true,
             "markdownDescription": "切换或新建会话后自动关闭会话面板。"
           },
+          "pi-bridge.sessions.showFullHistory": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "聊天区渲染完整历史（含已被压缩的原文，压缩段用底色标注）。关闭时只渲染压缩后的上下文。"
+          },
           "pi-bridge.sessions.extraDirs": {
             "type": "array",
             "items": {
@@ -416,17 +421,12 @@
           "pi-bridge.style.compactedBg": {
             "type": "string",
             "default": "",
-            "markdownDescription": "完整历史面板中「已压缩」区段的底色；留空用内置紫色。"
+            "markdownDescription": "完整历史模式下「已压缩」区段的底色；留空用内置紫色。"
           },
           "pi-bridge.style.compactedSplitBg": {
             "type": "string",
             "default": "",
-            "markdownDescription": "完整历史面板中「已压缩 / 未压缩」分界条颜色；留空用内置紫色。"
-          },
-          "pi-bridge.style.historyCollapsed": {
-            "type": "boolean",
-            "default": true,
-            "markdownDescription": "完整历史面板里工具块 / 思考块默认收起。"
+            "markdownDescription": "完整历史模式下「已压缩 / 未压缩」分界条颜色；留空用内置紫色。"
           }
         }
       },
@@ -535,7 +535,7 @@
               "tool>text:4",
               "tool>thinking:4"
             ],
-            "markdownDescription": "气泡间距规则（字符串数组）：`A>B:像素`；A/B 可为 `user` `text` `thinking` `tool` `compaction` `*`。`*:10` 为默认相邻间距，`user>*:12` 表示用户气泡后接任意气泡。"
+            "markdownDescription": "气泡间距规则（字符串数组）：`A>B:像素`；A/B 可为 `user` `text` `thinking` `tool` `compaction` `custom` `*`。`*:10` 为默认相邻间距，`user>*:12` 表示用户气泡后接任意气泡。"
           }
         },
         "markdownDescription": "**气泡区的主场** - 宽度 / 边距 / 尺寸 都在这 \n\n所有百分比都相对[对话区]:\n```\n对话区 = 主区宽度 − 自由按钮容器宽度\n```\n(容器那一刀已经在布局里减掉了 这里的 % 直接就是对话区的 % )\n\n两套方案,各管各的:\n· **居中关** → `bubbleWidth` + `leftGap`(AI)· `rightGap`(用户)\n· **居中开** → 只用 `bubbleWidth` 当内容列宽,列自动居中(不需要边距参数 )"

@@ -29,6 +29,7 @@ import { scanSessionFile, shortIdOf } from "../../pi/session-scan.js";
 import { compactHome } from "../../utils/paths.js";
 import { vsSettings } from "../../vs-settings.js";
 import { createVSLogger } from "../../logger.js";
+import type { AgentRuntime } from "../../runtime/agent-runtime.js";
 
 const log = createVSLogger("session-controller");
 
@@ -41,8 +42,8 @@ export interface SessionControllerDeps {
     focusChatInput: () => void;
     /** 打开/切到会话面板(来自 panel-switch, 负责与设置/技能互斥) */
     showPanel: () => void;
-    /** agent 是否正在工作(切会话前要确认并中断) */
-    isAgentBusy: () => boolean;
+    /** 活跃作业仲裁(统一中断闸门) */
+    runtime: AgentRuntime;
 }
 
 export class SessionController implements vscode.Disposable {
@@ -74,12 +75,8 @@ export class SessionController implements vscode.Disposable {
             pushTitle: (overrideName?: string) => this.pushTitle(overrideName),
             setPendingSession: (p: string | null) => this.store.setPendingSession(p),
             clearCurrent: () => this.clearCurrent(),
-            isAgentBusy: () => this.deps.isAgentBusy(),
-            // 完整历史面板是 ⑧, 还没接 → 明确提示, 不静默
-            showFullHistory: (sessionPath: string) => {
-                log.warn(`完整历史面板尚未接入(⑧): ${compactHome(sessionPath)}`);
-                void vscode.window.showInformationMessage("完整历史面板还没接(见 docs/PORTING.md ⑧)");
-            },
+            runtime: deps.runtime,
+            applyPendingSession: () => this.applyPendingSession(),
         });
 
         this.handlePanelMessage = createSessionHost({ actions: this.actions });
@@ -155,10 +152,29 @@ export class SessionController implements vscode.Disposable {
         try {
             const entries = await this.store.listEntries();
             const info = entries.find((x) => x.path === target);
+
+            // ── 冷启动路径: pi 还没启动 ──
+            //   直接把 --session 交给启动参数, 不要先起一个默认空会话再 switch_session
+            //   (否则空会话的 session_start 注入会以"真事件"渲染进当前界面 → 假提示)
+            if (!this.deps.pi.isStarted()) {
+                if (!fs.existsSync(target)) {
+                    log.warn(`会话参数生效失败: 文件不存在 ${compactHome(target)}`);
+                    return;
+                }
+                if (info?.cwd && info.cwd !== this.deps.pi.getCwd()) {
+                    log.info(`会话参数生效(冷启动跨目录): cwd ${this.deps.pi.getCwd()} → ${info.cwd}`);
+                    this.deps.pi.setCwd(info.cwd);
+                }
+                this.deps.pi.setBootSession(target);
+                this.store.setRenderedFile(target);
+                log.info(`会话参数生效(冷启动 --session): ${compactHome(target)}`);
+                return;
+            }
+
             if (info?.cwd && info.cwd !== this.deps.pi.getCwd()) {
                 log.info(`会话参数生效(跨目录): cwd ${this.deps.pi.getCwd()} → ${info.cwd}`);
                 this.deps.pi.setCwd(info.cwd);
-                await this.deps.pi.reload();
+                await this.deps.runtime.duringReload(() => this.deps.pi.reload());
             }
             log.info(`会话参数生效: switch_session → ${compactHome(target)}`);
             await this.deps.pi.send({ type: "switch_session", sessionPath: target });
@@ -180,7 +196,7 @@ export class SessionController implements vscode.Disposable {
 
         // ── ① 有路径 → 直接读文件 ──
         if (sessionPath && fs.existsSync(sessionPath)) {
-            const data = readSessionFile(sessionPath);
+            const data = readSessionFile(sessionPath, { raw: this.fullHistory() });
             messages = data.messages;
             this.rememberFullRead(sessionPath, data.live.name, messages);
             log.info(`重放历史(读文件): ${messages.length} 条 [${compactHome(sessionPath)}]`);
@@ -199,7 +215,7 @@ export class SessionController implements vscode.Disposable {
             }
             const file = this.deps.pi.getStateSnapshot()?.sessionFile;
             if (file && fs.existsSync(file)) {
-                const data = readSessionFile(file);
+                const data = readSessionFile(file, { raw: this.fullHistory() });
                 messages = data.messages;
                 this.rememberFullRead(file, data.live.name, messages);
                 this.store.setRenderedFile(file);
@@ -267,6 +283,30 @@ export class SessionController implements vscode.Disposable {
         this.deps.postChat("snapshot", this.deps.chatState.snapshot());
     }
 
+    /** 当前历史渲染模式(完整历史 or 压缩后上下文) */
+    private fullHistory(): boolean {
+        return vsSettings.get("pi-bridge.sessions.showFullHistory");
+    }
+
+    /**
+     * 配置开关切换了("渲染完整历史" on/off) → 按新模式重画界面
+     *   不动通知/不碰 pi; 只针对界面正在显示的会话文件(renderedFile)
+     */
+    async reloadRenderedHistory(): Promise<void> {
+        const file = this.store.getRenderedFile();
+        if (!file || !fs.existsSync(file)) {
+            log.info("历史渲染模式变化: 当前没有可重放的会话文件, 跳过");
+            return;
+        }
+        log.info(
+            `历史渲染模式变化 → 重新重放(${this.fullHistory() ? "完整历史" : "压缩后上下文"}): ` +
+                compactHome(file),
+        );
+        this.deps.chatState.reset();
+        await this.replay(file);
+        this.deps.postChat("snapshot", this.deps.chatState.snapshot());
+    }
+
     /** 打开会话顺手回写名字/轮次缓存(越用越准, 省一次点刷新) */
     private rememberFullRead(file: string, name: string | undefined, messages: ReplayMessage[]): void {
         let turns = 0;
@@ -313,6 +353,8 @@ export class SessionController implements vscode.Disposable {
     clearCurrent(): void {
         this.store.setPendingSession(null);
         this.store.setRenderedFile(null);
+        // 未启动时挂的 --session 也要清掉(否则下一条普通消息会莫名回到旧会话)
+        this.deps.pi.setBootSession(null);
     }
 
     /** 切换/新建会话后面板自动关(配置 pi-bridge.sessions.closeAfterAction) */

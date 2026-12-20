@@ -1,0 +1,186 @@
+/**
+ * vscode-settings.ts - 把本扩展在 package.json 里注册的 VS Code 配置
+ *   转成设置面板可复用的 FieldView 分组(读 package.json 元数据 + 读当前值)
+ *
+ * [为什么读 package.json]
+ *   VS Code 配置元数据(类型/枚举/默认值/描述)的唯一真相就在 contributes.configuration
+ *   手工再维护一份 schema 迟早漂移 ⇒ 现读现转
+ *
+ * [保存]
+ *   key 以 pi-bridge. 开头 → 走 VS Code 配置(不是 pi 的 settings.json)
+ *   用 getConfiguration("pi-bridge").update(path) 分段读写
+ */
+import * as vscode from "vscode";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { FieldView, SettingGroup } from "../../../pub-type/backend-setting-msg.js";
+
+const SECTION = "pi-bridge";
+
+interface RawProp {
+    type?: string;
+    enum?: unknown[];
+    enumDescriptions?: string[];
+    items?: { type?: string };
+    default?: unknown;
+    markdownDescription?: string;
+    description?: string;
+    minimum?: number;
+    maximum?: number;
+}
+
+interface RawConfigGroup {
+    title?: string;
+    properties?: Record<string, RawProp>;
+}
+
+/** 拆分 "pi-bridge.xxx.yyy" → { section: "pi-bridge", path: "xxx.yyy" } */
+export function splitVscodeKey(key: string): { section: string; path: string } | null {
+    const prefix = `${SECTION}.`;
+    if (!key.startsWith(prefix)) return null;
+    const rest = key.slice(prefix.length);
+    return rest ? { section: SECTION, path: rest } : null;
+}
+
+/** 读一个 pi-bridge.* 配置值(undefined 时用 fallback) */
+export function readVscodeSetting(key: string, fallback: unknown): unknown {
+    const sp = splitVscodeKey(key);
+    if (!sp) return fallback;
+    const v = vscode.workspace.getConfiguration(sp.section).get(sp.path);
+    return v === undefined ? fallback : v;
+}
+
+/** 写一个 pi-bridge.* 配置到 VS Code 全局设置 */
+export async function writeVscodeSetting(key: string, value: unknown): Promise<void> {
+    const sp = splitVscodeKey(key);
+    if (!sp) return;
+    await vscode.workspace
+        .getConfiguration(sp.section)
+        .update(sp.path, value, vscode.ConfigurationTarget.Global);
+}
+
+function toFieldView(key: string, prop: RawProp): FieldView {
+    const value = readVscodeSetting(key, prop.default ?? null);
+    const desc = prop.markdownDescription ?? prop.description ?? null;
+    const type = prop.type;
+
+    if (type === "boolean") {
+        return {
+            key,
+            label: key.replace(/^pi-bridge\./, ""),
+            desc,
+            kind: "boolean",
+            options: null,
+            min: null,
+            max: null,
+            needsRestart: false,
+            value: value === true,
+            exists: true,
+        };
+    }
+    if (type === "number") {
+        return {
+            key,
+            label: key.replace(/^pi-bridge\./, ""),
+            desc,
+            kind: "number",
+            options: null,
+            min: typeof prop.minimum === "number" ? prop.minimum : null,
+            max: typeof prop.maximum === "number" ? prop.maximum : null,
+            needsRestart: false,
+            value: typeof value === "number" ? value : null,
+            exists: true,
+        };
+    }
+    if (type === "string" && Array.isArray(prop.enum)) {
+        const options = prop.enum.map((v, i) => ({
+            value: String(v),
+            label: String(v),
+            title: prop.enumDescriptions?.[i],
+        }));
+        return {
+            key,
+            label: key.replace(/^pi-bridge\./, ""),
+            desc,
+            kind: "select",
+            options,
+            min: null,
+            max: null,
+            needsRestart: false,
+            value: value ?? "",
+            exists: true,
+        };
+    }
+    if (type === "array") {
+        if (prop.items?.type === "string") {
+            return {
+                key,
+                label: key.replace(/^pi-bridge\./, ""),
+                desc,
+                kind: "list",
+                options: null,
+                min: null,
+                max: null,
+                needsRestart: false,
+                value: Array.isArray(value) ? value : [],
+                exists: true,
+            };
+        }
+        // 对象数组(如 commands.buttons) → JSON 文本编辑
+        return {
+            key,
+            label: key.replace(/^pi-bridge\./, ""),
+            desc,
+            kind: "json",
+            options: null,
+            min: null,
+            max: null,
+            needsRestart: false,
+            value,
+            exists: true,
+        };
+    }
+    // string / 其它 → 单行文本
+    return {
+        key,
+        label: key.replace(/^pi-bridge\./, ""),
+        desc,
+        kind: "text",
+        options: null,
+        min: null,
+        max: null,
+        needsRestart: false,
+        value: value === null || value === undefined ? "" : String(value),
+        exists: true,
+    };
+}
+
+/** 读 package.json 的 contributes.configuration → 按分类生成 SettingGroup[] */
+export function readVscodeConfigGroups(extensionPath: string): SettingGroup[] {
+    let manifest: unknown;
+    try {
+        manifest = JSON.parse(readFileSync(join(extensionPath, "package.json"), "utf-8"));
+    } catch {
+        return [];
+    }
+    const contributes =
+        manifest && typeof manifest === "object"
+            ? (manifest as { contributes?: { configuration?: unknown } }).contributes
+            : undefined;
+    const raw = contributes?.configuration;
+    if (!Array.isArray(raw)) return [];
+
+    const groups: SettingGroup[] = [];
+    for (const g of raw as RawConfigGroup[]) {
+        if (!g || typeof g !== "object" || !g.properties) continue;
+        const items: FieldView[] = [];
+        for (const [key, prop] of Object.entries(g.properties)) {
+            if (!prop || typeof prop !== "object") continue;
+            items.push(toFieldView(key, prop));
+        }
+        if (!items.length) continue;
+        const title = (g.title ?? "其他").replace(/^pi-bridge:\s*/, "");
+        groups.push({ title, items });
+    }
+    return groups;
+}

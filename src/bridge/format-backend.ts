@@ -15,6 +15,7 @@
  * - 前端 → 后端(format-frontend):不认识 = 危险 → 抛错(别给 pi 发非法命令)
  */
 import type { PiAllEvent } from "../types/pi-type.js";
+import type { ChatPatch as CustomChatPatch } from "../types/back-type.js";
 import type { BackMsg, ChatPatch, PatchOf, BackendMessage, NoticeLevel } from "../types/back-type.js";
 import type { Usage } from "../types/back-type.js";
 // B39 诊断用(宿主侧 logger 依赖 vscode ⇒ 不能进 webview 包 这里只在宿主用)
@@ -48,6 +49,26 @@ export function toChatPatch(piEvent: PiAllEvent, post: (msg: BackendMessage) => 
             if (role === "user" || role === "assistant") {
                 patchPost({ kind: "startBubble", role, text: extractText(message.content) });
                 break
+            }
+            // 扩展注入的自定义消息(如切换模式/目录范围提示)
+            if (role === "custom") {
+                const m = message as {
+                    customType?: unknown;
+                    content?: unknown;
+                    display?: unknown;
+                    timestamp?: unknown;
+                };
+                const p = customMessagePatch({
+                    customType: typeof m.customType === "string" ? m.customType : "custom",
+                    content: m.content,
+                    display: m.display !== false,
+                    timestamp:
+                        typeof m.timestamp === "number" || typeof m.timestamp === "string"
+                            ? m.timestamp
+                            : undefined,
+                });
+                if (p) patchPost(p);
+                break;
             }
             // toolResult:不建气泡,而是按 toolCallId 填回对应的工具块
             if (role === "toolResult") {
@@ -346,6 +367,36 @@ export function toChatPatch(piEvent: PiAllEvent, post: (msg: BackendMessage) => 
  *   - 块数组:[{ type: "text", text: "..." }, { type: "image", ... }, ...]
  * 我们只取 text 块,其余(图片等)暂不处理.
  */
+/**
+ * 自定义消息(custom_message / message role=custom) → customBubble patch
+ *   实时(role=custom)与落盘(entry_appended / 文件)两条路共用同一套字段读取
+ *   display=false 的只是上下文注入, pi TUI 也不显示 → 返回 null
+ */
+export function customMessagePatch(input: {
+    customType: string;
+    content: unknown;
+    display: boolean;
+    timestamp?: string | number;
+}): CustomChatPatch | null {
+    if (input.display === false) return null;
+    const text = extractText(input.content);
+    if (!text.trim()) return null;
+    const time =
+        typeof input.timestamp === "number"
+            ? new Date(input.timestamp).toISOString()
+            : typeof input.timestamp === "string"
+              ? input.timestamp
+              : undefined;
+    return {
+        kind: "customBubble",
+        customData: {
+            customType: input.customType || "custom",
+            text,
+            time,
+        },
+    };
+}
+
 function extractText(content: unknown): string {
     if (typeof content === "string") return content;
     if (!Array.isArray(content)) return "";
