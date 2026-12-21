@@ -94,7 +94,9 @@ export type ToolData =
 * B40:工具字段[继承共享定义 ToolBlockFields]不再手写一份
 *   (B39 就是这里和 ToolData 两份手写 ⇒ 漏传 details ⇒ diff 画不出来)
 */
-export interface SnapBlock extends ToolBlockFields, CompactionFields, CustomBlockFields {
-    type: "text" | "thinking" | "tool" | "compaction" | "custom";
+import type { SystemBlockFields } from "./system.js";
+
+export interface SnapBlock extends ToolBlockFields, CompactionFields, CustomBlockFields, SystemBlockFields {
+    type: "text" | "thinking" | "tool" | "compaction" | "custom" | "system";
     text?: string;
 }

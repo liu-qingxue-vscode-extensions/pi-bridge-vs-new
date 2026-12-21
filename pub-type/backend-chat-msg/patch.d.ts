@@ -1,5 +1,6 @@
 import { ToolData } from "./tool-block.js"
 import { CompactionReason } from "./compaction.js"
+import { SystemContextData } from "./system.js"
 import { Usage, UiNotice } from "./snapshot.js"
 // 将一个巨大的联合类型按一个字段的取值提出其中一个分支。
 export type PatchOf<K extends ChatPatch["kind"]> = Extract<ChatPatch,
@@ -64,6 +65,10 @@ export type ChatPatch =
             /** 发生时间(ISO 串, 可空) */
             time?: string;
         }
+    }
+    | {
+        kind: "systemBubble";
+        systemData: SystemContextData;
     }
     | {
         kind: "compactionBubble";

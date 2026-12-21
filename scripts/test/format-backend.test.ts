@@ -97,6 +97,61 @@ test("message_end: 正常结束 stopReason=null; 异常保留; 用户消息只�
     assert.deepEqual(patchesOf(run({ type: "message_end", message: { role: "toolResult" } })), []);
 });
 
+test("message_start(system) → systemBubble（初始系统提示 / 后续上下文更新）", () => {
+    const initial = patchesOf(run({
+        type: "message_start",
+        message: {
+            role: "system",
+            content: "",
+            timestamp: 1797747000000,
+            sections: { preamble: "你是助手", tools: "- read: 读文件", rules: "规则" },
+            toolsAdded: [
+                { name: "read", description: "读取文件", parameters: { type: "object", properties: { path: { type: "string" } } } },
+                { description: "缺名字的畸形工具应跳过" },
+            ],
+        },
+    }));
+    assert.deepEqual(initial, [{
+        kind: "systemBubble",
+        systemData: {
+            time: new Date(1797747000000).toISOString(),
+            sections: { preamble: "你是助手", tools: "- read: 读文件", rules: "规则" },
+            toolsAdded: [{
+                name: "read",
+                description: "读取文件",
+                parameters: { type: "object", properties: { path: { type: "string" } } },
+            }],
+            toolsRemoved: [],
+        },
+    }]);
+
+    const update = patchesOf(run({
+        type: "message_start",
+        message: {
+            role: "system",
+            content: "",
+            timestamp: "2026-12-21T10:00:00.000Z",
+            sections: { tools: null, rules: "新规则" },
+            toolsRemoved: [{ name: "repo_grep" }, "old_tool"],
+        },
+    }));
+    assert.equal(update.length, 1);
+    assert.deepEqual(update[0], {
+        kind: "systemBubble",
+        systemData: {
+            time: "2026-12-21T10:00:00.000Z",
+            sections: { tools: null, rules: "新规则" },
+            toolsAdded: [],
+            toolsRemoved: ["repo_grep", "old_tool"],
+        },
+    });
+
+    // 内容为空的 system 消息不产生气泡
+    assert.deepEqual(patchesOf(run({ type: "message_start", message: { role: "system", content: "" } })), []);
+    // system 的 message_end 不需要额外封口
+    assert.deepEqual(patchesOf(run({ type: "message_end", message: { role: "system" } })), []);
+});
+
 test("agent_start / agent_settled / queue_update 直推 BackendMessage", () => {
     assert.deepEqual(run({ type: "agent_start" }), [{ kind: "agentState", payload: "working" }]);
     assert.deepEqual(run({ type: "agent_settled" }), [{ kind: "agentState", payload: "idle" }]);

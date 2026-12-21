@@ -20,6 +20,7 @@
 import type { ChatPatch } from "../../pub-type/backend-chat-msg/patch.js";
 import type { Usage } from "../../pub-type/backend-chat-msg/snapshot.js";
 import { readToolResultMessage } from "./tool-facts.js";
+import { parseSystemContext } from "./system-context.js";
 
 /** pi 消息里的内容块(只声明用到的字段 ) */
 interface ContentPart {
@@ -138,6 +139,13 @@ export function messagesToPatches(messages: ReplayMessage[]): ChatPatch[] {
                     compactionData: { summary: c.summary, tokensBefore: c.tokensBefore, time: c.time },
                 });
             }
+            continue;
+        }
+
+        // ── 系统上下文消息(初始系统提示 / 后续工具与规则更新) ──
+        if (role === "system") {
+            const systemData = parseSystemContext(msg);
+            if (systemData) out.push({ kind: "systemBubble", systemData });
             continue;
         }
 

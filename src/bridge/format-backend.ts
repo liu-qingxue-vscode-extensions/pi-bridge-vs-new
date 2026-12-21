@@ -21,6 +21,7 @@ import type { Usage } from "../types/back-type.js";
 // B39 诊断用(宿主侧 logger 依赖 vscode ⇒ 不能进 webview 包 这里只在宿主用)
 import { createVSLogger } from "../logger.js";
 import { readToolResultMessage } from "./tool-facts.js";
+import { parseSystemContext } from "./system-context.js";
 
 const log = createVSLogger("fmt-b")
 
@@ -77,6 +78,12 @@ export function toChatPatch(piEvent: PiAllEvent, post: (msg: BackendMessage) => 
                             : undefined,
                 });
                 if (p) patchPost(p);
+                break;
+            }
+            // 系统上下文消息（初始系统提示 / 后续工具与规则更新）：透明化渲染成系统气泡
+            if (role === "system") {
+                const systemData = parseSystemContext(message);
+                if (systemData) patchPost({ kind: "systemBubble", systemData });
                 break;
             }
             // toolResult:不建气泡,而是按 toolCallId 填回对应的工具块

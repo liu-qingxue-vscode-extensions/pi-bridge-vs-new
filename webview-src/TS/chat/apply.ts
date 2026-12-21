@@ -25,6 +25,7 @@ import { markThinkDone } from "./thinking.js";
 import { createToolBubble, fillToolBubble } from "./tool.js";
 import { createCompactionBubbleSnapshot, fillCompactionBubble } from "./compact-bubble.js";
 import { createCustomBubble } from "./custom-bubble.js";
+import { createSystemBubble } from "./system-bubble.js";
 import type { CompactionData } from "./compact-bubble.js";
 import { appendStopNote, showRetryNotice } from "./notices.js";
 // 提案卡片(AI 要改代码 ⇒ 先让用户审 不是消息气泡 )
@@ -180,6 +181,13 @@ function applyPatch(patch: ApplyPatch): void {
         case "retryNotice":
             showRetryNotice(patch.retryPatch);
             return;
+
+        // 系统上下文（初始系统提示 / 后续工具与规则更新）
+        case "systemBubble": {
+            createSystemBubble(patch.systemData);
+            ui.bubble = null;
+            return;
+        }
 
         // 压缩(B22):开始/结束共用一种 patch,原地更新同一个气泡
         // B46:压缩[结果]气泡

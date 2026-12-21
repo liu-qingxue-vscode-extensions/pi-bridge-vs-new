@@ -22,6 +22,7 @@ import { createThinkingBubble } from "./thinking.js";
 import { createToolBubble, fillToolBubble } from "./tool.js";
 import { createCompactionBubbleSnapshot } from "./compact-bubble.js";
 import { createCustomBubble } from "./custom-bubble.js";
+import { createSystemBubble } from "./system-bubble.js";
 import { updateStatusBar } from "./topbar.js";
 import { syncPadding } from "./input.js";
 import { createLogger } from "../log.js";
@@ -120,6 +121,15 @@ function renderRange(
                         customType: blk.customType ?? "custom",
                         text: blk.text ?? "",
                         time: blk.time,
+                    }),
+                );
+            } else if (blk.type === "system") {
+                last = mark(
+                    createSystemBubble({
+                        time: blk.systemTime ?? null,
+                        sections: blk.sections ?? {},
+                        toolsAdded: blk.toolsAdded ?? [],
+                        toolsRemoved: blk.toolsRemoved ?? [],
                     }),
                 );
             } else if (blk.type === "thinking") {

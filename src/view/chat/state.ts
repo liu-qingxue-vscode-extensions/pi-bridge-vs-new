@@ -240,6 +240,24 @@ export class ChatState {
             case "compactionEnd":
                 break;
 
+            // 系统上下文消息: 是历史的一部分 → 进 bubbles
+            case "systemBubble": {
+                const sd = patch.systemData;
+                this.bubbles.push({
+                    role: "system",
+                    blocks: [{
+                        type: "system",
+                        systemTime: sd.time,
+                        sections: sd.sections,
+                        toolsAdded: sd.toolsAdded,
+                        toolsRemoved: sd.toolsRemoved,
+                    }],
+                    done: true,
+                    ...(this.compacted ? { compacted: true } : {}),
+                });
+                break;
+            }
+
             // 自定义消息(扩展注入): 是历史的一部分 → 进 bubbles
             case "customBubble": {
                 const cd = patch.customData;

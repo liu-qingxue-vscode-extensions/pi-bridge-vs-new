@@ -8,6 +8,8 @@ export { ProposalItem } from "./proposal.js"
 export {
     ToolBlockFields, CompactionFields, CustomBlockFields, ToolData, SnapBlock
 } from "./tool-block.js"
+// system context
+export { SystemContextData, SystemToolDecl, SystemBlockFields } from "./system.js"
 //snapshot
 export { UiNotice, Usage, NoticeLevel } from "./snapshot.js"
 // patch
@@ -42,7 +44,7 @@ export type ChatMessage =
     | {
         kind: "snapshot"; payload: {
             bubbles: {
-                role: "user" | "assistant" | "tool" | "compaction" | "custom";
+                role: "user" | "assistant" | "tool" | "compaction" | "custom" | "system";
                 usage?: Usage;
                 /** 是否已封口(流式结束) */
                 done: boolean;

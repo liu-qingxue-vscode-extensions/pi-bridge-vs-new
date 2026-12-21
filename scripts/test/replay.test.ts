@@ -178,6 +178,43 @@ test("完整历史模式: compacted 标记 → compactedMark + 气泡带 compact
 });
 
 
+test("系统消息（role=system）在历史重放里渲染为 systemBubble 并进入快照", () => {
+    const patches = messagesToPatches([
+        {
+            role: "system",
+            content: "",
+            timestamp: 1797747000000,
+            sections: { preamble: "系统提示", rules: "规则" },
+            toolsAdded: [{ name: "read", description: "读文件", parameters: { type: "object" } }],
+        },
+        { role: "user", content: "你好" },
+        {
+            role: "system",
+            content: "",
+            timestamp: "2026-12-21T10:00:00.000Z",
+            sections: { rules: "新规则" },
+            toolsAdded: [{ name: "repo_grep", description: "搜仓库", parameters: {} }],
+            toolsRemoved: [{ name: "old_tool" }],
+        },
+    ]);
+    assert.equal(patches[0].kind, "systemBubble");
+    assert.equal(patches[1].kind, "startBubble");
+    assert.equal(patches[3].kind, "systemBubble");
+
+    const s = new ChatState();
+    for (const p of patches) s.apply(p);
+    const bs = s.snapshot().bubbles;
+    assert.equal(bs.length, 3);
+    assert.equal(bs[0].role, "system");
+    assert.equal(bs[0].blocks[0].type, "system");
+    assert.equal(bs[0].blocks[0].systemTime, new Date(1797747000000).toISOString());
+    assert.deepEqual(bs[0].blocks[0].sections, { preamble: "系统提示", rules: "规则" });
+    assert.equal(bs[0].blocks[0].toolsAdded?.[0]?.name, "read");
+    assert.equal(bs[2].role, "system");
+    assert.deepEqual(bs[2].blocks[0].sections, { rules: "新规则" });
+    assert.deepEqual(bs[2].blocks[0].toolsRemoved, ["old_tool"]);
+});
+
 test("提案工具（vs_propose）在历史重放里按普通工具块显示（含参数与结果）", () => {
     const patches = messagesToPatches([
         { role: "user", content: "改一下" },
