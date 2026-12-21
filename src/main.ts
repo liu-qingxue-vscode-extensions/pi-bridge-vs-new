@@ -4,7 +4,8 @@ import { Chat } from "./view/chat/index.js";
 import { ChatHost } from "./view/chat/host.js";
 import { ChatStatus } from "./view/chat/status.js";
 import { ChatState } from "./view/chat/state.js";
-import { customMessagePatch, toChatPatch } from "./bridge/format-backend.js";
+import { customMessagePatch, extractText, toChatPatch } from "./bridge/format-backend.js";
+import { PROPOSAL_ENTRY_CUSTOM_TYPE, parseProposalPayload } from "./bridge/proposal.js";
 import { DebugPanel } from "./view/debug/index.js";
 import { InteractionHost } from "./view/interaction/host.js";
 import { SessionController } from "./view/session/controller.js";
@@ -23,6 +24,7 @@ import { createPanelSwitch } from "./view/panel-switch.js";
 import { PiClient } from "./pi/client.js";
 import { vsSettings } from "./vs-settings.js";
 import { AgentRuntime } from "./runtime/agent-runtime.js";
+import { ProposalComments } from "./view/proposal-comments.js";
 
 const log = createVSLogger("main")
 
@@ -34,7 +36,9 @@ export function activate(context: vscode.ExtensionContext) {
     const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? "";
 
     // ── pi 客户端(唯一一层) ──
-    const pi = new PiClient(cwd);
+    const pi = new PiClient(cwd, {
+        extensionPath: vscode.Uri.joinPath(context.extensionUri, "dist", "in-pi", "index.mjs").fsPath,
+    });
 
     // ── 活跃作业仲裁(唯一事实源 + 统一中断闸门) ──
     const runtime = new AgentRuntime({
@@ -187,21 +191,54 @@ export function activate(context: vscode.ExtensionContext) {
     });
     chat.onMessage = (msg) => chatHost.handle(msg);
 
+    // ── 单提案（纯内存，不落盘）：评论线程 + 讨论回填 ──
+    const proposal = new ProposalComments({
+        root: cwd,
+        onDiscuss: (text) => chatHost.sendPrompt(text),
+    });
+
     // ── 第二块板子:调试板(显示 pi 的原始事件) ──
     const debug = new DebugPanel(context.extensionUri, context);
+
+    /** 最近一条 assistant 正文（讨论回答回填用） */
+    let lastAssistantText = "";
 
     // ── pi 事件:一条流, 两个去处 ──
     //   调试板: 原始事件(不翻译)
     //   聊天:   翻译成 BackendMessage → patch 进 ChatState / 其余直推视图
     pi.onEvent((event) => {
         debug.log(event);
+        if (event.type === "agent_start") lastAssistantText = "";
+        if (event.type === "message_end" && event.message.role === "assistant") {
+            const content = Object.getOwnPropertyDescriptor(event.message, "content")?.value;
+            const text = extractText(content).trim();
+            if (text) lastAssistantText = text;
+        }
+        // in-pi 扩展提交的单提案（不落盘；新提案覆盖旧提案）
+        if (
+            event.type === "entry_appended" &&
+            event.entry.type === "custom" &&
+            event.entry.customType === PROPOSAL_ENTRY_CUSTOM_TYPE
+        ) {
+            const data = Object.getOwnPropertyDescriptor(event.entry, "data")?.value;
+            const payload = parseProposalPayload(data);
+            if (payload) void proposal.show(payload);
+            else log.warn("收到 vs-proposal 自定义条目但数据不合法，已忽略");
+        }
         // AI 完成一轮工作 → 提醒(off / vscode / system; 用户手动中断的不提醒)
-        if (event.type === "agent_settled" && !event.aborted) {
-            const title = "pi 已完成工作";
-            const body = cwd ? `工作目录 ${compactHome(cwd)}` : "任务已结束";
-            notifyAgentDone(vsSettings.get("pi-bridge.notice.onAgentDone"), title, body, {
-                showVscode: (t, b) => void vscode.window.showInformationMessage(`${t} · ${b}`),
-            });
+        if (event.type === "agent_settled") {
+            if (!event.aborted) {
+                // 讨论回答只是普通 assistant 正文 → 宿主把它回填到提案评论线程
+                proposal.answerPendingDiscussion(lastAssistantText);
+                const title = "pi 已完成工作";
+                const body = cwd ? `工作目录 ${compactHome(cwd)}` : "任务已结束";
+                notifyAgentDone(vsSettings.get("pi-bridge.notice.onAgentDone"), title, body, {
+                    showVscode: (t, b) => void vscode.window.showInformationMessage(`${t} · ${b}`),
+                });
+            } else {
+                proposal.abortPendingDiscussion();
+            }
+            lastAssistantText = "";
         }
         // bash 开跑 → 解析主体命令推给前端填摘要行(宿主侧做: 解析器不进前端包)
         if (event.type === "tool_execution_start" && event.toolName === "bash" && event.toolCallId) {
@@ -262,6 +299,18 @@ export function activate(context: vscode.ExtensionContext) {
         debug,
         sessions,
         runtime,
+        proposal,
+        vscode.commands.registerCommand("pi-bridge.proposalAccept", (arg: unknown) => {
+            const id = commandProposalId(arg);
+            if (id) void proposal.accept(id);
+        }),
+        vscode.commands.registerCommand("pi-bridge.proposalReject", (arg: unknown) => {
+            const id = commandProposalId(arg);
+            if (id) proposal.reject(id);
+        }),
+        vscode.commands.registerCommand("pi-bridge.proposalReply", (reply: vscode.CommentReply) => {
+            if (reply?.thread) proposal.handleReply(reply.thread, reply.text ?? "");
+        }),
         vsSettings.getDispose(),
         // 配置变了 → 技能面板重扫(单击行为 / 隐藏清单) / 设置面板刷新 CSS 变量
         vscode.workspace.onDidChangeConfiguration((e) => {
@@ -297,4 +346,12 @@ export function activate(context: vscode.ExtensionContext) {
         }),
         { dispose: () => void pi.stop() },
     );
+}
+
+
+/** 评论卡片里的 command URI 参数是 { id } 对象；运行时校验后取字符串 */
+function commandProposalId(arg: unknown): string | undefined {
+    if (!arg || typeof arg !== "object") return undefined;
+    const id = Object.getOwnPropertyDescriptor(arg, "id")?.value;
+    return typeof id === "string" && id ? id : undefined;
 }

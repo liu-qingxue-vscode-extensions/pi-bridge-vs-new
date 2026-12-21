@@ -198,7 +198,7 @@ test("applyPendingSession(pi 未启动): 设置 --session 而不是拉起空会�
     assert.equal(pi.getBootSession(), null, "clearCurrent 要清掉 bootSession");
 });
 
-test("buildPiBootArgs: --mode rpc + 可选 --session + 用户额外参数", () => {
+test("buildPiBootArgs: --mode rpc + 可选 --session + 可选内置扩展 + 用户额外参数", () => {
     assert.deepEqual(buildPiBootArgs([], null), ["--mode", "rpc"]);
     assert.deepEqual(buildPiBootArgs(["--no-tools"], "/tmp/a.jsonl"), [
         "--mode",
@@ -207,6 +207,10 @@ test("buildPiBootArgs: --mode rpc + 可选 --session + 用户额外参数", () =
         "/tmp/a.jsonl",
         "--no-tools",
     ]);
+    assert.deepEqual(
+        buildPiBootArgs(["--no-tools"], "/tmp/a.jsonl", "/ext/in-pi.mjs"),
+        ["--mode", "rpc", "--session", "/tmp/a.jsonl", "-e", "/ext/in-pi.mjs", "--no-tools"],
+    );
 });
 
 test("showFullHistory 开关: 重放模式在 完整历史(raw) 与 压缩后上下文 间切换", async () => {

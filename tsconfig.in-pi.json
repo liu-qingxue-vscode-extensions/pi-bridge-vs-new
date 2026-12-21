@@ -1,0 +1,12 @@
+{
+  "extends": "./src/tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["es2022"],
+    "types": ["node"],
+    "outDir": null
+  },
+  "include": ["src/in-pi/**/*.ts", "src/bridge/proposal.ts"]
+}

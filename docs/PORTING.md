@@ -61,7 +61,7 @@
 | 修复：实时 `toolcall_end` 的 `toolEnd.args` 形状（应为 `{ args }`，之前直接塞参数对象导致 bash 命令渲染不触发、残留原始 JSON） | ✅ |
 | bash 输出 ANSI 转义序列渲染（颜色/粗体等 → span，其余控制序列丢弃；`webview-src/TS/chat/ansi.ts`） | ✅ |
 | `extension_ui_request(select/confirm/input/editor)` → 交互面板 | ✅ |
-| `entry_appended(custom: vs-proposal / vs-answer / vs-tour)` | ⬜ 提案/剧本 |
+| `entry_appended(custom: vs-proposal)`（单提案，不落盘；讨论走普通对话同步评论线程） | ✅ |
 | `entry_appended(compaction)` → 重建会话界面（`rebuildAfterCompaction`） | ✅ |
 | `thinking_level_changed` / `model_change` → modelInfo | ✅ |
 | 顶栏电池：`modelLimits`（读 models.json + models-store.json，纯 id 与 provider/id 都登记）+ 前端剩余百分比（含 totalTokens 兜底） | ✅ |
@@ -146,7 +146,7 @@
 
 | 项 | 状态 |
 |---|---|
-| `src/in-pi/index.ts` 打包（`dist/in-pi/index.mjs`）+ 启动参数挂载 | ⬜ |
-| `proposal.ts` 定位/diff + `proposal-comments.ts` 编辑器 UI | ⬜ |
-| `proposalAction`（accept / reject / acceptAll / rejectAll / setAutoContinue） | ⬜ |
-| 提案功能本身：**待设计定稿** | ⬜ |
+| `src/in-pi/index.ts` 打包（`dist/in-pi/index.mjs`）+ 启动参数 `-e` 挂载 | ✅ |
+| `proposal.ts` 行级校验/diff/哈希 + `proposal-comments.ts` 单提案评论 UI | ✅ |
+| 评论命令链 accept / reject / reply（单提案） | ✅ |
+| 多提案/剧本/快照持久化 | ⬜ 以后再说 |

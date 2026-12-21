@@ -99,8 +99,8 @@ export type ChatPatch =
     | { kind: "thinkStart" }
     | { kind: "thinkEnd" }
     | { kind: "toolStart"; callId: string; name: string }
-    | { kind: "toolEnd"; args: ToolData }
-    | { kind: "toolArgs"; text: string }
+    | { kind: "toolEnd"; callId: string; args: ToolData }
+    | { kind: "toolArgs"; callId: string; text: string }
     | { kind: "toolResult"; callId: string; args: ToolData }
     | { kind: "toolExecStart"; callId: string; args?: ToolData }
     | { kind: "toolExecUpdate"; callId: string; args: ToolData }

@@ -145,6 +145,11 @@ export class ChatHost {
         }
     }
 
+    /** 供提案讨论复用普通 prompt 路径（宿主内部调用；不经过 webview 表单） */
+    sendPrompt(text: string): Promise<void> {
+        return this.prompt(text);
+    }
+
     private async prompt(raw: string): Promise<void> {
         const text = raw.trim();
         if (!text) return;

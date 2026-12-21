@@ -44,9 +44,11 @@ import { WaiterTable } from "./waiter-table.js";
 export function buildPiBootArgs(
     extraArgs: readonly string[],
     bootSession: string | null,
+    extensionPath: string | null = null,
 ): string[] {
     const args = ["--mode", "rpc"];
     if (bootSession) args.push("--session", bootSession);
+    if (extensionPath) args.push("-e", extensionPath);
     args.push(...extraArgs);
     return args;
 }
@@ -96,9 +98,13 @@ export class PiClient {
      */
     private bootSession: string | null = null;
 
-    constructor(cwd: string, logger?: Logger) {
+    /** 内置 in-pi 扩展路径（dist/in-pi/index.mjs；null = 不挂载） */
+    private extensionPath: string | null;
+
+    constructor(cwd: string, opts?: { logger?: Logger; extensionPath?: string }) {
         this.cwd = cwd;
-        this.log = logger ?? createVSLogger("pi-client");
+        this.log = opts?.logger ?? createVSLogger("pi-client");
+        this.extensionPath = opts?.extensionPath ?? null;
     }
 
     // ── 只读查询 ──
@@ -180,7 +186,13 @@ export class PiClient {
             throw new PiPipeError(this.lastErr);
         }
         const extraArgs = vsSettings.get("pi-bridge.launchArgs");
-        const args = buildPiBootArgs(extraArgs, this.bootSession);
+        // 注入我们自己的 in-pi 扩展（提案工具/精确停止）；文件不存在时不挂并告警
+        let extensionPath: string | null = null;
+        if (this.extensionPath) {
+            if (existsSync(this.extensionPath)) extensionPath = this.extensionPath;
+            else this.log.warn(`in-pi 扩展文件不存在（跳过挂载）: ${this.extensionPath}`);
+        }
+        const args = buildPiBootArgs(extraArgs, this.bootSession, extensionPath);
         this.log.info(`启动 pi: node ${cliPath} ${args.join(" ")}`);
 
         const proc = spawn("node", [cliPath, ...args], {

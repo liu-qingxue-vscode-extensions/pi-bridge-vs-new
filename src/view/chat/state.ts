@@ -156,6 +156,12 @@ export class ChatState {
             case "endBubble": {
                 const last = this.bubbles.at(-1);
                 if (!last) break;
+                // 精确暂停（turn_end abort）会带出一条空的 aborted assistant 消息：
+                // 没有任何块且是中断 → 不算一条真实气泡，直接移除，避免污染快照/历史
+                if (last.role === "assistant" && last.blocks.length === 0 && patch.stopReason === "aborted") {
+                    this.bubbles.pop();
+                    break;
+                }
                 // 用量 / 模型名不受封口判断影响(重试时可能多条 message_end 连续到)
                 if (patch.usage) last.usage = patch.usage;
                 if (patch.model) last.model = patch.model;

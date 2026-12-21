@@ -29,6 +29,12 @@ const tasks = [
     // =================  Extension ==========================
     { cmd: "tsc -p ./src/ --noEmit", desc: "TS 类型检查 (扩展端)" },
     { cmd: "node scripts/f5/build-extension.mjs", desc: "构建扩展端代码" },
+    // ===================  in-pi (跑在 pi 进程内的扩展)  ===================
+    { cmd: "npx tsc -p tsconfig.in-pi.json --noEmit", desc: "TS 类型检查 (in-pi)" },
+    {
+        cmd: "npx esbuild src/in-pi/index.ts --bundle --platform=node --format=esm --external:typebox --external:@earendil-works/* --sourcemap --outfile=dist/in-pi/index.mjs",
+        desc: "构建 in-pi 扩展",
+    },
     // { cmd: "node scripts/f5/check-patch-reverse.mjs", desc: "检查补丁反转(防止代码被改坏)" },
     // ===== webview =====
     // ===================  HTML  ==============================

@@ -1,0 +1,121 @@
+/**
+ * 单提案纯逻辑测试：行级草稿校验 / 哈希未变才可应用 / diff / 内部工具名
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+    applyProposal,
+    buildDiff,
+    hashText,
+    makeProposalDraft,
+    parseProposalPayload,
+    PROPOSE_TOOL_NAME,
+    type ProposalPayload,
+} from "../../src/bridge/proposal.js";
+
+function draftOf(raw: string, overrides: Partial<Parameters<typeof makeProposalDraft>[0]> = {}): ProposalPayload {
+    const r = makeProposalDraft({
+        proposalId: "p-1",
+        file: "src/a.ts",
+        startLine: 2,
+        endLine: 2,
+        newText: "const y = 2;",
+        explanation: "改成 y",
+        raw,
+        at: 100,
+        ...overrides,
+    });
+    if (!r.ok) throw new Error(`期望草稿合法: ${r.error}`);
+    return r.proposal;
+}
+
+test("makeProposalDraft: 校验行范围/解释/文件名, 生成 oldText 与哈希", () => {
+    const raw = "line1\nline2\nline3\n";
+    const p = draftOf(raw);
+    assert.equal(p.oldText, "line2");
+    assert.equal(p.startLine, 2);
+    assert.equal(p.endLine, 2);
+    assert.equal(p.baseHash, hashText(raw));
+    assert.equal(hashText("a\r\nb"), hashText("a\nb"), "哈希忽略 CRLF/LF");
+
+    const badLine = makeProposalDraft({
+        proposalId: "p",
+        file: "a.ts",
+        startLine: 5,
+        newText: "",
+        explanation: "x",
+        raw,
+        at: 1,
+    });
+    assert.equal(badLine.ok, false);
+
+    const noExplain = makeProposalDraft({
+        proposalId: "p",
+        file: "a.ts",
+        startLine: 1,
+        newText: "x",
+        explanation: "   ",
+        raw,
+        at: 1,
+    });
+    assert.equal(noExplain.ok, false);
+
+    const noFile = makeProposalDraft({
+        proposalId: "p",
+        file: "",
+        startLine: 1,
+        newText: "x",
+        explanation: "why",
+        raw,
+        at: 1,
+    });
+    assert.equal(noFile.ok, false);
+});
+
+test("applyProposal: 替换/删除行, 保留原有换行符与末尾换行", () => {
+    const raw = "a\nb\nc\n";
+    const p = draftOf(raw, { startLine: 2, endLine: 2, newText: "X\nY" });
+    const r = applyProposal(raw, p);
+    assert.equal(r.ok, true);
+    if (r.ok) assert.equal(r.text, "a\nX\nY\nc\n");
+
+    const crlf = "a\r\nb\r\nc\r\n";
+    const p2 = draftOf(crlf, { startLine: 2, endLine: 2, newText: "Z" });
+    const r2 = applyProposal(crlf, p2);
+    assert.equal(r2.ok, true);
+    if (r2.ok) assert.equal(r2.text, "a\r\nZ\r\nc\r\n");
+
+    const del = draftOf(raw, { startLine: 1, endLine: 2, newText: "" });
+    const r3 = applyProposal(raw, del);
+    assert.equal(r3.ok, true);
+    if (r3.ok) assert.equal(r3.text, "c\n");
+
+    // 末尾带换行的 newText 不额外造空行
+    const p4 = draftOf(raw, { startLine: 2, endLine: 2, newText: "X\n" });
+    const r4 = applyProposal(raw, p4);
+    assert.equal(r4.ok, true);
+    if (r4.ok) assert.equal(r4.text, "a\nX\nc\n");
+});
+
+test("applyProposal: 文件在提案后被修改 → 明确失效, 不猜", () => {
+    const raw = "a\nb\n";
+    const p = draftOf(raw, { startLine: 2, endLine: 2, newText: "B" });
+    const changed = "a\nb\nc\n";
+    const r = applyProposal(changed, p);
+    assert.equal(r.ok, false);
+    if (!r.ok) assert.match(r.error, /失效/);
+});
+
+test("parseProposalPayload: 运行时校验; 非法返回 null", () => {
+    const p = draftOf("a\nb\n", { startLine: 2, endLine: 2, newText: "B" });
+    assert.deepEqual(parseProposalPayload(p), p);
+    assert.equal(parseProposalPayload(null), null);
+    assert.equal(parseProposalPayload({ ...p, startLine: 0 }), null);
+    assert.equal(parseProposalPayload({ ...p, baseHash: "" }), null);
+});
+
+test("buildDiff 与提案工具名常量", () => {
+    assert.deepEqual(buildDiff("old1\nold2", "new1\n"), { removed: ["old1", "old2"], added: ["new1"] });
+    assert.deepEqual(buildDiff("", ""), { removed: [], added: [] });
+    assert.equal(PROPOSE_TOOL_NAME, "vs_propose");
+});

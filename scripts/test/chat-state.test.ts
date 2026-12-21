@@ -56,9 +56,9 @@ test("工具块生命周期(toolStart/Args/End/Exec*/Result)", () => {
     const s = new ChatState();
     s.apply({ kind: "startBubble", role: "assistant", text: "" });
     s.apply({ kind: "toolStart", callId: "c1", name: "bash" });
-    s.apply({ kind: "toolArgs", text: '{"command":' });
-    s.apply({ kind: "toolArgs", text: '"ls"}' });
-    s.apply({ kind: "toolEnd", args: { args: { command: "ls" } } });
+    s.apply({ kind: "toolArgs", callId: "c1", text: '{"command":' });
+    s.apply({ kind: "toolArgs", callId: "c1", text: '"ls"}' });
+    s.apply({ kind: "toolEnd", callId: "c1", args: { args: { command: "ls" } } });
     s.apply({ kind: "toolExecStart", callId: "c1" });
     assert.equal(s.findToolBlock("c1")?.executing, true);
     s.apply({ kind: "toolExecUpdate", callId: "c1", args: { partialParts: [{ type: "text", text: "a" }] } });

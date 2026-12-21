@@ -124,8 +124,8 @@ export type ChatPatch =
     | { kind: "compactionBubble"; summary: string; tokensBefore?: number; time?: string }
     // 工具调用(toolcall_*)- 工具气泡的生命周期
     | { kind: "toolStart"; name: string; callId: string }
-    | { kind: "toolArgs"; text: string }
-    | { kind: "toolEnd"; args: unknown } // 参数拼完 → 传解析好的对象
+    | { kind: "toolArgs"; callId: string; text: string }
+    | { kind: "toolEnd"; callId: string; args: unknown } // 参数拼完 → 传解析好的对象
     // 工具结果(toolResult 消息)- 不建新气泡,而是[填回]对应的工具块
     | { kind: "toolResult"; callId: string; parts: unknown[]; isError: boolean; details?: unknown }
     // 工具[执行]阶段(tool_execution_*)- 补上“执行中”这段盲区

@@ -17,6 +17,7 @@ const NEAR_BOTTOM = 40;
 let dragging = false;
 let dragOffset = 0;
 let raf = 0;
+let lastThumbKey = "";
 
 function maxScroll(): number {
     return Math.max(0, messagesEl.scrollHeight - messagesEl.clientHeight);
@@ -37,12 +38,16 @@ export function syncScrollbar(): void {
         bar.style.display = "none";
         return;
     }
-    bar.style.display = "";
     const trackH = bar.clientHeight;
     const th = thumbHeight(trackH);
     const top = (messagesEl.scrollTop / max) * (trackH - th);
+    const topPx = Math.max(0, Math.min(trackH - th, top));
+    const key = `${trackH}:${th}:${topPx}`;
+    if (bar.style.display === "none") bar.style.display = "";
+    if (key === lastThumbKey) return;
+    lastThumbKey = key;
     thumb.style.height = `${th}px`;
-    thumb.style.top = `${Math.max(0, Math.min(trackH - th, top))}px`;
+    thumb.style.top = `${topPx}px`;
 }
 
 function scheduleSync(): void {

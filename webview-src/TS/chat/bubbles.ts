@@ -8,10 +8,16 @@ import { messagesEl } from "./dom.js";
 import { ui } from "./state.js";
 import { post } from "../post.js"
 import { needEl } from "../get-dom.js";
-/** 滚到底(只在用户本来就在底部时才自动滚 ) */
+let scrollRaf = 0;
+
+/** 滚到底(只在用户本来就在底部时才自动滚；rAF 合并，避免每个 delta 都强制一次布局 ) */
 export function scrollToBottom(): void {
-    // 否则 AI 流式输出会强行把他拉回去(抖动,且无法往上翻历史)
-    if (ui.autoScroll) messagesEl.scrollTop = messagesEl.scrollHeight;
+    if (!ui.autoScroll || scrollRaf) return;
+    scrollRaf = requestAnimationFrame(() => {
+        scrollRaf = 0;
+        // 否则 AI 流式输出会强行把他拉回去(抖动,且无法往上翻历史)
+        if (ui.autoScroll) messagesEl.scrollTop = messagesEl.scrollHeight;
+    });
 }
 
 /**

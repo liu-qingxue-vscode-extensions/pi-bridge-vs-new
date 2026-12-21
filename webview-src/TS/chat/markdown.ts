@@ -44,6 +44,8 @@ interface MdState {
 
 /** 每个气泡自己一份状态 用 WeakMap 挂在 DOM 上 */
 const states = new WeakMap<HTMLElement, MdState>();
+/** 本帧待渲染的流式气泡（rAF 合并多个 delta） */
+const dirtyHosts = new Set<HTMLElement>();
 
 /** 脚注定义(出现它就要整段渲染 )*/
 const FOOTNOTE_DEF_RE = /(^|\n)\s*\[\^[^\]]+\]:/;
@@ -107,8 +109,21 @@ export function appendMarkdown(host: HTMLElement, delta: string): void {
         return;
     }
 
+    // 流式合并：同一帧内收到的多个 delta 只重渲染一次尾块（rAF）
+    if (dirtyHosts.has(host)) return;
+    dirtyHosts.add(host);
+    requestAnimationFrame(() => {
+        if (!dirtyHosts.delete(host)) return;
+        renderStreamTail(host);
+    });
+}
+
+/** 把当前累积内容渲染到已闭合块 + 尾块（流式 rAF 合并后调用） */
+function renderStreamTail(host: HTMLElement): void {
+    const st = states.get(host);
+    if (!st) return;
     const { closed, tail } = splitBlocks(st.raw);
-    syncBlocks(host, st, closed, true);
+    const changed = syncBlocks(host, st, closed, true);
 
     // 尾块:每次重渲染它 用 plainParser(不带公式 否则会闪 )
     let tailEl = host.querySelector<HTMLElement>(":scope > .md-tail");
@@ -121,9 +136,11 @@ export function appendMarkdown(host: HTMLElement, delta: string): void {
     host.appendChild(tailEl);
     tailEl.innerHTML = renderMd(tail, false);
 
-    // 尾块里可能有 ```mermaid 交给异步渲染
-    scheduleMermaid();
-    scheduleHighlight();
+    // 只有闭合块真的新增/变化时才需要扫描高亮/图（否则每个 delta 都扫整棵 DOM 很卡）
+    if (changed) {
+        scheduleMermaid();
+        scheduleHighlight();
+    }
 }
 
 /**
@@ -132,7 +149,8 @@ export function appendMarkdown(host: HTMLElement, delta: string): void {
  * 只做"更新"和"新增",不做删除——块数变少只会发生在切分规则变化时,
  * 留着旧元素最多是多余的,删错了却是内容消失。
  */
-function syncBlocks(host: HTMLElement, st: MdState, closed: string[], rich: boolean): void {
+function syncBlocks(host: HTMLElement, st: MdState, closed: string[], rich: boolean): boolean {
+    let changed = false;
     for (let i = 0; i < closed.length; i++) {
         const src = closed[i];
         const rec = st.blocks[i];
@@ -142,6 +160,7 @@ function syncBlocks(host: HTMLElement, st: MdState, closed: string[], rich: bool
             log.info(`[md] 块 ${i} 内容变化重渲染 ${rec.src.length}->${src.length}`);
             rec.el.innerHTML = renderMd(src, rich);
             rec.src = src;
+            changed = true;
         } else {
             const el = document.createElement("div");
             el.className = "md-block";
@@ -149,8 +168,10 @@ function syncBlocks(host: HTMLElement, st: MdState, closed: string[], rich: bool
             host.appendChild(el);
             st.blocks.push({ el, src });
             log.debug(`[md] 新块 ${i} 长=${src.length} 首=${src.slice(0, 30).replace(/\n/g, "⏎")}`);
+            changed = true;
         }
     }
+    return changed;
 }
 
 /**
@@ -163,12 +184,25 @@ function syncBlocks(host: HTMLElement, st: MdState, closed: string[], rich: bool
  */
 export function finishMarkdown(host: HTMLElement): void {
     const st = states.get(host);
-    const tailEl = host.querySelector<HTMLElement>(":scope > .md-tail");
-    if (!tailEl || !st) return;
+    if (!st) return;
+    dirtyHosts.delete(host);
+    if (FOOTNOTE_DEF_RE.test(st.raw)) {
+        renderMarkdown(host, st.raw);
+        return;
+    }
 
     const { closed, tail } = splitBlocks(st.raw);
     syncBlocks(host, st, closed, true);
 
+    // tail 可能因为 rAF 还没渲染过而还不存在 → 这里补建
+    let tailEl = host.querySelector<HTMLElement>(":scope > .md-tail");
+    if (!tailEl) {
+        tailEl = document.createElement("div");
+        tailEl.className = "md-block md-tail";
+        host.appendChild(tailEl);
+    } else {
+        host.appendChild(tailEl);
+    }
     // 尾部内容已定 → 用 rich 再渲染一次 公式这时才真正排版
     tailEl.innerHTML = renderMd(tail, true);
     tailEl.classList.remove("md-tail");
@@ -186,6 +220,7 @@ export function finishMarkdown(host: HTMLElement): void {
  *   否则脚注的引用与定义分属两块 → 解析不出来
  */
 export function renderMarkdown(host: HTMLElement, raw: string): void {
+    dirtyHosts.delete(host);
     host.classList.add("md");
     host.textContent = "";
     const el = document.createElement("div");
@@ -293,9 +328,14 @@ export function setHighlightTheme(payload: Theme): void {
     scheduleHighlight();
 }
 
-/** 渲染流程调这个 异步排队 不阻塞流式 */
+let highlightScheduled = false;
+
+/** 渲染流程调这个 异步排队 不阻塞流式（rAF 合并，避免每个 delta 扫 DOM） */
 export function scheduleHighlight(): void {
-    queueMicrotask(() => {
+    if (highlightScheduled) return;
+    highlightScheduled = true;
+    requestAnimationFrame(() => {
+        highlightScheduled = false;
         void runHighlight();
     });
 }
@@ -423,9 +463,14 @@ async function renderMermaidBlocks(): Promise<void> {
     }
 }
 
-/** 渲染流程调这个 异步排队 不阻塞流式 */
+let mermaidScheduled = false;
+
+/** 渲染流程调这个 异步排队 不阻塞流式（rAF 合并） */
 export function scheduleMermaid(): void {
-    queueMicrotask(() => {
+    if (mermaidScheduled) return;
+    mermaidScheduled = true;
+    requestAnimationFrame(() => {
+        mermaidScheduled = false;
         void renderMermaidBlocks();
     });
 }

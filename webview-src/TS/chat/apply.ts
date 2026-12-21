@@ -163,6 +163,7 @@ function applyPatch(patch: ApplyPatch): void {
             if (stopReason === "aborted" && ui.retryNoticeEl?.dataset.final !== "true") {
                 // 重试气泡已经在讲了 → 什么都不做
             } else if (stopReason) {
+                // 中断提示是诚实反馈：贴到上一条可见的 AI 气泡上（即使当前这条是空 aborted 消息）
                 appendStopNote(stopReason);
             }
             // 注意:[不在这里]清 userAborted
@@ -235,7 +236,9 @@ function applyPatch(patch: ApplyPatch): void {
 
         case "toolArgs": {
             // 流式拼装中:先原样显示(拼完后再美化成键值对)
-            const host = ui.bubble?.querySelector<HTMLElement>(".tool-args") ?? null;
+            //   并行工具调用时 ui.bubble 可能已经指向后面那个工具 → 必须按 callId 找回自己的气泡
+            const bubble = (patch.callId ? findTool(patch.callId) : null) ?? ui.bubble;
+            const host = bubble?.querySelector<HTMLElement>(".tool-args") ?? null;
             if (host) {
                 host.dataset.raw = (host.dataset.raw || "") + (patch.text as string);
                 host.textContent = host.dataset.raw;
@@ -243,10 +246,12 @@ function applyPatch(patch: ApplyPatch): void {
             return;
         }
 
-        case "toolEnd":
-            // 参数拼完 → 统一走填充入口
-            if (ui.bubble) fillToolBubble(ui.bubble, patch.args);
+        case "toolEnd": {
+            // 参数拼完 → 统一走填充入口（按 callId 找自己的气泡）
+            const bubble = (patch.callId ? findTool(patch.callId) : null) ?? ui.bubble;
+            if (bubble) fillToolBubble(bubble, patch.args);
             return;
+        }
 
         case "toolResult": {
             // 结果在另一条消息里 → 按 callId 找回工具气泡
@@ -437,12 +442,19 @@ export function setupHostBridge(): void {
                 else finish();
                 return;
             }
-            case "patch":
+            case "patch": {
                 applyPatch(data.payload);
-                // 每批增量后扫一次(幂等 新到的用户消息会把上一组的刀补上 )
-                //   只有真的新增了才重算留白 (否则流式时每帧强制回流 )
-                if (refreshForkButtons()) syncPadding();
+                // 只有"新用户气泡出现"时才需要给上一组 AI 补分叉刀
+                //   (以前每个流式 delta 都全量扫 .bubble-wrap ⇒ 长会话流式非常卡)
+                if (
+                    data.payload.kind === "startBubble" &&
+                    data.payload.role === "user" &&
+                    refreshForkButtons()
+                ) {
+                    syncPadding();
+                }
                 return;
+            }
             // 模型 / 思考等级状态(B23)- 探针 + 事件增量推来的
             case "modelInfo": {
                 // 加一条日志(B25 调试:模型/思考按钮不显示时排查用 )

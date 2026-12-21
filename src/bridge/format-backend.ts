@@ -28,6 +28,14 @@ const log = createVSLogger("fmt-b")
 let noticeSeq = 1;
 
 /**
+ * 流式工具参数期间 contentIndex → toolCallId 的映射
+ *   toolcall_delta / toolcall_end 的 RPC 事件可能不带 id；但同一 assistant 消息里
+ *   可能并行多个 tool call（start1, deltas1, start2, deltas2, end1, end2），
+ *   ⇒ 必须按 contentIndex 对上各自的气泡，不能依赖"当前 ui.bubble"
+ */
+const streamToolIds = new Map<number, string>();
+
+/**
  * 统一入口:后端对象 → 聊天渲染指令
  * 找不到处理器 → false(表示“这个事件与聊天渲染无关”)
  */
@@ -47,6 +55,7 @@ export function toChatPatch(piEvent: PiAllEvent, post: (msg: BackendMessage) => 
             const role = message.role;
             // user / assistant:建气泡(内容在 message.content 里)
             if (role === "user" || role === "assistant") {
+                if (role === "assistant") streamToolIds.clear();
                 patchPost({ kind: "startBubble", role, text: extractText(message.content) });
                 break
             }
@@ -106,11 +115,16 @@ export function toChatPatch(piEvent: PiAllEvent, post: (msg: BackendMessage) => 
                 patchPost({ kind: "append", block: "thinking", text: ev.delta })
             }
             if (type === "toolcall_delta") {
-                patchPost({ kind: "toolArgs", text: ev.delta })
+                const callId =
+                    typeof ev.contentIndex === "number" ? (streamToolIds.get(ev.contentIndex) ?? "") : "";
+                patchPost({ kind: "toolArgs", callId, text: ev.delta })
             }
 
             //  工具调用边界(RPC 模式下 toolcall_start 带 id + toolName)
             if (type === "toolcall_start") {
+                if (typeof ev.contentIndex === "number" && typeof ev.id === "string") {
+                    streamToolIds.set(ev.contentIndex, ev.id);
+                }
                 patchPost({ kind: "toolStart", name: ev.toolName, callId: ev.id })
             }
             // 参数拼完:直接取[解析好的对象](toolCall.arguments),交给前端渲染
@@ -118,7 +132,13 @@ export function toChatPatch(piEvent: PiAllEvent, post: (msg: BackendMessage) => 
             //   直接塞 arguments 会让前端 data.args 永远 undefined
             //     (后果:bash 的终端命令行渲染不触发, 留下一坨流式原始 JSON)
             if (type === "toolcall_end") {
-                patchPost({ kind: "toolEnd", args: { args: ev.toolCall.arguments } })
+                const tc = ev.toolCall;
+                const tcId = typeof tc?.id === "string" ? tc.id : "";
+                const callId =
+                    tcId ||
+                    (typeof ev.contentIndex === "number" ? (streamToolIds.get(ev.contentIndex) ?? "") : "");
+                if (typeof ev.contentIndex === "number") streamToolIds.delete(ev.contentIndex);
+                patchPost({ kind: "toolEnd", callId, args: { args: tc?.arguments } })
             }
 
             // 思考边界(前端用它计时:正在思考... → 已思考(用时 X 秒))
@@ -397,7 +417,7 @@ export function customMessagePatch(input: {
     };
 }
 
-function extractText(content: unknown): string {
+export function extractText(content: unknown): string {
     if (typeof content === "string") return content;
     if (!Array.isArray(content)) return "";
     return content

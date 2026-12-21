@@ -58,7 +58,7 @@ export function setupInput(): void {
     inputEl.addEventListener("input", autoGrow);
 
     window.addEventListener("resize", autoGrow);
-    autoGrow();
+    autoGrowNow();
 
     // ── 复制bug? ──
 
@@ -113,7 +113,7 @@ function sendInput(): void {
     ui.userAborted = false;  // ???
 
     inputEl.value = "";
-    autoGrow();  // 更新输入框的高度
+    autoGrowNow();  // 更新输入框的高度
 
     // 滚到底
     ui.autoScroll = true;
@@ -133,30 +133,64 @@ function sendInput(): void {
  *   · 空动作区是 display:none → offsetHeight = 0 自动不预留
  *   · 用户改了字号/内边距 → 高度会变 实测比写常量更能自适应
  */
+let lastReservePx = -1;
+let growRaf = 0;
+let lastInputHeight = -1;
+let lastPadChild: Element | null = null;
+
+/**
+ * 把消息区底部留白同步为输入区 + 最后动作区高度。
+ *   缓存：算出来跟上次一样就不写 style/CSS 变量（输入时不会白白让长消息列表重排）
+ */
 export function syncPadding(): void {
     const last = messagesEl.lastElementChild as HTMLElement | null;
     const actions = last?.querySelector<HTMLElement>(".bubble-actions");
     const actionsH = actions?.offsetHeight ?? 0;
-    messagesEl.style.paddingBottom = inputAreaEl.offsetHeight + actionsH + 8 + "px";
+    const reserve = inputAreaEl.offsetHeight + actionsH + 8;
+    lastPadChild = last;
+    if (reserve === lastReservePx) return;
+    lastReservePx = reserve;
+    messagesEl.style.paddingBottom = reserve + "px";
     // B32:同时写进 CSS 变量 让[输入区高度]有两个消费方
     //   ① #messages 的 padding-bottom(上面那行 )
     //   ② #cmd-rail 的 bottom(命令条到输入区上方截断 )
     //   两者必须一致 分开算迟早会忘掉一处
-    document.documentElement.style.setProperty(
-        "--pi-input-reserve",
-        inputAreaEl.offsetHeight + actionsH + 8 + "px",
-    );
+    document.documentElement.style.setProperty("--pi-input-reserve", reserve + "px");
 }
 
-/** 输入框高度自适应 */
-export function autoGrow(): void {
+/** 真正测量输入框高度(只在 rAF 或显式立即调用时执行) */
+function applyAutoGrow(): void {
     const lineH = lineHeightOf(inputEl);
     const minH = cssNum("--pi-input-min-rows", 1) * lineH;
     const maxH = Math.max(cssNum("--pi-input-max-rows", 8) * lineH, minH);
     inputEl.style.height = "auto"; // 先重置才能量到真实高度
-    inputEl.style.height = Math.min(Math.max(inputEl.scrollHeight, minH), maxH) + "px";
+    const nextH = Math.min(Math.max(inputEl.scrollHeight, minH), maxH);
+    inputEl.style.height = nextH + "px";
     inputEl.style.overflowY = inputEl.scrollHeight > maxH ? "auto" : "hidden";
-    syncPadding();
+
+    const lastChild = messagesEl.lastElementChild;
+    if (nextH !== lastInputHeight || lastChild !== lastPadChild) {
+        lastInputHeight = nextH;
+        syncPadding();
+    }
+}
+
+/** 输入框高度自适应（输入时用 rAF 合并；同一行内打字不触发消息区重排） */
+export function autoGrow(): void {
+    if (growRaf) return;
+    growRaf = requestAnimationFrame(() => {
+        growRaf = 0;
+        applyAutoGrow();
+    });
+}
+
+/** 立即测量（初始化 / 配置变化 / 发送清空时用） */
+export function autoGrowNow(): void {
+    if (growRaf) {
+        cancelAnimationFrame(growRaf);
+        growRaf = 0;
+    }
+    applyAutoGrow();
 }
 
 /**

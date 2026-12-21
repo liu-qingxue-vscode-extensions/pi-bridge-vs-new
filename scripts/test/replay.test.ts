@@ -41,7 +41,7 @@ test("用户 + AI 文本/思考 + 工具调用 + 工具结果", () => {
     assert.deepEqual(patches[3], { kind: "append", block: "thinking", text: "先想一下" });
     assert.deepEqual(patches[4], { kind: "append", block: "text", text: "好的" });
     assert.deepEqual(patches[5], { kind: "toolStart", name: "bash", callId: "c1" });
-    assert.deepEqual(patches[6], { kind: "toolEnd", args: { args: { command: "ls" } } });
+    assert.deepEqual(patches[6], { kind: "toolEnd", callId: "c1", args: { args: { command: "ls" } } });
 
     const end1 = patches[7];
     assert.equal(end1.kind, "endBubble");
@@ -175,4 +175,24 @@ test("完整历史模式: compacted 标记 → compactedMark + 气泡带 compact
     const kept = bs.at(-1);
     assert.equal(kept?.role, "user");
     assert.equal(kept?.compacted, undefined, "保留段不算已压缩");
+});
+
+
+test("提案工具（vs_propose）在历史重放里按普通工具块显示（含参数与结果）", () => {
+    const patches = messagesToPatches([
+        { role: "user", content: "改一下" },
+        {
+            role: "assistant",
+            content: [
+                { type: "text", text: "先看看" },
+                { type: "toolCall", id: "hc1", name: "vs_propose", arguments: { file: "a.ts", startLine: 1 } },
+            ],
+            stopReason: "toolUse",
+            model: "m",
+        },
+        { role: "toolResult", toolCallId: "hc1", content: "提案已提交", isError: false },
+    ]);
+    assert.ok(patches.some((p) => p.kind === "toolStart" && p.name === "vs_propose"));
+    assert.ok(patches.some((p) => p.kind === "toolEnd" && p.args?.args?.file === "a.ts"));
+    assert.ok(patches.some((p) => p.kind === "toolResult" && p.callId === "hc1"));
 });

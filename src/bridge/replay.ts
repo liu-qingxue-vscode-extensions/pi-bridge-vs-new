@@ -201,7 +201,7 @@ export function messagesToPatches(messages: ReplayMessage[]): ChatPatch[] {
                 const callId = typeof part.id === "string" ? part.id : "";
                 if (!callId) continue;
                 out.push({ kind: "toolStart", name: part.name ?? "tool", callId });
-                out.push({ kind: "toolEnd", args: { args: part.arguments } });
+                out.push({ kind: "toolEnd", callId, args: { args: part.arguments } });
             }
             // image 块暂不处理(历史里的图片等真需要再说 )
         }

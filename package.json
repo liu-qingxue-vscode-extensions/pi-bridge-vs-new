@@ -52,6 +52,18 @@
         "command": "pi-bridge.showSkills",
         "title": "打开技能面板",
         "category": "pi-bridge"
+      },
+      {
+        "command": "pi-bridge.proposalAccept",
+        "title": "接受提案并写入"
+      },
+      {
+        "command": "pi-bridge.proposalReject",
+        "title": "拒绝提案"
+      },
+      {
+        "command": "pi-bridge.proposalReply",
+        "title": "回复提案讨论"
       }
     ],
     "viewsContainers": {
@@ -603,7 +615,16 @@
           }
         }
       }
-    ]
+    ],
+    "menus": {
+      "comments/commentThread/context": [
+        {
+          "command": "pi-bridge.proposalReply",
+          "when": "commentController == pi-bridge-proposal",
+          "group": "inline"
+        }
+      ]
+    }
   },
   "activationEvents": [],
   "scripts": {
@@ -619,7 +640,9 @@
     "sync": "bash scripts/sync.sh",
     "test": "node scripts/test/run.mjs",
     "gen:settings": "node --disable-warning=ExperimentalWarning scripts/dev-code-gen/settings-manage.ts gen",
-    "check:settings": "node --disable-warning=ExperimentalWarning scripts/dev-code-gen/settings-manage.ts check"
+    "check:settings": "node --disable-warning=ExperimentalWarning scripts/dev-code-gen/settings-manage.ts check",
+    "test:e2e:proposal": "node scripts/test/proposal-e2e.mjs",
+    "test:e2e:tool-cache": "node scripts/test/tool-cache-e2e.mjs"
   },
   "engines": {
     "vscode": "^1.135.0"

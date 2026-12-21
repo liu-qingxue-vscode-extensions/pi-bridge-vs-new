@@ -159,7 +159,7 @@ webview ready:
   - `openInEditor` / `openCompaction`（`view/chat/editor-open.ts` + `virtual-docs.ts` + `patch-reverse.ts` 未接）
   - walkthrough / tour-player 接线（`view/walkthrough/*`，index 610 行待拆）
   - `pi-bridge:` 内部请求（vs_symbols / vs_hover …，旧 main 有，交互面板 + in-pi 配合）
-- ⑨ 提案 / in-pi（下一块，**先和用户对齐设计再写**）：
+- ⑨ 提案 / in-pi（第一版单提案已接通；剧本/多帧/快照仍未做）：
   - 打包 `dist/in-pi/index.mjs` + 启动参数 `-e` 挂载
   - 提案数据来自 `entry_appended(entry.type === "custom")`：`customType` = `vs-proposal` / `vs-answer` / `vs-tour`（以及文件里的 type=custom / context_edit 结构）
   - 需对齐：提案在聊天里如何呈现（气泡/卡片）、VS Code Comments API 编辑器内 diff/评论、接受/拒绝/回答后如何回传 pi（`pi-bridge:` 内部 extension_ui_request 桥：vs_symbols/vs_hover 等）、`proposal.autoReveal` / `revealNext` 语义、自动继续 `autoContinue`
@@ -189,6 +189,17 @@ webview ready:
 - 调试数据/截图：`test_date/` 取时间戳最新；最近一次调试导出 `pi-debug-20261220-141130.json`
 - 本地模型集成测试：`--no-session --no-extensions --no-tools --provider local-model --model local-model`（127.0.0.1:8080，不可达自动 skip）
 
+## 4.6 提案（第一版：单提案，纯内存，不落盘）
+
+- `src/in-pi/index.ts`：直接注册模型可见工具 `vs_propose`（完整参数 schema：file/startLine/endLine/newText/explanation；校验后 `appendEntry("vs-proposal", payload)`，不写文件不落盘；成功结果带 `terminate: true`，pi 落盘并渲染工具结果后直接结束本批次，不再请求下一轮，也不再需要 turn_end abort）
+- `src/bridge/proposal.ts` 重写为纯逻辑：`ProposalPayload`（proposalId/file/startLine/endLine/oldText/newText/explanation/baseHash/at）、`makeProposalDraft`、`applyProposal`（哈希未变才允许替换行范围，保留 EOL/末尾换行）、`buildDiff`、`parseProposalPayload`
+- `src/view/proposal-comments.ts` 重写：单提案内存态；新提案替换旧提案；VS Code Comments 线程挂真实文件行范围（diff + 接受/拒绝链接 + 讨论）；接受用 `WorkspaceEdit` 精确写入并保存（可撤销）；文件变化（哈希变了）标失效；删除旧 `.pi-proposals` 存档/批量面板/自动继续等逻辑
+- 讨论：评论里发的问题走 `ChatHost.sendPrompt` 普通 prompt；回答就是普通 assistant 正文（正文自然显示且模型有上下文），main 在 `agent_settled && !aborted` 时把最后 assistant 正文回填到评论线程；中断时清掉等待
+- 工具块渲染：`vs_propose` 按普通工具块显示调用参数/执行状态/返回结果（实时与历史重放都渲染；不再隐藏内部工具）
+- 挂载：`PiClient` 支持 `extensionPath`，`buildPiBootArgs` 自动加 `-e dist/in-pi/index.mjs`；新增根 `tsconfig.in-pi.json`；f5 编译加 in-pi 类型检查与 esbuild 构建
+- package.json 增加 proposalAccept/proposalReject/proposalReply 命令与 `comments/commentThread/context` 菜单
+- 测试：新增 proposal/in-pi 纯逻辑与工具测试、工具块重放测试；142 全绿；proposal-e2e 脚本（本地模型真实 pi）通过
+
 ## 4.5 最近一轮（0.0.19 待提交）改动清单
 
 - Runtime 分层框架：`src/runtime/{policy,agent-runtime}.ts`（RuntimeFacts 唯一事实源 + 动作×相位策略表 + guard 统一中断闸门；abort 同时取消回复与压缩；移除 ChatHost.busy / isAgentBusy / 50ms 轮询）；`docs/ARCHITECTURE.md`
@@ -201,7 +212,10 @@ webview ready:
 - 模型/思考显示跟随会话：`ChatStatus.showSessionLive(live, file)` 在 replay 读会话文件时用会话记录的模型/思考（缺省才回落 settings 默认）；`syncFromPi` 只认与当前展示会话匹配的 `get_state`（防止预览旧会话时被 pi 旧会话状态盖掉）；`clearCurrent` 清显示绑定；webview 重建优先重发当前状态而非默认值；设置面板「默认模型」仅用于新会话
 - 完整历史：raw 模式跳过 `compaction` 条目，不再渲染压缩摘要块（旧消息仅标 `compacted` 区段）
 - 历史加载性能：`ChatState.applySilent` 重放时不广播 patch（避免 patch 流 + snapshot 双渲染）；`webview-src/TS/chat/snapshot-render.ts` 长快照（>40 气泡）先渲染尾部 16 条并滚到底，再按 40 条一批向头部前插（每批让出绘制；用户未上翻时持续钉底，上翻则保持视野）；快照轮次防旧任务收尾；replay 默认滚到底
-- 测试：134 个用例全绿（node:test + esbuild + vscode-stub）；已 compile + pack
+- 并行工具渲染修复：`toolArgs`/`toolEnd` patch 补 `callId`（format-backend 按 `contentIndex→toolCallId` 映射；前端按 callId 找回气泡；修多工具同轮切换时 bash 参数停在原始 JSON 的 bug）
+- 输入/流式卡顿优化：`refreshForkButtons` 只在出现新 user 气泡时跑（不再每个 delta 全量扫 DOM）；`scrollToBottom` rAF 合并；`autoGrow` rAF 合并 + `syncPadding` 缓存（同高度输入不写 padding/CSS 变量）；slash-menu 关闭态不再每次输入 rAF syncPadding；markdown 流式尾块 rAF 合并 + 闭合块新增/变化才调度高亮/mermaid（调度也 rAF 合并）；自定义滚动条同步缓存
+- 新项目 `/home/liuqingxue/Projects/pi-tool-search`（重写）：不接触工具启闭；只读 tool_search + prepareLoadout 短描述；优先原生 promptSnippet，回退首句，默认 shortMaxChars=20；本地模型 e2e 通过
+- 测试：143 个用例全绿（node:test + esbuild + vscode-stub）；已 compile + pack
 
 ## 5. 用户偏好（协作）
 

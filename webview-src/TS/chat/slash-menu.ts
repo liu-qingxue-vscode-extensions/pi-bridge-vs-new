@@ -24,8 +24,6 @@ import { inputEl } from "./dom.js";
 import { syncPadding } from "./input.js";
 import { post } from "../post.js";
 import { needEl } from "../get-dom.js";
-import { match } from "node:assert";
-import { i } from "shiki/dist/langs-bundle-full-C2VQ9nxh.mjs";
 import { PiCommand } from "../back-type.js";
 
 
@@ -84,9 +82,12 @@ function createCmd(cmd: PiCommand): HTMLElement[] {
 }
 function render(): void {
     if (!menuEl) return;
+    const wasEmpty = menuEl.dataset.empty === "true" || !menuEl.dataset.empty;
     menuEl.textContent = "";
     if (!open || matches.length === 0) {
         menuEl.dataset.empty = "true";
+        // 原本就是空的/关着的 → 不做任何布局同步
+        if (wasEmpty) return;
     } else {
         menuEl.dataset.empty = "false";
 
@@ -128,6 +129,7 @@ function apply(): void {
 }
 
 function close(): void {
+    if (!open && matches.length === 0 && menuEl?.dataset.empty === "true") return;
     open = false;
     matches = [];
     selected = 0;

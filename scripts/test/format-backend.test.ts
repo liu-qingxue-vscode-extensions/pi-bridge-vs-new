@@ -64,12 +64,12 @@ test("message_update: 增量 / 工具生命周期 / 思考边界", () => {
          { kind: "append", block: "text", text: "你" }],
         [{ type: "message_update", assistantMessageEvent: { type: "thinking_delta", delta: "嗯" } },
          { kind: "append", block: "thinking", text: "嗯" }],
-        [{ type: "message_update", assistantMessageEvent: { type: "toolcall_delta", delta: "{" } },
-         { kind: "toolArgs", text: "{" }],
-        [{ type: "message_update", assistantMessageEvent: { type: "toolcall_start", id: "c1", toolName: "bash" } },
+        [{ type: "message_update", assistantMessageEvent: { type: "toolcall_delta", contentIndex: 1, delta: "{" } },
+         { kind: "toolArgs", callId: "", text: "{" }],
+        [{ type: "message_update", assistantMessageEvent: { type: "toolcall_start", contentIndex: 1, id: "c1", toolName: "bash" } },
          { kind: "toolStart", name: "bash", callId: "c1" }],
-        [{ type: "message_update", assistantMessageEvent: { type: "toolcall_end", toolCall: { arguments: { command: "ls" } } } },
-         { kind: "toolEnd", args: { args: { command: "ls" } } }],
+        [{ type: "message_update", assistantMessageEvent: { type: "toolcall_end", contentIndex: 1, toolCall: { id: "c1", name: "bash", arguments: { command: "ls" } } } },
+         { kind: "toolEnd", callId: "c1", args: { args: { command: "ls" } } }],
         [{ type: "message_update", assistantMessageEvent: { type: "thinking_start" } }, { kind: "thinkStart" }],
         [{ type: "message_update", assistantMessageEvent: { type: "thinking_end" } }, { kind: "thinkEnd" }],
     ];
@@ -210,4 +210,27 @@ test("message_start(custom): 渲染成 customBubble; display=false 不渲染", (
         }),
     );
     assert.equal(hidden.length, 0);
+});
+
+
+
+
+test("并行工具调用：toolcall_delta/end 按 contentIndex 对上各自 callId", () => {
+    const out: Patch[] = [];
+    const feed = (assistantMessageEvent: object) =>
+        out.push(...patchesOf(run({ type: "message_update", assistantMessageEvent })));
+    feed({ type: "toolcall_start", contentIndex: 1, id: "c1", toolName: "bash" });
+    feed({ type: "toolcall_delta", contentIndex: 1, delta: '{"command":' });
+    feed({ type: "toolcall_start", contentIndex: 2, id: "c2", toolName: "bash" });
+    feed({ type: "toolcall_delta", contentIndex: 2, delta: '{"command":"echo"}' });
+    feed({ type: "toolcall_end", contentIndex: 1, toolCall: { id: "c1", name: "bash", arguments: { command: "ls" } } });
+    feed({ type: "toolcall_end", contentIndex: 2, toolCall: { id: "c2", name: "bash", arguments: { command: "echo" } } });
+
+    const args = out.filter((p) => p.kind === "toolArgs");
+    assert.deepEqual(args.map((p) => (p.kind === "toolArgs" ? p.callId : "")), ["c1", "c2"]);
+    const ends = out.filter((p) => p.kind === "toolEnd");
+    assert.deepEqual(
+        ends.map((p) => (p.kind === "toolEnd" ? p.callId : "")),
+        ["c1", "c2"],
+    );
 });
