@@ -130,9 +130,13 @@ export class ChatState {
         switch (patch.kind) {
             case "startBubble": {
                 // 用户消息可能自带内容 → 包成一个 text 块; AI 一般空串靠后续 append
+                const userBlock =
+                    patch.text !== "" || patch.estimate !== undefined
+                        ? [{ type: "text" as const, text: patch.text, ...(patch.estimate !== undefined ? { estimate: patch.estimate } : {}) }]
+                        : [];
                 this.bubbles.push({
                     role: patch.role,
-                    blocks: patch.text ? [{ type: "text", text: patch.text }] : [],
+                    blocks: userBlock,
                     done: false,
                     ...(this.compacted ? { compacted: true } : {}),
                 });
@@ -145,10 +149,26 @@ export class ChatState {
                 // 已封口却还有增量 → 重新打开(时序问题,旧注释里有实测说明)
                 last.done = false;
                 const lastBlock = last.blocks.at(-1);
+                const est = patch.estimate !== undefined ? { estimate: patch.estimate } : {};
                 if (lastBlock && lastBlock.type === patch.block) {
                     lastBlock.text = (lastBlock.text ?? "") + patch.text;
+                    if (patch.estimate !== undefined) {
+                        const prev = lastBlock.estimate;
+                        if (prev && patch.estimate) {
+                            const sum = (a: number | null, b: number | null): number | null =>
+                                a === null && b === null ? null : (a ?? 0) + (b ?? 0);
+                            lastBlock.estimate = {
+                                input: sum(prev.input, patch.estimate.input),
+                                output: sum(prev.output, patch.estimate.output),
+                                thinking: sum(prev.thinking, patch.estimate.thinking),
+                                cost: sum(prev.cost, patch.estimate.cost),
+                            };
+                        } else {
+                            lastBlock.estimate = patch.estimate;
+                        }
+                    }
                 } else {
-                    last.blocks.push({ type: patch.block, text: patch.text });
+                    last.blocks.push({ type: patch.block, text: patch.text, ...est });
                 }
                 break;
             }
@@ -165,6 +185,7 @@ export class ChatState {
                 // 用量 / 模型名不受封口判断影响(重试时可能多条 message_end 连续到)
                 if (patch.usage) last.usage = patch.usage;
                 if (patch.model) last.model = patch.model;
+                if (typeof patch.durationMs === "number") last.durationMs = patch.durationMs;
                 if (!last.done) last.done = true;
                 break;
             }
@@ -196,6 +217,7 @@ export class ChatState {
                 if (blk?.type !== "tool") return;
                 blk.toolDone = true;
                 mergeToolFields(blk, patch.args);
+                if (patch.estimate !== undefined) blk.estimate = patch.estimate;
                 break;
             }
 
@@ -203,6 +225,7 @@ export class ChatState {
                 const blk = this.findToolBlock(patch.callId);
                 if (!blk) return;
                 mergeToolFields(blk, patch.args);
+                if (patch.estimate !== undefined) blk.estimate = patch.estimate;
                 break;
             }
 
@@ -251,6 +274,7 @@ export class ChatState {
                         sections: sd.sections,
                         toolsAdded: sd.toolsAdded,
                         toolsRemoved: sd.toolsRemoved,
+                        ...(patch.estimate !== undefined ? { estimate: patch.estimate } : {}),
                     }],
                     done: true,
                     ...(this.compacted ? { compacted: true } : {}),
@@ -268,6 +292,7 @@ export class ChatState {
                         customType: cd.customType,
                         text: cd.text,
                         time: cd.time,
+                        ...(patch.estimate !== undefined ? { estimate: patch.estimate } : {}),
                     }],
                     done: true,
                     ...(this.compacted ? { compacted: true } : {}),

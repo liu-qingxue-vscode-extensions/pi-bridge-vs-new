@@ -67,6 +67,8 @@ export interface SessionActionsDeps {
     runtime: AgentRuntime;
     /** 让"预览中的待生效会话"先作用到 pi(冷启动 --session / 已启动 switch_session) */
     applyPendingSession: () => Promise<void>;
+    /** 刷新时顺带清理估算缓存里已删除的会话（可选，失败不影响列表） */
+    pruneEstimateCache?: () => void;
     /**
      * B46:改"待生效的会话参数"(纯变量 不碰 pi )
      *
@@ -160,6 +162,11 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
     /** 刷新会话信息(第二级 IO:读文件补名字 / 标异常 )*/
     const refresh = async (): Promise<void> => {
         const stat = await sessionStore.refresh();
+        try {
+            deps.pruneEstimateCache?.();
+        } catch (err) {
+            log.warn(`估算缓存清理失败(忽略):${err instanceof Error ? err.message : String(err)}`);
+        }
         void list();
         log.info(`会话刷新完成:${stat.total} 个(${stat.named} 有名字 / ${stat.broken} 异常)`);
     };

@@ -24,6 +24,10 @@ import { createCompactionBubbleSnapshot } from "./compact-bubble.js";
 import { createCustomBubble } from "./custom-bubble.js";
 import { createSystemBubble } from "./system-bubble.js";
 import { updateStatusBar } from "./topbar.js";
+import { setWrapEstimate } from "./estimate-display.js";
+import { computeSnapshotFallback } from "./snapshot-estimates.js";
+import { createUsageBubble, hasUsageData } from "./usage-bubble.js";
+import type { EstimateData } from "../../../pub-type/backend-chat-msg/estimate.js";
 import { syncPadding } from "./input.js";
 import { createLogger } from "../log.js";
 import { BackMsg } from "../back-type.js";
@@ -69,6 +73,7 @@ function renderRange(
     to: number,
     splitIndex: number,
     cmdCache: Map<string, string[]>,
+    fallback: Array<Array<EstimateData | null>>,
 ): DocumentFragment {
     const startNodeCount = messagesEl.childNodes.length;
     for (let i = from; i < to; i++) {
@@ -96,12 +101,16 @@ function renderRange(
         if (bubble.role === "user") {
             const el = mark(createBubble("user"));
             el.textContent = bubble.blocks.map((x) => x.text ?? "").join("");
+            setWrapEstimate(el.parentElement, "user", bubble.blocks[0]?.estimate ?? fallback[i]?.[0]);
             ui.bubble = null;
             continue;
         }
 
         let last: HTMLElement | null = null;
-        for (const blk of bubble.blocks) {
+        for (let bi = 0; bi < bubble.blocks.length; bi++) {
+            const blk = bubble.blocks[bi];
+            if (!blk) continue;
+            const blockEstimate = blk.estimate ?? fallback[i]?.[bi] ?? null;
             if (blk.type === "compaction") {
                 const comData = {
                     summary: blk.summary ?? "",
@@ -115,6 +124,7 @@ function renderRange(
                     ...blk,
                     commands: cmdCache.get(blk.toolCallId || ""),
                 });
+                setWrapEstimate(last.parentElement, "tool", blockEstimate);
             } else if (blk.type === "custom") {
                 last = mark(
                     createCustomBubble({
@@ -123,6 +133,7 @@ function renderRange(
                         time: blk.time,
                     }),
                 );
+                setWrapEstimate(last, "custom", blockEstimate);
             } else if (blk.type === "system") {
                 last = mark(
                     createSystemBubble({
@@ -132,19 +143,25 @@ function renderRange(
                         toolsRemoved: blk.toolsRemoved ?? [],
                     }),
                 );
+                setWrapEstimate(last, "system", blockEstimate);
             } else if (blk.type === "thinking") {
                 if (!last || !last.classList.contains("thinking")) {
                     last = mark(createThinkingBubble("已思考"));
                 }
                 const body = last.querySelector<HTMLElement>(".think-body");
                 if (body) appendMarkdown(body, blk.text ?? "");
+                setWrapEstimate(last.parentElement, "thinking", blockEstimate);
             } else {
                 if (!last || !last.classList.contains("text")) {
                     last = mark(createBubble("text"));
                 }
                 appendMarkdown(last, blk.text ?? "");
+                setWrapEstimate(last.parentElement, "text", blockEstimate);
             }
             ui.bubble = last;
+        }
+        if (bubble.role === "assistant" && ui.showTokenSummary && hasUsageData(bubble.usage)) {
+            createUsageBubble(bubble.usage, bubble.model, bubble.durationMs);
         }
     }
 
@@ -179,12 +196,13 @@ export function renderSnapshotBubbles(
     const t0 = performance.now();
     const splitIndex = findSplitIndex(bubbles);
     const total = bubbles.length;
+    const fallback = computeSnapshotFallback(bubbles, ui.modelPrices);
 
     // ── 短快照: 保持同步渲染 ──
     if (total <= TAIL_FIRST_THRESHOLD) {
         const wasAuto = ui.autoScroll;
         ui.autoScroll = false; // 批量建 DOM 期间不让每次 createBubble 都滚一次
-        const frag = renderRange(bubbles, 0, total, splitIndex, cmdCache);
+        const frag = renderRange(bubbles, 0, total, splitIndex, cmdCache, fallback);
         messagesEl.appendChild(frag);
         ui.autoScroll = wasAuto;
         ui.bubble = null;
@@ -203,7 +221,7 @@ export function renderSnapshotBubbles(
     // ── 长快照: 先尾部, 后头部, 持续底部锚定 ──
     const tailFrom = Math.max(0, total - TAIL_CHUNK);
     ui.autoScroll = false; // 建块期间抑制内部 scrollToBottom
-    const tailFrag = renderRange(bubbles, tailFrom, total, splitIndex, cmdCache);
+    const tailFrag = renderRange(bubbles, tailFrom, total, splitIndex, cmdCache, fallback);
     messagesEl.appendChild(tailFrag);
     ui.autoScroll = true; // 一次加载后默认看最新内容
     ui.bubble = null;
@@ -230,7 +248,7 @@ export function renderSnapshotBubbles(
             const prevTop = messagesEl.scrollTop;
             const prevHeight = messagesEl.scrollHeight;
             ui.autoScroll = false;
-            const frag = renderRange(bubbles, r.from, r.to, splitIndex, cmdCache);
+            const frag = renderRange(bubbles, r.from, r.to, splitIndex, cmdCache, fallback);
             messagesEl.insertBefore(frag, messagesEl.firstChild);
             if (follow) {
                 // 用户在底部 → 继续钉在底部(最新内容保持可见)

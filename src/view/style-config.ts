@@ -75,6 +75,8 @@ export function readStyleVars(): Record<string, string> {
     // 默认折叠开关(同样用特殊值传,webview 自己处理)
     vars["--pi-think-collapsed"] = cfg.get<boolean>("thinkCollapsed", false) ? "on" : "off";
     vars["--pi-tool-collapsed"] = cfg.get<boolean>("toolCollapsed", false) ? "on" : "off";
+    // 模型回答末尾的真实 usage 汇总块开关（默认开）
+    vars["--pi-show-token-summary"] = cfg.get<boolean>("showTokenSummary", true) ? "on" : "off";
 
     // B45:已压缩区段的颜色(留空 ⇒ 用 CSS 里的内置默认值 )
     const compactedBg = cfg.get<string>("compactedBg", "").trim();

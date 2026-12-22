@@ -12,6 +12,8 @@ export {
 export { SystemContextData, SystemToolDecl, SystemBlockFields } from "./system.js"
 //snapshot
 export { UiNotice, Usage, NoticeLevel } from "./snapshot.js"
+// estimate
+export { EstimateData, ModelPrice } from "./estimate.js"
 // patch
 export { ChatPatch, PatchOf } from "./patch.js"
 // commands
@@ -22,6 +24,7 @@ import { CmdItem } from "./rail-cmd.js"
 import { ProposalItem } from "./proposal.js"
 import { SnapBlock } from "./tool-block.js"
 import { UiNotice, Usage } from "./snapshot.js"
+import { ModelPrice } from "./estimate.js"
 import { ChatPatch } from "./patch.js"
 import type { ThinkingLevel } from "../frontend-msg.js"
 import { PiCommand } from "./pi-cmd.js"
@@ -37,6 +40,8 @@ export type ChatMessage =
     } // !!这里的键是vs设置名
     /** 电池分母: 模型 id / provider/id → contextWindow(读 models.json + models-store.json) */
     | { kind: "modelLimits"; payload: Record<string, number> }
+    /** 模型价目表: 模型 id / provider/id → { input, output }（每百万 token，估算费用用） */
+    | { kind: "modelPrices"; payload: Record<string, ModelPrice> }
     | { kind: "promptGate"; payload: { allowed?: boolean; reason?: string } }
     | { kind: "cmdSummary"; payload: { callId: string; commands: string[] } }
     | { kind: "cwd"; payload: { path?: string; short?: string } }
@@ -49,6 +54,8 @@ export type ChatMessage =
                 /** 是否已封口(流式结束) */
                 done: boolean;
                 model?: string;
+                /** 一次模型回答的耗时（毫秒，来自 assistant 消息） */
+                durationMs?: number;
                 /** B45:这条属于"已被压缩"那段吗(只有完整历史面板会带 )*/
                 compacted?: boolean;
                 blocks: SnapBlock[];

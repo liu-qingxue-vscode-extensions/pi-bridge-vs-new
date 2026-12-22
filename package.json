@@ -575,6 +575,16 @@
         }
       },
       {
+        "title": "pi-bridge:气泡:Token 总结",
+        "properties": {
+          "pi-bridge.style.showTokenSummary": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "在每次模型回答末尾显示真实的 Token 汇总块（可折叠；一行一项）。关闭后只保留各块上的估算。"
+          }
+        }
+      },
+      {
         "title": "pi-bridge:交互",
         "properties": {
           "pi-bridge.interaction.autoClose": {

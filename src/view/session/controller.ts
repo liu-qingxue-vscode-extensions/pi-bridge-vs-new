@@ -14,6 +14,7 @@
  */
 import * as vscode from "vscode";
 import * as fs from "node:fs";
+import * as path from "node:path";
 
 import { SessionStore } from "../../pi/session-store.js";
 import { SessionPanel } from "./index.js";
@@ -22,9 +23,12 @@ import { createSessionHost } from "./host.js";
 import type { PiClient } from "../../pi/client.js";
 import type { ChatState } from "../chat/state.js";
 import { messagesToPatches, type ReplayMessage } from "../../bridge/replay.js";
+import { computeReplayEstimates } from "../../bridge/replay-estimate.js";
+import { EstimateStore } from "../../bridge/estimate-store.js";
 import { readSessionFile } from "../../bridge/session-file.js";
 import { bashCallsOfMessages, pushCmdSummaries } from "../../bridge/cmd-summary.js";
 import { resolveSessionRoot } from "../../pi/settings.js";
+import { getModelPrices } from "../../pi/model-limits.js";
 import { scanSessionFile, shortIdOf } from "../../pi/session-scan.js";
 import { compactHome } from "../../utils/paths.js";
 import { vsSettings } from "../../vs-settings.js";
@@ -53,6 +57,8 @@ export class SessionController implements vscode.Disposable {
     private readonly store: SessionStore;
     private readonly panel: SessionPanel;
     private readonly actions: SessionActions;
+    /** token 估算的 SQLite 缓存（失败时为 null，纯内存估算照常） */
+    private readonly estimateStore: EstimateStore | null;
     /** 面板消息处理器(actions 建好之后才赋值 → 用可变字段) */
     private handlePanelMessage: (kind: string, payload?: unknown) => void = () => {};
     private readonly settingsSub: () => void;
@@ -61,6 +67,16 @@ export class SessionController implements vscode.Disposable {
         this.store = new SessionStore(deps.context);
         this.store.setRoot(resolveSessionRoot(vsSettings.get("pi-bridge.launchArgs")));
         this.store.setExtraDirs(vsSettings.get("pi-bridge.sessions.extraDirs"));
+
+        try {
+            const dbPath = path.join(deps.context.globalStorageUri.fsPath, "token-estimates.sqlite");
+            this.estimateStore = new EstimateStore(dbPath);
+            const removed = this.estimateStore.pruneMissing();
+            if (removed > 0) log.info(`估算缓存启动清理:${removed} 个已删除会话`);
+        } catch (err) {
+            log.warn(`估算缓存不可用(改用无缓存):${err instanceof Error ? err.message : String(err)}`);
+            this.estimateStore = null;
+        }
 
         this.panel = new SessionPanel(deps.extensionUri, (kind, payload) => {
             this.handlePanelMessage(kind, payload);
@@ -80,6 +96,11 @@ export class SessionController implements vscode.Disposable {
             clearCurrent: () => this.clearCurrent(),
             runtime: deps.runtime,
             applyPendingSession: () => this.applyPendingSession(),
+            pruneEstimateCache: () => {
+                if (!this.estimateStore) return;
+                const removed = this.estimateStore.pruneMissing();
+                if (removed > 0) log.info(`估算缓存清理完成:${removed} 个已删除会话`);
+            },
         });
 
         this.handlePanelMessage = createSessionHost({ actions: this.actions });
@@ -96,6 +117,11 @@ export class SessionController implements vscode.Disposable {
 
     dispose(): void {
         this.settingsSub();
+        try {
+            this.estimateStore?.close();
+        } catch {
+            /* ignore */
+        }
     }
 
     // ═══════════════════════════════════════════════════════
@@ -194,6 +220,7 @@ export class SessionController implements vscode.Disposable {
      */
     async replay(sessionPath?: string): Promise<void> {
         let messages: ReplayMessage[] | null = null;
+        let cachePath: string | null = sessionPath ?? null;
 
         if (sessionPath) this.store.setRenderedFile(sessionPath);
 
@@ -219,6 +246,7 @@ export class SessionController implements vscode.Disposable {
             }
             const file = this.deps.pi.getStateSnapshot()?.sessionFile;
             if (file && fs.existsSync(file)) {
+                cachePath = file;
                 const data = readSessionFile(file, { raw: this.fullHistory() });
                 messages = data.messages;
                 this.deps.status.showSessionLive(data.live, file);
@@ -245,9 +273,15 @@ export class SessionController implements vscode.Disposable {
             log.debug("会话没有历史消息");
             return;
         }
+        // 历史重放的块级 token 估算（读 SQLite 缓存 / 补算缺失块）
+        const estimates = computeReplayEstimates(messages, {
+            sessionPath: cachePath,
+            store: this.estimateStore,
+            prices: getModelPrices(),
+        });
         // 走 ChatState.applySilent: 与实时流同一条状态规则, 但不逐条广播 patch
         //   (调用方随后会推 snapshot 全量; 不静默的话同一批历史会被渲染两遍)
-        for (const patch of messagesToPatches(messages)) this.deps.chatState.applySilent(patch);
+        for (const patch of messagesToPatches(messages, estimates)) this.deps.chatState.applySilent(patch);
         // 历史里的 bash 调用 → 命令摘要(前端 cmdCache 靠它显示摘要行)
         void pushCmdSummaries(bashCallsOfMessages(messages), this.deps.postChat);
     }

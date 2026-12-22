@@ -80,6 +80,7 @@
     transition: opacity .12s ease;
     user-select: none;
 }
+/* 估算文字和复制/克隆/分叉一样，悬停气泡时才出现 */
 .bubble-wrap:hover .bubble-actions { opacity: 1; }
 /* 空动作区不占位(思考/工具气泡都建了动作区 但非组尾时是空的 )*/
 .bubble-actions:empty { display: none; }
@@ -87,6 +88,23 @@
 /* 用户气泡单独调右对齐(用户定的 )
    它只有[复制]没有克隆/分叉(那两个只属于 AI 组末尾 由 refreshForkButtons 控制 )*/
 .bubble-wrap.user .bubble-actions { justify-content: flex-end; }
+
+/* 块级估算：放在动作行最右端；字号/行高/颜色与复制按钮同一层 */
+.bubble-estimate {
+    margin-left: auto;
+    font-family: inherit;
+    font-size: 11px;
+    line-height: 16px;
+    color: var(--vscode-descriptionForeground);
+    opacity: .78;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    user-select: text;
+}
+/* 用户气泡的按钮原本靠右：复制在左、估算在右，整组仍靠右 */
+.bubble-wrap.user .bubble-actions .bubble-estimate {
+    margin-left: 8px;
+}
 
 .bubble-action {
     padding: 1px 6px;
@@ -544,4 +562,48 @@ body.vscode-light {
    这里直接用列宽算式 */
 :root.centered #input-area {
   /* 已在上面统一处理 这里仅作位置声明 */
+}
+
+
+/* ===== Token 总结块（真实 usage，一行一项，左对齐，悬停高亮） ===== */
+.bubble.usage {
+    padding: 0;
+    background: color-mix(in srgb, var(--vscode-editor-background, #1e1e1e) 92%, #4caf50 8%);
+    border-color: color-mix(in srgb, var(--vscode-editor-background, #1e1e1e) 68%, #4caf50 32%);
+    border-left: 3px solid var(--vscode-charts-green, #4caf50);
+    color: var(--vscode-descriptionForeground);
+    font-size: 0.92em;
+    white-space: normal;
+}
+.bubble.usage .head { padding: 2px 8px; }
+/* 悬停展开：默认收起，鼠标移入整个 Token 总结块时显示明细 */
+.bubble.usage[data-open="false"] .usage-body { display: none; }
+.bubble-wrap.usage:hover .bubble.usage[data-open="false"] .usage-body { display: block; }
+.bubble-wrap.usage:hover .bubble.usage .head-caret { transform: none; }
+/* 头部只是提示，不做点击折叠 */
+.bubble.usage .head-toggle { cursor: default; }
+.bubble.usage .head-toggle:hover { color: inherit; }
+.usage-body { padding: 2px 8px 6px; }
+.usage-row {
+    display: flex;
+    gap: 8px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    text-align: left;
+    line-height: 1.45;
+    user-select: text;
+}
+.usage-row:hover {
+    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, .2));
+}
+.usage-key {
+    min-width: 86px;
+    flex: 0 0 auto;
+    opacity: .72;
+}
+.usage-val {
+    color: var(--vscode-foreground);
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-variant-numeric: tabular-nums;
 }

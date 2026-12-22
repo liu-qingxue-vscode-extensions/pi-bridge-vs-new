@@ -2,6 +2,7 @@ import { ToolData } from "./tool-block.js"
 import { CompactionReason } from "./compaction.js"
 import { SystemContextData } from "./system.js"
 import { Usage, UiNotice } from "./snapshot.js"
+import { EstimateData } from "./estimate.js"
 // 将一个巨大的联合类型按一个字段的取值提出其中一个分支。
 export type PatchOf<K extends ChatPatch["kind"]> = Extract<ChatPatch,
     { kind: K }>;
@@ -10,11 +11,15 @@ export type ChatPatch =
         kind: "startBubble";
         role: "user" | "assistant";
         text: string;
+        /** 历史重放算好的块级估算；实时流由前端估算，不填 */
+        estimate?: EstimateData | null;
     }
     | {
         kind: "append";
         block: "thinking" | "text";
         text: string;
+        /** 历史重放算好的块级估算；实时流由前端估算，不填 */
+        estimate?: EstimateData | null;
     }
     | {
         kind: "endBubble";
@@ -22,6 +27,8 @@ export type ChatPatch =
         stopReason: "aborted" | "length" | "unknown" | "error" | null;
         usage: Usage | null;
         model: string | null;
+        /** 一次模型回答的耗时（毫秒；有值时才带） */
+        durationMs?: number | null;
     }
     | {
         kind: "retryNotice";
@@ -57,6 +64,7 @@ export type ChatPatch =
     }
     | {
         kind: "customBubble";
+        estimate?: EstimateData | null;
         customData: {
             /** 扩展自定义类型(如 mode-guard-notice) */
             customType: string;
@@ -68,6 +76,7 @@ export type ChatPatch =
     }
     | {
         kind: "systemBubble";
+        estimate?: EstimateData | null;
         systemData: SystemContextData;
     }
     | {
@@ -104,9 +113,9 @@ export type ChatPatch =
     | { kind: "thinkStart" }
     | { kind: "thinkEnd" }
     | { kind: "toolStart"; callId: string; name: string }
-    | { kind: "toolEnd"; callId: string; args: ToolData }
+    | { kind: "toolEnd"; callId: string; args: ToolData; estimate?: EstimateData | null }
     | { kind: "toolArgs"; callId: string; text: string }
-    | { kind: "toolResult"; callId: string; args: ToolData }
+    | { kind: "toolResult"; callId: string; args: ToolData; estimate?: EstimateData | null }
     | { kind: "toolExecStart"; callId: string; args?: ToolData }
     | { kind: "toolExecUpdate"; callId: string; args: ToolData }
     | { kind: "toolExecEnd"; callId: string; args: ToolData }

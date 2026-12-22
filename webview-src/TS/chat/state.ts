@@ -15,7 +15,7 @@
  *   本文件    = [UI 过程状态]("当前正在拼哪个气泡"这类纯前端细节)
  *               权威数据(气泡内容,通知)由 snapshot 重放 → 不在这里
  */
-import { UiNotice } from "../back-type.js"
+import { UiNotice, ModelPrice } from "../back-type.js"
 
 export const ui = {
     // ── 渲染模型(每个内容段 = 一个独立气泡)──
@@ -47,6 +47,8 @@ export const ui = {
     defaultThinkCollapsed: false,
     /** 默认折叠·工具 */
     defaultToolCollapsed: false,
+    /** 是否显示模型回答末尾的 Token 总结块（设置里的 showTokenSummary） */
+    showTokenSummary: true,
     /** 通知到达时自动展开面板(默认关 ) */
     noticeAutoOpen: false,
     /**
@@ -58,6 +60,8 @@ export const ui = {
     // ── 顶栏 ──
     /** modelId → contextWindow(宿主推送;查不到则电池显示 "?") */
     modelLimits: {} as Record<string, number>,
+    /** modelId/provider/id → 输入输出单价（每百万 token；估算费用用） */
+    modelPrices: {} as Record<string, ModelPrice>,
 
     // ── 通知板(B8)──
     /** 通知镜像(权威在插件端 这里只负责显示) */

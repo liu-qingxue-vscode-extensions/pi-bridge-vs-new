@@ -21,6 +21,7 @@ import type { ChatPatch } from "../../pub-type/backend-chat-msg/patch.js";
 import type { Usage } from "../../pub-type/backend-chat-msg/snapshot.js";
 import { readToolResultMessage } from "./tool-facts.js";
 import { parseSystemContext } from "./system-context.js";
+import type { ReplayEstimates } from "./replay-estimate.js";
 
 /** pi 消息里的内容块(只声明用到的字段 ) */
 interface ContentPart {
@@ -57,6 +58,11 @@ export interface ReplayMessage {
     stopReason?: string;
     usage?: unknown;
     model?: string;
+    provider?: string;
+    /** assistant 回答耗时（毫秒） */
+    durationMs?: number;
+    /** 会话文件条目 id（估算缓存按它 + 块键 + 内容指纹索引） */
+    entryId?: string;
     /** B46:压缩条目专用(role="__compaction" 时才有 )*/
     compaction?: CompactionInfo;
     /** 自定义消息(role="custom": pi 扩展 sendMessage 注入) */
@@ -92,20 +98,48 @@ function numField(obj: object, key: string): number | undefined {
     return d && typeof d.value === "number" ? d.value : undefined;
 }
 
+function readCost(raw: unknown): Usage["cost"] {
+    if (!raw || typeof raw !== "object") return undefined;
+    const input = numField(raw, "input");
+    const output = numField(raw, "output");
+    const cacheRead = numField(raw, "cacheRead");
+    const cacheWrite = numField(raw, "cacheWrite");
+    const total = numField(raw, "total");
+    const totalFromProvider = Object.getOwnPropertyDescriptor(raw, "totalFromProvider")?.value;
+    if (
+        input === undefined &&
+        output === undefined &&
+        cacheRead === undefined &&
+        cacheWrite === undefined &&
+        total === undefined &&
+        typeof totalFromProvider !== "boolean"
+    ) {
+        return undefined;
+    }
+    return {
+        ...(input !== undefined ? { input } : {}),
+        ...(output !== undefined ? { output } : {}),
+        ...(cacheRead !== undefined ? { cacheRead } : {}),
+        ...(cacheWrite !== undefined ? { cacheWrite } : {}),
+        ...(total !== undefined ? { total } : {}),
+        ...(typeof totalFromProvider === "boolean" ? { totalFromProvider } : {}),
+    };
+}
+
 /** 会话文件里的 usage(unknown 边界)→ pub-type 的 Usage(取不到就是 null) */
 function readUsage(raw: unknown): Usage | null {
     if (!raw || typeof raw !== "object") return null;
-    const costRaw = Object.getOwnPropertyDescriptor(raw, "cost")?.value;
-    const total =
-        costRaw && typeof costRaw === "object" ? numField(costRaw, "total") : undefined;
+    const cost = readCost(Object.getOwnPropertyDescriptor(raw, "cost")?.value);
     return {
         input: numField(raw, "input"),
         output: numField(raw, "output"),
         cacheRead: numField(raw, "cacheRead"),
         cacheWrite: numField(raw, "cacheWrite"),
+        cacheWrite1h: numField(raw, "cacheWrite1h"),
         reasoning: numField(raw, "reasoning"),
+        imageOutput: numField(raw, "imageOutput"),
         totalTokens: numField(raw, "totalTokens"),
-        cost: total !== undefined ? { total } : undefined,
+        ...(cost ? { cost } : {}),
     };
 }
 
@@ -116,12 +150,14 @@ function readUsage(raw: unknown): Usage | null {
  *   这样本模块[不依赖 ChatState]纯函数 可单测
  *   调用方按顺序 apply 即可
  */
-export function messagesToPatches(messages: ReplayMessage[]): ChatPatch[] {
+export function messagesToPatches(messages: ReplayMessage[], estimates?: ReplayEstimates): ChatPatch[] {
     const out: ChatPatch[] = [];
     /** 当前是否在"已被压缩"区段(只有 raw 完整历史模式会切换) */
     let compacted = false;
 
-    for (const msg of messages) {
+    for (let msgIndex = 0; msgIndex < messages.length; msgIndex++) {
+        const msg = messages[msgIndex];
+        if (!msg) continue;
         // 完整历史模式: 按消息上的 compacted 标记切换区段(快照渲染据此加紫色标注)
         const want = msg.compacted === true;
         if (want !== compacted) {
@@ -145,7 +181,14 @@ export function messagesToPatches(messages: ReplayMessage[]): ChatPatch[] {
         // ── 系统上下文消息(初始系统提示 / 后续工具与规则更新) ──
         if (role === "system") {
             const systemData = parseSystemContext(msg);
-            if (systemData) out.push({ kind: "systemBubble", systemData });
+            if (systemData) {
+                const systemEstimate = estimates ? (estimates.message.get(msgIndex) ?? null) : undefined;
+                out.push({
+                    kind: "systemBubble",
+                    ...(systemEstimate !== undefined ? { estimate: systemEstimate } : {}),
+                    systemData,
+                });
+            }
             continue;
         }
 
@@ -154,8 +197,10 @@ export function messagesToPatches(messages: ReplayMessage[]): ChatPatch[] {
             if (msg.display === false) continue;
             const text = textOf(msg.content);
             if (!text.trim()) continue;
+            const customEstimate = estimates ? (estimates.message.get(msgIndex) ?? null) : undefined;
             out.push({
                 kind: "customBubble",
+                ...(customEstimate !== undefined ? { estimate: customEstimate } : {}),
                 customData: {
                     customType: msg.customType ?? "custom",
                     text,
@@ -172,7 +217,13 @@ export function messagesToPatches(messages: ReplayMessage[]): ChatPatch[] {
 
         // ── 用户消息:整条 = 一个气泡 ──
         if (role === "user") {
-            out.push({ kind: "startBubble", role: "user", text: textOf(msg.content) });
+            const userEstimate = estimates ? (estimates.message.get(msgIndex) ?? null) : undefined;
+            out.push({
+                kind: "startBubble",
+                role: "user",
+                text: textOf(msg.content),
+                ...(userEstimate !== undefined ? { estimate: userEstimate } : {}),
+            });
             out.push({ kind: "endBubble", stopReason: null, usage: null, model: null });
             continue;
         }
@@ -182,9 +233,11 @@ export function messagesToPatches(messages: ReplayMessage[]): ChatPatch[] {
             // B40:与 message_start 通道[共用同一个读取器]⇒ 不会再一条通道漏字段
             const f = readToolResultMessage(msg);
             if (!f.callId) continue;
+            const resultEstimate = estimates ? (estimates.toolResult.get(f.callId) ?? null) : undefined;
             out.push({
                 kind: "toolResult",
                 callId: f.callId,
+                ...(resultEstimate !== undefined ? { estimate: resultEstimate } : {}),
                 args: {
                     resultParts: f.parts,
                     resultIsError: f.isError,
@@ -199,17 +252,38 @@ export function messagesToPatches(messages: ReplayMessage[]): ChatPatch[] {
         // ── AI 消息:一条 = 一个 assistant 气泡,内部按块追加 ──
         out.push({ kind: "startBubble", role: "assistant", text: "" });
 
-        for (const part of partsOf(msg.content)) {
+        const partEstimates = estimates?.assistantParts.get(msgIndex);
+        const contentParts = partsOf(msg.content);
+        for (let p = 0; p < contentParts.length; p++) {
+            const part = contentParts[p];
+            if (!part) continue;
+            const partEstimate = partEstimates ? (partEstimates[p] ?? null) : undefined;
             if (part.type === "text") {
-                out.push({ kind: "append", block: "text", text: part.text ?? "" });
+                out.push({
+                    kind: "append",
+                    block: "text",
+                    text: part.text ?? "",
+                    ...(partEstimate !== undefined ? { estimate: partEstimate } : {}),
+                });
             } else if (part.type === "thinking") {
-                out.push({ kind: "append", block: "thinking", text: part.thinking ?? "" });
+                out.push({
+                    kind: "append",
+                    block: "thinking",
+                    text: part.thinking ?? "",
+                    ...(partEstimate !== undefined ? { estimate: partEstimate } : {}),
+                });
             } else if (part.type === "toolCall") {
                 // 一次补齐:起工具块 + 参数(历史里参数已经是解析好的对象 )
                 const callId = typeof part.id === "string" ? part.id : "";
                 if (!callId) continue;
+                const toolEstimate = estimates ? (estimates.toolEnd.get(callId) ?? null) : undefined;
                 out.push({ kind: "toolStart", name: part.name ?? "tool", callId });
-                out.push({ kind: "toolEnd", callId, args: { args: part.arguments } });
+                out.push({
+                    kind: "toolEnd",
+                    callId,
+                    args: { args: part.arguments },
+                    ...(toolEstimate !== undefined ? { estimate: toolEstimate } : {}),
+                });
             }
             // image 块暂不处理(历史里的图片等真需要再说 )
         }
@@ -222,6 +296,7 @@ export function messagesToPatches(messages: ReplayMessage[]): ChatPatch[] {
             stopReason: sr === "length" || sr === "aborted" ? sr : null,
             usage: readUsage(msg.usage),
             model: typeof msg.model === "string" ? msg.model : null,
+            ...(typeof msg.durationMs === "number" ? { durationMs: msg.durationMs } : {}),
         });
     }
 

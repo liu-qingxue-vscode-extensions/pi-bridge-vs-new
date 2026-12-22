@@ -43,6 +43,19 @@ import { setRailCommands } from "./cmdrail.js";
 import { setFoldRules } from "./tool-fold.js";
 import { fitCodeBlocks } from "./code-fit.js";
 import { renderSnapshotBubbles } from "./snapshot-render.js";
+import { createUsageBubble, hasUsageData } from "./usage-bubble.js";
+import {
+    liveAddInput,
+    liveAppendBlock,
+    liveFinalizeAssistant,
+    liveStartAssistant,
+    liveToolArgs,
+    liveToolEnd,
+    liveToolResult,
+    liveToolStart,
+    resetLiveEstimates,
+} from "./live-estimates.js";
+import { textFromContent } from "../../../src/bridge/token-estimate.js";
 // my
 import { post } from "../post.js";
 import { BackendMessage } from "../../../pub-type/backend-msg.js";
@@ -116,6 +129,7 @@ export function replaySnapshot(
     const snap = payload;
 
     messagesEl.innerHTML = "";
+    resetLiveEstimates();
     ui.bubble = null;
     ui.pendingEl = null; // 重建后不保留旧占位引用
     ui.lastThinkBubble = null;
@@ -138,11 +152,13 @@ function applyPatch(patch: ApplyPatch): void {
         case "startBubble": {
             ui.role = patch.role;
             ui.bubble = null; // 等第一个段到来时再建
+            if (patch.role === "assistant") liveStartAssistant();
             if (patch.role === "user" && patch.text) {
                 // 你的消息:直接建一个 user 气泡(样式,对齐,宽度都靠 .bubble.user)
                 const el = createBubble("user");
                 el.textContent = patch.text;
                 ui.bubble = el;
+                liveAddInput(el.parentElement, "user", patch.text);
                 // 占位三点要始终跟在最后 → 用户气泡插进来后把它挪回末尾
                 //   (否则三点会跑到用户消息[上方],看着很奇怪 )
                 if (ui.pendingEl) messagesEl.appendChild(ui.pendingEl);
@@ -152,6 +168,7 @@ function applyPatch(patch: ApplyPatch): void {
 
         case "append":
             appendSegment(patch.block, patch.text);
+            liveAppendBlock(patch.block, ui.bubble?.parentElement, patch.text);
             return;
 
         case "endBubble": {
@@ -174,6 +191,12 @@ function applyPatch(patch: ApplyPatch): void {
             if (patch.usage) {
                 updateStatusBar(patch.usage, patch.model);
             }
+            if (ui.role === "assistant") {
+                liveFinalizeAssistant(patch.model);
+                if (ui.showTokenSummary && hasUsageData(patch.usage)) {
+                    createUsageBubble(patch.usage, patch.model, patch.durationMs);
+                }
+            }
             ui.bubble = null;
             return;
         }
@@ -184,7 +207,15 @@ function applyPatch(patch: ApplyPatch): void {
 
         // 系统上下文（初始系统提示 / 后续工具与规则更新）
         case "systemBubble": {
-            createSystemBubble(patch.systemData);
+            const sysWrap = createSystemBubble(patch.systemData);
+            liveAddInput(sysWrap, "system", {
+                sections: patch.systemData.sections,
+                toolsAdded: patch.systemData.toolsAdded.map((t) => ({
+                    description: t.description,
+                    parameters: t.parameters,
+                })),
+                toolsRemoved: patch.systemData.toolsRemoved,
+            });
             ui.bubble = null;
             return;
         }
@@ -192,7 +223,8 @@ function applyPatch(patch: ApplyPatch): void {
         // 压缩(B22):开始/结束共用一种 patch,原地更新同一个气泡
         // B46:压缩[结果]气泡
         case "customBubble": {
-            createCustomBubble(patch.customData);
+            const customWrap = createCustomBubble(patch.customData);
+            liveAddInput(customWrap, "custom", patch.customData.text);
             ui.bubble = null;
             return;
         }
@@ -229,6 +261,7 @@ function applyPatch(patch: ApplyPatch): void {
                 executing: true,
                 commands: cmdCache.get(patch.callId),
             });
+            liveToolStart(b.parentElement, patch.callId, patch.name);
             return;
         }
 
@@ -243,6 +276,7 @@ function applyPatch(patch: ApplyPatch): void {
             return;
 
         case "toolArgs": {
+            liveToolArgs(patch.callId, patch.text);
             // 流式拼装中:先原样显示(拼完后再美化成键值对)
             //   并行工具调用时 ui.bubble 可能已经指向后面那个工具 → 必须按 callId 找回自己的气泡
             const bubble = (patch.callId ? findTool(patch.callId) : null) ?? ui.bubble;
@@ -255,6 +289,7 @@ function applyPatch(patch: ApplyPatch): void {
         }
 
         case "toolEnd": {
+            liveToolEnd(patch.callId, patch.args.args);
             // 参数拼完 → 统一走填充入口（按 callId 找自己的气泡）
             const bubble = (patch.callId ? findTool(patch.callId) : null) ?? ui.bubble;
             if (bubble) fillToolBubble(bubble, patch.args);
@@ -262,6 +297,7 @@ function applyPatch(patch: ApplyPatch): void {
         }
 
         case "toolResult": {
+            liveToolResult(patch.callId, patch.args.resultParts);
             // 结果在另一条消息里 → 按 callId 找回工具气泡
             const bubble = findTool(patch.callId);
             if (bubble) {
@@ -392,6 +428,12 @@ export function setupHostBridge(): void {
             case "modelLimits": {
                 ui.modelLimits = data.payload;
                 refreshStatusBar(); // 分母到了 → 用最近一次 usage 重画电池
+                return;
+            }
+
+            // 模型价目表（估算费用用）
+            case "modelPrices": {
+                ui.modelPrices = data.payload;
                 return;
             }
 

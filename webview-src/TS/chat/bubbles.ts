@@ -209,8 +209,15 @@ function addForkButtons(box: HTMLElement, afterUserCount: number): void {
         post({ kind: "forkSession", payload: { userIndex: afterUserCount } });
     });
 
-    box.appendChild(clone);
-    box.appendChild(fork);
+    // 估算在动作行最右端；克隆/分叉要插在它前面，保持“按钮在左、估算在右”
+    const estimate = box.querySelector<HTMLElement>(".bubble-estimate");
+    if (estimate) {
+        box.insertBefore(clone, estimate);
+        box.insertBefore(fork, estimate);
+    } else {
+        box.appendChild(clone);
+        box.appendChild(fork);
+    }
 }
 
 /** 静态箭头图标(SVG 尺寸可控,和文字同高 ) */

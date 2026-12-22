@@ -361,6 +361,7 @@ export function renderSettings(p: {
     const addGroup = (g: SettingGroup, depth: number, parent: HTMLElement): void => {
         const t = document.createElement("div");
         t.className = depth === 0 ? "sg-title" : "sg-title sg-nested";
+        // 标题和本组字段行使用同一套缩进（每深一层多 14px）
         if (depth > 0) t.style.paddingLeft = `${12 + depth * 14}px`;
         t.textContent = g.title;
         t.dataset.collapsed = "true"; // 默认收起(含嵌套子分类)
@@ -378,7 +379,9 @@ export function renderSettings(p: {
 
         for (const f of g.items ?? []) {
             original.set(f.key, f.value);
-            body.appendChild(buildRow(f));
+            const row = buildRow(f);
+            if (depth > 0) row.style.paddingLeft = `${12 + depth * 14}px`;
+            body.appendChild(row);
         }
         for (const child of g.children ?? []) addGroup(child, depth + 1, body);
     };

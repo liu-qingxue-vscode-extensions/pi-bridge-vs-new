@@ -23,7 +23,7 @@ import type { SessionController } from "../session/controller.js";
 import type { CommandController } from "../command/controller.js";
 import { getEnabledModels, readModelCatalog, sortCatalog } from "../../pi/model-catalog.js";
 import { compactHome, expandHome } from "../../utils/paths.js";
-import { getModelContextWindowsObject } from "../../pi/model-limits.js";
+import { getModelContextWindowsObject, getModelPricesObject } from "../../pi/model-limits.js";
 import { createVSLogger } from "../../logger.js";
 import type { AgentRuntime } from "../../runtime/agent-runtime.js";
 import {
@@ -338,6 +338,7 @@ export class ChatHost {
         this.deps.post("cwd", { path: cwd, short: compactHome(cwd) });
         // models.json 可能改过 → 电池分母重读重推
         this.deps.post("modelLimits", getModelContextWindowsObject());
+        this.deps.post("modelPrices", getModelPricesObject());
         this.deps.post("snapshot", this.deps.chatState.snapshot());
         void this.deps.sessions.list();
         // 重载后会话文件可能变了(没切回原会话)→ 标题跟着刷新
@@ -393,6 +394,7 @@ export class ChatHost {
                     const cwd = this.deps.pi.getCwd();
                     this.deps.post("cwd", { path: cwd, short: compactHome(cwd) });
                     this.deps.post("modelLimits", getModelContextWindowsObject());
+                    this.deps.post("modelPrices", getModelPricesObject());
                     this.deps.post("noticesCleared", undefined);
                     this.deps.post("snapshot", this.deps.chatState.snapshot());
                     void this.deps.sessions.pushTitle("");

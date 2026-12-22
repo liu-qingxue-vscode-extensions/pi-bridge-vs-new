@@ -18,7 +18,19 @@ export interface Usage {
     output?: number;
     cacheRead?: number;
     cacheWrite?: number;
+    /** cacheWrite 中 1 小时保留的部分（仅部分模型报告） */
+    cacheWrite1h?: number;
     reasoning?: number;
+    /** imageOutput 是 output 的子集（仅部分模型报告） */
+    imageOutput?: number;
     totalTokens?: number;
-    cost?: { input?: number; output?: number; cacheRead?: number; cacheWrite?: number; total?: number };
+    cost?: {
+        input?: number;
+        output?: number;
+        cacheRead?: number;
+        cacheWrite?: number;
+        total?: number;
+        /** true = 模型返回的真实账单；否则按价目表估算 */
+        totalFromProvider?: boolean;
+    };
 }

@@ -210,12 +210,14 @@ export function toChatPatch(piEvent: PiAllEvent, post: (msg: BackendMessage) => 
             //   那些中间产物的错误由 auto_retry 气泡呈现
             if (role === "assistant") {
                 const sr = m.stopReason;
+                const durationMs = Object.getOwnPropertyDescriptor(m, "durationMs")?.value;
                 patchPost({
                     kind: "endBubble",
                     stopReason: sr === "length" || sr === "aborted" ? sr : null,
                     // token 用量 + 模型名(顶部状态栏的数据源)
                     usage: m.usage ?? null,
                     model: m.model ?? null,
+                    ...(typeof durationMs === "number" ? { durationMs } : {}),
                 });
             } else {
                 // 用户消息: 只需封口

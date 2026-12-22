@@ -218,6 +218,8 @@ export function readSessionFile(filePath: string, opts?: ReadOptions): SessionFi
                     provider?: unknown;
                     thinkingLevel?: unknown;
                 };
+                if (id) msg.entryId = id;
+                if (typeof mm.provider === "string") msg.provider = mm.provider;
                 entries.push({
                     id,
                     parentId,
@@ -249,6 +251,7 @@ export function readSessionFile(filePath: string, opts?: ReadOptions): SessionFi
                     content: rec.content,
                     display: typeof rec.display === "boolean" ? rec.display : true,
                     timestamp: typeof rec.timestamp === "string" ? rec.timestamp : undefined,
+                    entryId: id,
                 },
             });
             continue;

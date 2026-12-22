@@ -263,6 +263,7 @@ export function applyStyleVars(vars: StyleVars): void {
     root.classList.toggle("centered", vars["--pi-centered-mode"] === "on");
     ui.defaultThinkCollapsed = vars["--pi-think-collapsed"] === "on";
     ui.defaultToolCollapsed = vars["--pi-tool-collapsed"] === "on";
+    ui.showTokenSummary = vars["--pi-show-token-summary"] !== "off";
     ui.noticeAutoOpen = vars["--pi-notice-auto-open"] === "on";
     // B41:代码过宽自动缩放(默认开 只有显式 "0" 才关)
     setCodeAutoFit(vars["--pi-code-autofit"] !== "0");

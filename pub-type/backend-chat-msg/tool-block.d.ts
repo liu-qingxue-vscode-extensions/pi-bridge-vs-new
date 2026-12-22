@@ -95,8 +95,11 @@ export type ToolData =
 *   (B39 就是这里和 ToolData 两份手写 ⇒ 漏传 details ⇒ diff 画不出来)
 */
 import type { SystemBlockFields } from "./system.js";
+import type { EstimateData } from "./estimate.js";
 
 export interface SnapBlock extends ToolBlockFields, CompactionFields, CustomBlockFields, SystemBlockFields {
     type: "text" | "thinking" | "tool" | "compaction" | "custom" | "system";
     text?: string;
+    /** 块级估算（历史重放由宿主算好带过来；实时由前端算了写到 DOM） */
+    estimate?: EstimateData | null;
 }
