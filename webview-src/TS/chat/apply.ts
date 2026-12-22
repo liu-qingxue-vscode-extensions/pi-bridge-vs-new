@@ -22,7 +22,7 @@ import { appendSegment, endSegment } from "./segments.js";
 import { setHighlightTheme } from "./markdown.js";
 import { markThinkDone } from "./thinking.js";
 // B39:fillToolBubble = 工具气泡的[唯一]填充入口(实时流 / snapshot 都走它)
-import { createToolBubble, fillToolBubble } from "./tool.js";
+import { appendToolArgsRaw, createToolBubble, fillToolBubble, showToolArgsPending, showToolArgsRaw } from "./tool.js";
 import { createCompactionBubbleSnapshot, fillCompactionBubble } from "./compact-bubble.js";
 import { createCustomBubble } from "./custom-bubble.js";
 import { createSystemBubble } from "./system-bubble.js";
@@ -263,6 +263,7 @@ function applyPatch(patch: ApplyPatch): void {
                 executing: true,
                 commands: cmdCache.get(patch.callId),
             });
+            showToolArgsPending(b, patch.name);
             liveToolStart(b.parentElement, patch.callId, patch.name);
             return;
         }
@@ -279,14 +280,10 @@ function applyPatch(patch: ApplyPatch): void {
 
         case "toolArgs": {
             liveToolArgs(patch.callId, patch.text);
-            // 流式拼装中:先原样显示(拼完后再美化成键值对)
+            // 参数生成阶段只缓存原文并显示占位，不把裸 JSON 打到界面上
             //   并行工具调用时 ui.bubble 可能已经指向后面那个工具 → 必须按 callId 找回自己的气泡
             const bubble = (patch.callId ? findTool(patch.callId) : null) ?? ui.bubble;
-            const host = bubble?.querySelector<HTMLElement>(".tool-args") ?? null;
-            if (host) {
-                host.dataset.raw = (host.dataset.raw || "") + (patch.text as string);
-                host.textContent = host.dataset.raw;
-            }
+            if (bubble) appendToolArgsRaw(bubble, patch.text);
             return;
         }
 
@@ -294,7 +291,24 @@ function applyPatch(patch: ApplyPatch): void {
             liveToolEnd(patch.callId, patch.args.args);
             // 参数拼完 → 统一走填充入口（按 callId 找自己的气泡）
             const bubble = (patch.callId ? findTool(patch.callId) : null) ?? ui.bubble;
-            if (bubble) fillToolBubble(bubble, patch.args);
+            if (!bubble) return;
+            const host = bubble.querySelector<HTMLElement>(".tool-args");
+            const raw = host?.dataset.raw ?? "";
+            const args = patch.args.args;
+            if (args === undefined || args === null) {
+                showToolArgsRaw(
+                    bubble,
+                    raw,
+                    raw ? "没有收到解析后的参数，以下为原始内容：" : "没有收到解析后的参数",
+                );
+                return;
+            }
+            try {
+                fillToolBubble(bubble, patch.args);
+            } catch (err) {
+                log.warn(`工具参数渲染失败(${bubble.dataset.tool ?? "?"}): ${String(err)}`);
+                showToolArgsRaw(bubble, raw || JSON.stringify(args), "渲染失败，以下为原始内容：");
+            }
             return;
         }
 

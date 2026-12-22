@@ -113,6 +113,58 @@ export function createToolBubble(callId: string, toolName?: string): HTMLElement
     return div;
 }
 
+/** 工具参数生成中的占位文案 */
+function pendingArgsLabel(toolName: string): string {
+    switch (toolName) {
+        case "write":
+            return "正在写入…";
+        case "edit":
+            return "正在生成修改…";
+        case "read":
+            return "正在读取…";
+        case "bash":
+            return "正在生成命令…";
+        default:
+            return "正在生成参数…";
+    }
+}
+
+/** 工具参数还在流式生成：只显示占位，不显示原始 JSON */
+export function showToolArgsPending(bubble: HTMLElement, toolName?: string): void {
+    const host = bubble.querySelector<HTMLElement>(".tool-args");
+    if (!host) return;
+    host.dataset.raw = "";
+    host.textContent = "";
+    const pending = document.createElement("div");
+    pending.className = "tool-args-pending";
+    pending.textContent = pendingArgsLabel(toolName ?? bubble.dataset.tool ?? "");
+    host.appendChild(pending);
+}
+
+/** 收集参数流(只缓存原文，等 toolEnd 解析后才渲染) */
+export function appendToolArgsRaw(bubble: HTMLElement, text: string): void {
+    const host = bubble.querySelector<HTMLElement>(".tool-args");
+    if (!host) return;
+    host.dataset.raw = (host.dataset.raw || "") + text;
+}
+
+/** 参数渲染兜底：把原始内容打出来，避免白屏/静默失败 */
+export function showToolArgsRaw(bubble: HTMLElement, raw: string, note = "参数渲染失败，以下为原始内容："): void {
+    const call = bubble.querySelector<HTMLElement>(".tool-call");
+    if (call) call.hidden = false;
+    const host = bubble.querySelector<HTMLElement>(".tool-args");
+    if (!host) return;
+    host.textContent = "";
+    const noteEl = document.createElement("div");
+    noteEl.className = "tool-args-fallback-note";
+    noteEl.textContent = note;
+    const pre = document.createElement("pre");
+    pre.className = "tool-args-raw";
+    pre.textContent = raw;
+    host.append(noteEl, pre);
+    refold(bubble);
+}
+
 /**
  * 折叠 / 展开(顶栏按钮 + 整块点击共用)
  */
@@ -127,7 +179,11 @@ function toggleTool(bubble: HTMLElement): void {
  */
 function renderPathLine(bubble: HTMLElement, args: unknown): void {
     const path = (args as { path?: unknown } | null)?.path;
-    if (typeof path !== "string") return;
+    if (typeof path !== "string") {
+        const raw = bubble.querySelector<HTMLElement>(".tool-args")?.dataset.raw ?? JSON.stringify(args ?? null);
+        showToolArgsRaw(bubble, raw, "参数缺少 path，以下为原始内容：");
+        return;
+    }
     bubble.dataset.path = path; // 结果区渲染要用
 
     setToolMeta(bubble, "📄 " + path);
@@ -139,6 +195,10 @@ function renderPathLine(bubble: HTMLElement, args: unknown): void {
     if (bubble.dataset.tool === "write") {
         const content = (args as { content?: unknown } | null)?.content;
         if (typeof content === "string") renderFileBody(bubble, content, false);
+        else {
+            const raw = bubble.querySelector<HTMLElement>(".tool-args")?.dataset.raw ?? JSON.stringify(args);
+            showToolArgsRaw(bubble, raw, "write 参数缺少 content，以下为原始内容：");
+        }
     }
     refold(bubble);
 }
@@ -225,6 +285,50 @@ function buildFoldCode(bubble: HTMLElement, text: string, lang: string): HTMLEle
     return host;
 }
 
+/**
+ * 可折叠的 markdown 正文(按源文本行裁头尾)
+ *   以前整篇是一个 .fold-unit ⇒ write:2:3 会把唯一单元当成"头 2 行"永远显示
+ */
+function buildFoldMarkdown(bubble: HTMLElement, text: string): HTMLElement {
+    const raw = text.replace(/\n$/, "");
+    const lines = raw.split("\n");
+    const tool = bubble.dataset.tool ?? "";
+    const plan = planFold(tool, lines.length, true, false);
+
+    const host = document.createElement("div");
+    host.className = "fold-md";
+
+    const full = document.createElement("div");
+    full.className = "md-in-tool";
+    renderMarkdown(full, text);
+    host.appendChild(full);
+
+    if (plan.hidden === 0) return host;
+    full.classList.add("fold-full");
+
+    const peek = document.createElement("div");
+    peek.className = "fold-peek";
+    if (plan.lineHead > 0) {
+        const head = document.createElement("div");
+        head.className = "md-in-tool";
+        renderMarkdown(head, lines.slice(0, plan.lineHead).join("\n"));
+        peek.appendChild(head);
+    }
+    const more = document.createElement("div");
+    more.className = "peek-more";
+    more.textContent = `...(已折叠 ${plan.hidden} 行 · 点顶栏展开)`;
+    peek.appendChild(more);
+    if (plan.lineTail > 0) {
+        const tail = document.createElement("div");
+        tail.className = "md-in-tool";
+        renderMarkdown(tail, lines.slice(-plan.lineTail).join("\n"));
+        peek.appendChild(tail);
+    }
+    host.appendChild(peek);
+    scheduleHighlight();
+    return host;
+}
+
 /** 把一段文本按[文件扩展名]选渲染方式画进结果区 */
 function renderFileBody(bubble: HTMLElement, text: string, isError: boolean): void {
     const host = ensureResultHost(bubble);
@@ -233,12 +337,9 @@ function renderFileBody(bubble: HTMLElement, text: string, isError: boolean): vo
     body.innerHTML = "";
     const filePath = isError ? "" : (bubble.dataset.path ?? "");
 
-    // ① Markdown → 直接复用正文渲染器
+    // ① Markdown → 复用正文渲染器；折叠按[源文本行]裁头尾，不能把整篇当一个单元
     if (/\.(md|markdown|mdx)$/i.test(filePath)) {
-        const el = document.createElement("div");
-        el.className = "md-in-tool fold-unit";
-        body.appendChild(el);
-        renderMarkdown(el, text);
+        body.appendChild(buildFoldMarkdown(bubble, text));
     } else {
         // ② 认得出语言 → 构造正文同款 code-block(scheduleHighlight 会自动上色)
         const lang = isError ? "" : langFromPath(filePath);

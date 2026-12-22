@@ -3,185 +3,226 @@
 > 项目: `pi-bridge-vs-new`（把 pi 包装成 VS Code 扩展的重写版）
 > 旧仓: `/home/liuqingxue/Projects/pi-bridge-vs`（只当“要做哪些事”的参考，不照抄结构）
 > 功能清单: `docs/PORTING.md`；架构: `docs/ARCHITECTURE.md`
-> 当前提交: `c267c19 0.0.23: 提案决定注入上下文 + vs_pause 包装暂停 + 提案评论线程交互调整`（150 单测 + pack）
-> 前序提交: `0cffb38 0.0.22`（系统上下文透明化）、`b75681b 0.0.21`（单提案/并行工具/性能）
+> 当前提交: `5b1cd22 0.0.26`（状态栏/通知栏布局/设置保存判断/会话多选/快捷键）
+> 前序提交: `e9698d6 0.0.25`（统一字号）、`d2ff3df 0.0.24`（估算+缓存+Token总结块）、`c267c19 0.0.23`、`0cffb38 0.0.22`
+> 工作区干净（161 单测通过 + `npm run pack` 已验证）
 > 用户编辑器是 **codium**；装完必须**完全退出重开**，不能只 reload
-> 外部插件: `/home/liuqingxue/Projects/pi-tool-search`（提交 `186dcb7 1.1.0`，已软链到 `~/.pi/agent/extensions/pi-tool-search`）
+> 外部插件: `/home/liuqingxue/Projects/pi-tool-detail`（包 `pi-tool-detail` 2.0.0，工具名 `tool_detail_get`；提交 `6fafeaa`，已软链到 `~/.pi/agent/extensions/pi-tool-detail`）
 
 ---
 
-## 1. 硬性约定（用户反复强调，别破坏）
+## 1. 硬性约定（用户反复强调）
 
-1. **冷启动只能由用户动作触发**（发消息/斜杠/切模型/重载/改 cwd/切会话）；打开面板、webview ready、看快照、replay、调试板绝不能拉起 pi。
-2. **pi 事件唯一出口** `PiClient.onEvent(PiAllEvent)`；`debug.log(event)` 必须是 `pi.onEvent` 第一行；原始事件流只进不改（过滤只在投影/消费层）。
-3. **类型契约**：`pub-type` 是唯一真相；内部字段必填（空用 `null`）；外部输入用 `?`/`unknown` + 运行时校验；禁止 `as`（测试少数例外）；`pub-type` 转发用 `export type * from`。
-4. **破坏性动作统一走 `AgentRuntime.guard()`**；只读动作永不经过闸门；事实只有一个写入者。
-5. **冷启动/切换动作前先 `applyPendingSession()`**（所有可能惰启动 pi 的入口）。
-6. 单文件尽量 <400 行；注释简洁中文；长篇决策写文档不写注释；不提交 Git（只给提交词）。
-7. 每块 `npm run compile` + `npm test` 全绿 → `npm run pack` 给用户验收；改 `package.json` contributes.configuration 后必须 `npm run gen:settings`。
-8. 用户语音交流有歧义/指令模糊时立刻问；**用户说“先别动/先回答”时不要动手**；用户说“做不到就算了/能不能做先告诉我”时先给明确结论。
-9. 查 VS Code 行为别 grep `/usr/share/vscodium/.../workbench.desktop.main.js`（21MB 单行 minified，会输出爆炸卡住前端）；要看就用 Python 切片小窗口读。
-10. **提案规则**：单提案、纯内存不落盘；新提案替换旧；讨论走普通 prompt + assistant 正文回填；接受由扩展 `WorkspaceEdit` 精确写入；工具块正常渲染；**不再用 `vs_call`**。
-11. **`terminate` 是 `execute` 返回值的原生可选字段**（`AgentToolResult.terminate?: boolean`），不需要在参数 schema 声明，但只有 execute 代码主动返回才有；模型不能直接传它。原生早停要求**同批所有工具结果都 terminate:true**。
-12. **注释/UI 文案/变量命名中文**；codium/pi 内置界面约束（Comments API、proposed menus）先查源码再承诺。
+1. **冷启动只能由用户动作触发**；打开面板、webview ready、看快照、replay、调试板绝不能拉起 pi。
+2. **pi 事件唯一出口** `PiClient.onEvent(PiAllEvent)`；`debug.log(event)` 必须是 `pi.onEvent` 第一行；原始事件流只进不改。
+3. **类型契约**以 `pub-type` 为唯一真相；内部字段尽量必填（空用 `null`）；外部输入用 `?`/`unknown` + 运行时校验；禁止 `as`（少数测试/旧代码例外）；`pub-type` 转发用 `export type * from`。
+4. 破坏性动作走 `AgentRuntime.guard()`；只读动作不走闸门；事实只有一个写入者。
+5. 单文件尽量 < 400 行；注释简洁中文；长篇决策写文档；**不提交 Git**（只给提交词）。
+6. 改 `package.json` contributes.configuration 后必须 `npm run gen:settings`。
+7. 每块 `npm run compile` + `npm test` 全绿 → `npm run pack` 给用户验收。
+8. **不要用 grep 直接扫 codium 21MB 单行 workbench.desktop.main.js 打印大段匹配**（卡前端）；用 Python 切片小窗口读。
+9. 用户语音转文字常把「会话」转成「绘画」——一律按**会话**理解、文案也写会话。
+10. 用户讨厌：`as`、重复类型、`?` 滥用、静默失败、写死魔数、长注释、重复造轮子（先查 pi 原生能力）、不验证就假设可行。
+11. 用户经常说“有疑惑立刻问”；方案要先讲框架/第一性原理；用户说“先别动/先回答”不要改代码。
 
 ---
 
-## 2. 代码结构（当前）
+## 2. 当前结构（0.0.26）
 
 ```
 pub-type/backend-chat-msg/
-  patch.d.ts / tool-block.d.ts / index.d.ts / snapshot.d.ts
-  system.d.ts            系统上下文数据契约（SystemContextData / SystemToolDecl）
+  index.d.ts / patch.d.ts / tool-block.d.ts / snapshot.d.ts / system.d.ts
+  estimate.d.ts          EstimateData{ input,output,thinking,cost } / ModelPrice
+  ext-status.d.ts        ExtStatusItem{ key, text }（setStatus 状态栏）
 src/
-  main.ts                装配（pi/runtime/chat/status/state/sessions/settings/skills/commands/proposal/debug）
-  runtime/               policy.ts + agent-runtime.ts（RuntimeFacts + 动作×相位策略表 + guard）
-  pi/                    client.ts（生命周期/握手/RPC/事件；自动 -e in-pi）、paths/environment/settings/model/session/notify
+  runtime/               policy.ts + agent-runtime.ts（RuntimeFacts + 动作×相位策略 + guard）
+  pi/
+    client.ts            生命周期/握手/RPC/事件（自动加载 in-pi）
+    session-store.ts     会话发现/两级 I/O/globalState 元数据缓存
+    session-scan.ts      扫会话文件补 name/turns/broken
+    session-files.ts     删除/校验/目录工具（先 trash→gio→unlink）
+    model-limits.ts      contextWindow + 模型价目表（getModelPrices / findModelPrice）
   bridge/
-    format-backend.ts    pi 事件 → ChatPatch（含 message_start role=system/custom/user/assistant/toolResult）
-    replay.ts            历史消息 → ChatPatch（含 system/custom/compaction/工具）
-    session-file.ts      读会话 jsonl（活跃路径/压缩边界/live 状态）
-    system-context.ts    role=system 消息解析 → SystemContextData
-    proposal.ts          单提案纯逻辑 + 决策协议（ProposalDecision / parse / format / 常量）
+    format-backend.ts    pi 事件 → ChatPatch（含 message_start role=system/custom、message_end、setStatus→extStatus）
+    replay.ts            历史消息 → ChatPatch（保留完整 usage/cost/durationMs、估算字段）
+    replay-estimate.ts   历史块级估算 + 缓存读取/写入；输入块按下一回答模型、输出块按本回答模型
+    estimate-store.ts    SQLite 估算缓存（node:sqlite，globalStorage/token-estimates.sqlite）
+    token-estimate.ts    共享纯估算函数（estimateTokens/cost/system/hash；后端与 webview 共用）
+    session-file.ts      读会话 jsonl（活跃路径/压缩/完整历史；附加 entryId/provider）
+    system-context.ts    role=system 解析
+    proposal.ts          单提案 + 决策协议
   view/
-    chat/ host.ts        ChatHost（sendPrompt/sendProposalDecision 等）
-         state.ts        ChatState 权威状态（含 systemBubble）
-    proposal-comments.ts 提案评论线程（VS Code Comments API；接受/拒绝/讨论/触发 decision）
-    settings/ skills/ command/ interaction/ debug/ session/
-  in-pi/index.ts         跑在 pi 内部：
-                           · vs_propose（普通提案工具，不 terminate）
-                           · vs_pause（包装执行工具，成功后 terminate:true；失败不暂停；禁止包自己）
-                           · input 拦截内部前缀 → pi.sendMessage(custom vs-proposal-decision, triggerTurn/false)
-webview-src/TS/chat/
-  apply.ts               宿主消息分发（含 systemBubble）
-  system-bubble.ts       系统上下文气泡（默认折叠；展开看 sections/toolsAdded/toolsRemoved）
-  custom-bubble.ts / snapshot-render.ts / markdown.ts / tool.ts / input.ts / scrollbar.ts / bubbles.ts …
+    chat/ host.ts        ChatHost（sendProposalDecision 等）
+         state.ts        ChatState 权威状态（bubbles/notices/statusOrder+statusTexts）
+         index.ts        Chat webview view（focusInput 带 ready 等待）
+    proposal-comments.ts 提案评论线程（VS Code Comments API）
+    settings/            设置在编辑器区面板（vscode-settings.ts 从 package.json 生成 VS Code 分组）
+    session/             会话面板后端：actions.ts / controller.ts / host.ts / remove.ts / transfer.ts
+    style-config.ts      设置→CSS 变量（字号、字号增减、状态栏 itemCount/itemWidth/blacklist 等）
+    html-loader.ts       读 HTML 注入 CSP/资源/主字号 base style
+  main.ts                装配（commands/菜单/配置监听）
+  in-pi/index.ts         vs_propose（普通工具）+ vs_pause（包装暂停）+ input 拦截决策
+webview-src/
+  chat.ts / session.ts / settings.ts / skills.ts / cmd-config.ts / interaction.ts / debug.ts
+  TS/chat/
+    apply.ts             host 消息/补丁分发（含 extStatus、usage/估算 hook、focusInput）
+    input.ts             applyStyleVars（字号/状态栏配置实时刷新）
+    estimate-display.ts  块估算文字（动作行右端；整行悬停才显示）
+    live-estimates.ts    实时块估算（一次模型回答结束后统一算）
+    snapshot-estimates.ts 快照重画时给实时消息补估算
+    usage-bubble.ts      Token 总结块（真实 usage；默认收起，悬停展开）
+    ext-status.ts        输入区状态栏（setStatus 槽位、ANSI、黑名单、key: text）
+    ansi.ts              ANSI 解析/剥离/appendAnsiInline
+    snapshot-render.ts   全量快照渲染（先尾后头；估算/用量块/状态）
+    bubbles.ts           createBubble/动作行/克隆分叉（estimate 插在按钮前保持最右）
+  session.ts             会话面板前端（分组树/多选模式/批量右键菜单）
+  settings.ts            设置面板前端（Ctrl+S、展开状态/滚动保留、settingsSaved 回执）
+  css/                   chat 分包（base/bubbles/input/topbar/notices/tool/...）
+  settings.css/session.css/skills.css/cmd-config.css/interaction.css/debug.css
 scripts/
-  f5.mjs                 10 步 compile（含 in-pi esbuild）
+  f5.mjs                 10 步 compile（含 mermaid-entry → dist/webview/mermaid.js 必须保留）
   test/run.mjs           node:test + esbuild + vscode-stub
-  test/proposal.test.ts / proposal-inpi.test.ts / proposal-e2e.mjs / tool-cache-e2e.mjs …
+  test/token-estimate.test.ts / chat-state / format-backend / settings / replay / session-* 等（161）
 ```
-
-### 关键数据流
-
-```
-pi 事件 → PiClient.onEvent(PiAllEvent)
-  ├─ debug.log(event)                         ← 第一行
-  ├─ entry_appended(custom vs-proposal) → proposal.show(parseProposalPayload)
-  ├─ agent_settled(!aborted) → proposal.answerPendingDiscussion(lastAssistantText)
-  ├─ message_start(role=system) → toChatPatch → systemBubble（sections/toolsAdded/toolsRemoved）
-  ├─ message_start(role=custom) / entry_appended(custom_message) 双路去重 → customBubble
-  ├─ message_start(role=user/assistant) → startBubble/append/endBubble
-  └─ toolcall_delta/end：format-backend 用 contentIndex→callId，前端按 callId 找工具块
-历史重放：session-file → replay.messagesToPatches（含系统消息）→ ChatState.applySilent → snapshot → snapshot-render
-```
-
-### 系统上下文透明化（0.0.22）
-
-- `role=system` 消息常带：`sections`（初始 preamble/tools/rules/docs/addendum/skills/model/cwd；后续是 diff，值可为 null 表示移除）、`toolsAdded`（工具声明：name/description/parameters schema）、`toolsRemoved`（`{name}`）。
-- `parseSystemContext` 统一解析，实时 `message_start` 与历史重放共用；系统气泡默认折叠，摘要头显示时间/章节数/工具增删，展开看章节 `<pre>` 和工具详情。
-- 实测后续 system 消息会在工具集/规则变化时出现（当前会话文件里有 4 条 system 消息）；顶部初始、后续按时间位置渲染。
-- 注意：system 气泡是透明化展示**事件里的 system 消息**；provider 请求工具声明过滤等由 pi/插件决定。
-
-### 提案 + 决策注入 + `vs_pause`（0.0.23）
-
-- `vs_propose`（in-pi）：普通工具，校验文件行范围/hash，`appendEntry("vs-proposal", payload)`，成功**不**返回 terminate；需要暂停时用 `vs_pause` 包装。
-- `vs_pause`（in-pi）：参数 `{ tool: string, args?: object }`，`ctx.executeTool(target,args,{signal})` 嵌套调用；成功转发 content 并追加提示，返回 `terminate:true`；目标失败返回 isError 不 terminate；禁止包装自身；`reachesTools` 返回 [tool]；原生早停需同批全部 terminate，描述已提示本轮尽量只调它一次。
-- 决策协议（`bridge/proposal.ts`）：
-  - `PROPOSAL_DECISION_CUSTOM_TYPE = "vs-proposal-decision"`
-  - `PROPOSAL_DECISION_INTERNAL_PREFIX = "pi-bridge-internal:proposal-decision "`
-  - `ProposalDecision{proposalId, decision:"accepted"|"rejected", file, startLine, endLine, explanation, at}`
-  - `ProposalDecisionRequest{decision, requestModel}`
-  - `formatProposalDecision`：`[提案决策]\nID: p-xxx\n用户已接受/拒绝提案（file:range）。文件已按提案修改并保存/文件未修改。` **不带 explanation**（模型已知）
-- 宿主：`ChatHost.sendProposalDecision(decision, requestModel)` → 仅 pi 已启动时发 RPC `prompt`（内部前缀 JSON）；in-pi `pi.on("input")` 拦截并 `return {action:"handled"}`（不产生 user 消息），调用 `pi.sendMessage({customType:"vs-proposal-decision", display:true, content, details:decision}, opts)`：
-  - `requestModel=true` 且空闲：`{triggerTurn:true}`；
-  - `requestModel=true` 且忙：`{triggerTurn:true, deliverAs:"followUp"}`；
-  - `requestModel=false`：`{triggerTurn:false}`（空闲立即入上下文不请求；忙时本轮结束追加）。
-- 配置 `pi-bridge.proposal.requestOnDecision`（boolean，默认 `true`，`pi-bridge:代码提案` 分组，已 gen settings；设置面板 VS Code 组自动显示）。**评论线程前端不再有开关**，只在设置面板/VS Code 设置改。
-- 评论线程（`ProposalComments`）：
-  - 正文只有说明/`file:line`/失效提示/diff；**不放按钮**（避免长 diff 滚动/截断按钮）。
-  - 回复框 action 行（`comments/commentThread/context`）：`接受提案`、`拒绝提案`、`发送评论`（`pi-bridge.proposalReply` 标题改为“发送评论”）。注册顺序故意为 reply@1、reject@2、accept@3——VS Code CSS 对 `.form-actions .monaco-text-button` 是 `float:right`，会反转视觉顺序，所以视觉左→右是 accept、reject、reply（整排仍靠右）。
-  - **已知限制**：稳定 Comments API 无法把这排按钮分开左/右对齐；`comments/comment/editorActions`（右侧容器）是 proposed menu，codium 忽略；标题栏 `comments/commentThread/title` 强制 `label:false, icon:true` 只能 16px 图标无法显示文字。用户已知并接受不再折腾（除非以后改自定义 webview 面板）。
-  - `thread.contextValue = pi-bridge-proposal-ready | pi-bridge-proposal-invalid`；`thread.label = file:start-end`；context 命令收到 `CommentReply` 而非 `{id}`，main 处理器用 `commandProposalId(arg) ?? proposal.getCurrentProposalId()` 兜底。
-  - 接受成功后 `emitDecision(p,"accepted")` → `onDecision` → chatHost 注入；拒绝同理；讨论 `handleReply` 仍普通 prompt + assistant 正文回填。
-
-### `pi-tool-search` 1.1.0（外部插件，当前已启用）
-
-- 目标：**上下文真实收缩**（不是前端折叠）。用户明确 `toolSearch.alwaysEnabled` 自己管理；当前 settings 包含 `md_inspect, ask_user_question, md_edit, sudo_run, vs_propose, vs_pause`。
-- 实现：启动/每次 `before_agent_start` 调 `syncActiveTools()`，仅把白名单（`CORE_TOOLS=["read","write","edit","bash","grep","find"]` + alwaysEnabled + `tool_search` 自身）设为 active；其它工具只注册不 active → **RPC 事件/会话文件/调试板/系统气泡/模型请求的 toolsAdded 都只有白名单声明**（修复了早先用 `hiddenDeclarations` 只过滤 provider 请求导致事件里仍 39 个工具的问题）。
-- 顶部 `<tools>` 短目录：`before_agent_start` 重写 `systemPromptOptions.sections.tools` 为所有已注册非 hidden 工具的 `- name: 一句短描述`（`shortMaxChars` 默认 80；短描述完整、长取原生 promptSnippet/首句截断），不套白名单。
-- `rules`：只保留白名单工具 guidelines；`before_agent_start` 把非白名单 `toolGuidelines` 置空（即便工具后被解锁也不回灌 rules）。
-- `tool_search(names|query|limit)`：只读查询全部已注册工具；query 匹配名字/描述/guidelines；返回完整 description+JSON Schema+Guidelines；不传参返回全量短目录；查到非白名单工具会加入 `revealed` 并 `syncActiveTools()` 解锁（下一次模型请求出现声明可调用）；`tool_search` 自身永远白名单、描述写清用途。
-- 兼容 `my_pi_plugin` 等 `before_agent_start` 返回 `forceSystemPrompt` 的扩展：插件检测当前提示，patch `<tools>` 与 `<rules>` 后返回 `{systemPrompt}`，避免修改被旧强制提示覆盖。
-- 实测真实配置镜像（含 plugins）：toolsAdded 12 个（6 core+4 always+vs_propose+tool_search；加 vs_pause 后 13）、rules ~2k、tools 目录全量短行、请求体约 22k（基线 ~45k）。`scripts/e2e-local.mjs` 通过（断言初始 toolsAdded 不含非白名单、短目录、rules 白名单、tool_search 返回详情并解锁可调用）。
-- 注意：旧 npm `pi-tool-search` 已卸载；插件以 extensions 软链加载。
 
 ---
 
-## 3. 进度
+## 3. 最近几轮的核心实现
 
-### 已完成 ✅
+### 3.1 字号统一调度（0.0.25）
 
-- ①~⑦：chat/发送/中断/压缩/斜杠/模型思考/通知/重载/cwd、会话面板、设置面板（全分组默认收起 + VS Code 嵌套组自动生成）、技能面板、自由按钮容器。
-- Runtime 分层（RuntimeFacts + guard）；会话冷启动 `--session`/`applyPendingSession`；压缩重建；完整历史开关（raw 跳过 compression block）；自定义消息气泡；模型思考跟随会话；历史先尾后头 + 底部锚定；自定义滚动条；输入/流式性能优化；并行工具 `callId` 修复。
-- 单提案（0.0.21）：`vs_propose`、`ProposalComments`（接受 WorkspaceEdit/失效/讨论）、`proposal-e2e`、tool-cache e2e。
-- 0.0.22：系统上下文透明化（systemBubble + parser + 快照/重放 + tests）。
-- 0.0.23：`vs_propose` 普通化、`vs_pause` 包装暂停、决策 custom message 注入 + `requestOnDecision` 配置、评论线程 UI 调整（按钮移回复框 action 行）。
-- `pi-tool-search` 1.1.0：active 白名单 + tool_search 解锁 + 短目录 + rules 裁剪 + forceSystemPrompt 兼容。
-- 测试：**150 单测全绿**；`proposal-e2e` 通过（vs_pause 包装后 assistant message_start=1）；真实 pi 诊断验证决策 `triggerTurn=false`（0 user/0 assistant）与 true（custom 触发 assistant）均正常。
+- **新配置分类「字号」**（`pi-bridge.font.*`，全是相对增减 px）：
+  - `pi-bridge.font.main`：主字号 = VS Code 字号 `--vscode-font-size` + 增减值（默认 0）
+  - `pi-bridge.font.input`：相对主字号增减（默认 +1）
+  - `pi-bridge.font.notice`（默认 -1）
+  - `pi-bridge.font.settings`（默认 -1；作用于 `.sg-title/.s-label/.s-desc`）
+  - `pi-bridge.font.tool`（默认 0）
+  - 所有旧 `pi-bridge.style.*FontSize` 已移除。
+- `src/view/style-config.ts` 计算 `--pi-font-base` / `--pi-input-font-size` / `--pi-notice-font-size` / `--pi-settings-font` / `--pi-tool-font-size`（`calc(base ± Npx)`）。
+- `src/view/html-loader.ts` 给**所有 webview** 注入 `<style>:root{--pi-font-base: calc(var(--vscode-font-size, 13px) ± Npx)}</style>`（没走 styleVars 的页面也有主字号）。
+- 所有页面 CSS body 统一 `font-size: 1rem`（html font-size = `--pi-font-base`）；所有硬编码 px 字号按 13px 基准转换为 rem（`11px→0.846rem` 等）；katex 不动。
+- `windows.zoom`（Ctrl+加号）只是整体再缩放，不改 CSS 字号数值。
+- `sessions.ts` 会话标题自适应字号改为读取当前 computed font-size（不再写死 13/9px）。
+- 配置监听：`onStyleChange` 监听 `pi-bridge.style/font/status`；主进程同步刷新设置面板样式。
 
-### 未完成 ⬜
+### 3.2 块级估算 + SQLite 缓存（0.0.24）
 
-- ⑧ 剩余：`openInEditor`/`openCompaction`（editor-open/virtual-docs/patch-reverse 未接完）；walkthrough / tour-player（旧仓 index 610 行）；`pi-bridge:` 内部 extension_ui_request（vs_symbols/vs_hover 等）。
-- ⑨ 剧本：以后用不可变快照文件 + VS Code 虚拟文档解决行锚点失效；多提案不做。
-- 已知/待决定：
-  - 提案评论线程按钮无法左/右分离（VS Code Comments API 限制，用户已接受现状；若将来换自定义 webview 面板可实现任意布局）。
-  - 评论线程回复框 action 按钮（accept/reject）点击会触发 VS Code 硬编码 `hideReplyArea()`；accept/reject 结束线程所以无碍；“发送评论”同样走该行，点击后输入框收起/清空（VS Code 行为）。
-  - `pi-bridge.debug.bufferSize` 目前 string 是否改 number；`compact` RPC 30s 超时是否加长。
-  - 提案定制：多提案不做；`autoReveal`/`revealNext` 语义已保留旧配置但当前单提案未完全用上；`vs_propose` 不落盘/不存快照。
+- **估算口径**：汉字≈1 token/字；英文数字符号 4 字符≈1 token；向上取整；UI 标 `≈`；要算费用时用 `pi-bridge` 模型价目表（每百万 token；`modelPrices` 消息由宿主推送；拿不到价格不显示费用）。
+- **块类型与字段**：
+  - 用户/紫色自定义/蓝色系统：`输入 ≈ N tokens · 费用 ≈ ¥X`
+  - 思考：`思考 ≈ N tokens · 费用 ≈ ¥X`
+  - 正文：`输出 ≈ N tokens · 费用 ≈ ¥X`
+  - 工具：`结果输入 ≈ N tokens · 调用输出 ≈ M tokens · 费用 ≈ ¥X`
+  - 压缩块不显示估算。
+- **位置**：`.bubble-actions` 最右端；整个动作行 hover 才显示（按钮+估算同步出现）；`.bubble-estimate` 11px/同字色/`margin-left:auto`。
+- **时机**：实时流不在流式中算，等一次模型回答结束（`endBubble`）统一算；输入块（用户/自定义/系统/工具结果）用下一次模型回答的模型算输入费用；输出块用本次回答模型输出价；工具结果先显示输入 token，下一次回答后补费用。
+- **历史**：`computeReplayEstimates(messages,{sessionPath,store,prices})` 按消息/块生成估算；`messagesToPatches(messages, estimates)` 把 `estimate` 挂到 patch/块；快照块带 `estimate`；`snapshot-render` 显示；`snapshot-estimates.ts` 在快照重画时给实时消息补估算。
+- **SQLite 缓存** (`estimate-store.ts`, `node:sqlite`, Electron Node 24.21 可用)：
+  - 表 `meta(version)` / `sessions(path, updated_at)` / `block_estimates(session_path, entry_id, block_key, content_hash, input_tokens, output_tokens, thinking_tokens)`；`ESTIMATE_VERSION` 变更清库。
+  - 只缓存 token 数，不缓存费用（价格变化不影响）。
+  - 压缩视图/完整历史共用块缓存：只补缺失块；会话刷新时 `pruneMissing()` 按文件存在性级联删会话行；启动时也清一次。
+  - 缓存写失败不影响渲染。
+
+### 3.3 Token 总结块（真实 usage，0.0.24）
+
+- 每次模型回答末尾追加 `.bubble-wrap.usage`（`createUsageBubble`）：
+  - 形态像思考块，**默认收起，悬停整块展开**（`.bubble-wrap.usage:hover`），不是点击折叠；
+  - 标题：`Token 总结（合计 N tokens · 费用 ¥X）`；
+  - 每行左对齐、hover 高亮：模型 / 未缓存输入 / 缓存读 / 缓存写（含 1h 细分）/ 输出 / 其中思考 / 其中图片输出 / 合计 / 费用（标“模型真实账单/价目表估算”）/ 耗时 / 输出速度；
+  - 条件显示：输入/缓存/思考/图片 >0 才显示；输出/合计常显；费用有就显示（显示 0）；耗时/速度有才显示。
+- 历史 replay `readUsage` 补齐 `cacheWrite1h/imageOutput/完整 cost/totalFromProvider`；`durationMs` 通过 `endBubble` 可选字段带到快照。
+- 开关：`pi-bridge.style.showTokenSummary`（默认 true；class 通过 styleVars `--pi-show-token-summary`，关闭只保留块估算）。
+
+### 3.4 输入区状态栏（0.0.26）
+
+- 位置：`#input-bar` 内，发送按钮左侧二级容器 `#ext-status-bar`（`#ext-status-slots` + 末尾固定 `#ext-status-more`「更多」按钮，目前无动作）。
+- 数据：`extension_ui_request method=setStatus` → format-backend 产出 `ChatPatch {kind:"extStatus", key, text}`；`text=null`（缺失/空串）为清空。ChatState 保存 `statusOrder`（首次有内容才注册）+ `statusTexts`，快照带 `statuses`；pi 重载/cwd 时 `clearStatuses()`。
+- 前端 `ext-status.ts`：
+  - 只渲染有内容且不在黑名单的状态项（空文本不注册不占位，避免空腔）；
+  - 按注册顺序显示前 `itemCount - 1` 项 + 末尾「更多」；
+  - 每项内容 `statusKey: statusText`；ANSI 颜色用 `parseAnsi` 解析成带色片段，title 为去掉控制码的纯文本；
+  - 固定宽度槽位，超长省略；hover title 看全文。
+- 设置分类「状态栏」：
+  - `pi-bridge.status.itemCount`：总项数（含更多），默认 4，范围 1–10；
+  - `pi-bridge.status.itemWidth`：单项目固定宽度，默认 112px，范围 40–400；
+  - `pi-bridge.status.blacklist`：字符串数组，按 statusKey 精确匹配，不显示也不占槽位。
+  - 三项经 styleVars 实时下发（`--pi-status-items` / `--pi-status-item-w` / `--pi-status-blacklist` JSON 字符串）。
+
+### 3.5 顶部通知栏布局（0.0.26）
+
+- `#top-area` DOM 顺序改为：`#status-bar`（状态行）→ `#app-toolbar`（按钮行）→ `#notice-toolbar`（通知/清空）→ `#notice-panel`（通知列表）。
+- 展开通知板时，状态行和按钮行位置完全不动；通知工具栏在按钮行下方高度从 0 展开；收起高度 0。之前把 `#notice-toolbar` 放在最上面会把两行顶下去，已修正。
+
+### 3.6 设置面板（0.0.26 + 0.0.25/24）
+
+- 嵌套分组缩进：`addGroup` 按层级给标题和字段行都设 `paddingLeft = 12 + depth*14`（0 层不变；不要只给 body padding，否则子标题会没缩进）。
+- `renderSettings` 保留 `collapsedState`（路径 key）和 `settingsBody.scrollTop`，保存/重读重画后展开状态和滚动位置不丢。
+- **Ctrl+S / Cmd+S** 保存；保存按钮 title `保存 (Ctrl+S)`。
+- 保存分流判断（`src/view/settings/actions.ts`）：
+  - 含 pi 设置（非 `pi-bridge.*`）→ 写 `settings.json`、必要时 `onSessionDirChanged`、`postSettings()` 重读重画；
+  - 仅 VS Code 设置（`pi-bridge.*`）→ 只 `writeVscodeSetting`，不碰 pi settings、不重读重画；通过 `postPanel("settingsSaved",{keys})` 回执，前端只清对应 dirty 和行状态；
+  - 混合修改走 pi 重载路径。
+- `createSettingsPoster` 过滤 pi 分组里 `scope === "vscode"` 或 `pi-bridge.*` 的字段，保证 VS Code 设置只在「VS Code」分组出现（目前 schema 没有重复项）。
+- `settingsSaved` 已加入 `pub-type/backend-msg.ts`。
+
+### 3.7 会话面板多选 + 批量操作 + 删除当前会话（0.0.26）
+
+- 前端（`webview-src/session.ts`）：
+  - 工具栏按钮「多选」（进入后变「退出多选」）和「全选 / 全不选」（仅多选模式显示，一个按钮按当前是否全选切换文案）；只做选择，暂不加入口批量按钮之外的新动作；
+  - 多选模式每行是 `div.session-item` + 左侧 `input.si-check`（broken 行复选框禁用、不可选）；点行/复选框切换选中，不切会话；非多选模式点行仍切会话；
+  - 选中集合 `selectedPaths`，列表刷新时清理失效路径；选中行高亮；
+  - 右键：有选中项时菜单变批量：
+    - `导出选中会话 (N)...` → `exportSessions`（JSONL，选目标目录，重名自动加后缀）
+    - `导入会话...`（仍是目录级单个导入）
+    - `复制选中路径 (N)`（换行拼接 + toast）
+    - `删除选中会话 (N)` → `deleteSessions`
+  - 无选中项仍是原来的单条四项（导出/导入/复制路径/删除）。
+- 后端：
+  - `SessionActions` 新增 `removeMany(paths)` / `exportMany(paths)`；host 新增 `deleteSessions` / `exportSessions` 路由；frontend-msg 新增对应 kinds。
+  - `remove.ts` 返回 `{removeOne, removeMany}`；`transfer.ts` 新增 `exportMany`。
+  - **删除当前会话**：不再阻止。
+    - 判定当前会话：`sessionStore.getRenderedFile() ?? (pi 已启动时 get_state.sessionFile)`；
+    - 单条：先确认 `你打算删除当前正在使用的会话吗？`（继续）→ 再确认 `是否删除当前会话，并且进入空会话？`（删除）；
+    - 批量包含当前会话：先确认 `你打算删除包含当前正在使用的会话的选中项吗？` → 再确认批量删除（含进入空会话说明）；
+    - 确认后按用户指定顺序：**先进入空会话**（`enterEmptySession()`，复用 `enterEmptyCore`：pi 已启动发 `new_session`；未启动只清预览/状态；不把空会话落盘）→ **再删旧文件**；进入空会话失败则中止删除；
+    - 提示文案统一用「会话」，不要写「绘画」。
+  - 空会话 = 加号新建同款「伪新建」：未发第一条消息前磁盘不创建 `.jsonl`。
+
+### 3.8 全局聚焦输入框快捷键（0.0.26）
+
+- 命令 `pi-bridge.focusInput`（标题 `pi-bridge: 聚焦输入框`）。
+- `contributes.keybindings` 默认 `ctrl+alt+i`（mac `cmd+alt+i`）；可在 VS Code 键盘快捷方式改。
+- `Chat.focusInput()`：视图不存在时先执行 `pi-bridge.chatView.focus`，用 `pendingFocus` 等 webview `ready` 后补发 `focusInput`；webview 收到后 `inputEl.focus()`。
 
 ---
 
-## 4. 常用命令 / 验证
+## 4. 当前配置要点（用户环境）
 
-- `npm run compile`（10 步：check:settings → src tsc → build-extension → in-pi tsc/esbuild → sync html/katex → css → webview tsc/esbuild）
-- `npm test` / `node scripts/test/run.mjs [过滤]`（vscode alias `scripts/test/vscode-stub.ts`；`setConfig` + `vsSettings.refresh()`）
-- `npm run gen:settings` / `npm run check:settings`
-- `npm run pack`（compile + vsce + codium 卸载/安装 --force；装完完全退出重开）
-- `npm run test:e2e:proposal`（真实 pi + 本地模型，用 vs_pause 包装 vs_propose；本地模型 127.0.0.1:8080 不可达自动 skip）
+- 用户 codium 设置里可能含旧 `pi-bridge.style.*FontSize`（已不识别，可删）；新字号设置 `pi-bridge.font.*`。
+- `pi-bridge.style.showTokenSummary` 默认 true（Token 总结块开关）。
+- 状态栏 `pi-bridge.status.{itemCount=4,itemWidth=112,blacklist=[]}`。
+- 之前已有：`pi-bridge.notice.onAgentDone:"vscode"`、`sessions.scope:"current"`、`sessions.showFullHistory:true`、`style.inputWidth:80`、`inputMinRows:3`、`centerColumn:true`、`toolCollapsed:true`、`toolFold`、`debug.bufferSize:"3000"`、`inputBottomGap:50`、`debug.collapse` 等。
+- 用户 pi 设置 `~/.pi/agent/settings.json` 已更新：`defaultTools:["+tool_detail_get"]`、`toolDetail.alwaysEnabled:[md_inspect,ask_user_question,md_edit,sudo_run,vs_propose,vs_pause]`；旧 `toolSearch` 键兼容但已迁移。
+- 插件 `pi-tool-detail` 行为：白名单（core + alwaysEnabled + 自身）完整声明/规则；非白名单顶部仍一句短目录，完整声明/rules 收起；`tool_detail_get({name})` 精确单个名字返回完整描述+参数 Schema+规则；取回后由 pi 的 active 工具机制把声明作为追加 system 更新送下一次请求；无模糊/批量/“解锁”文案；规则不回到 `<rules>`。
+
+---
+
+## 5. 测试 / 验证
+
+- `npm run compile`（10 步，**mermaid 入口在 `scripts/f5/build-webview-ts.mjs` 中必须启用**，产出 `dist/webview/mermaid.js`）
+- `npm test`（161 通过；node:sqlite 会打 ExperimentalWarning，正常）
+- `npm run pack`（改变后必须执行并让用户完全退出 codium 重开）
+- `npm run test:e2e:proposal`（真实 pi，vs_pause 包装 vs_propose）
 - `npm run test:e2e:tool-cache`
-- 调试脚本（workspace，非仓库）：`/home/liuqingxue/workspace/diag-tool-search-prompts.mjs --with-plugin`（抓真实 provider 请求体/tools/RPC toolsAdded）、`diag-proposal-decision.mjs [--trigger]`（验证内部决策输入）。
-- 调试截图/JSON：`test_date/` 最新（最近截图 `20261222221627.png`：提案按钮顺序正确但整排靠右；`20261222142503.png` 旧顺序）。**
-- 本地模型 `127.0.0.1:8080` provider/model `local-model`。
-
-### 最近已修 bug 备忘
-
-- 并行工具调用串参数：`toolArgs/toolEnd` 带 `callId`；format-backend contentIndex→callId；前端 findTool(callId)；replay 同步。
-- 模型/思考乱跳：`ChatStatus.showSessionLive` + `syncFromPi` 忽略不匹配当前展示会话的 get_state。
-- 完整历史压缩块：`rawMessages` 跳过 compaction 条目。
-- `pi-tool-search` toolsAdded 泄露：`hiddenDeclarations` 只过滤 provider 请求，事件/session 仍全量；改为 active 白名单门禁（session_start + before_agent_start syncActiveTools）+ tool_search 解锁。
-- `my_pi_plugin` forceSystemPrompt 覆盖插件修改：插件在 before_agent_start 读取当前 systemPrompt，替换 `<tools>`/`<rules>` 后返回 `{systemPrompt}`。
-- 提案 decision 内容重复 explanation：去掉；带 `ID:` 字段。
-- 评论线程长 diff 挤掉按钮：正文按钮移除，操作放回复框 action 行。
-- 评论线程按钮顺序错乱：VS Code `.form-actions .monaco-text-button{float:right}` 反转视觉顺序；注册顺序改为 reply@1/reject@2/accept@3 得视觉 accept→reject→reply（整排仍靠右，无法左对齐）。
-- VS Code proposed menu `comments/comment/editorActions` 被 codium 忽略导致发送评论消失：已恢复回 `comments/commentThread/context`，不要再用 proposed menu。
+- 诊断脚本：`/home/liuqingxue/workspace/diag-tool-detail-prompts.mjs --with-plugin`、`diag-proposal-decision.mjs [--trigger]`
 
 ---
 
-## 5. 用户偏好（协作）
+## 6. 待办 / 已知限制
 
-- 中文；喜欢框架/第一性原理/分层讲解；技术取舍先交互；讨厌复杂绕弯、讨厌别人没验证就假设可行、讨厌重复轮子。
-- 里程碑要主动汇报进展；语音转文字，有歧义立刻问；用户说“先调查回复我”“先别动”时一定不要先改代码。
-- 讨厌：`as`、重复类型、内部字段 `?` 滥用、静默失败、写死魔数、注释长篇大论、把可复用测试放 /tmp（放项目 scripts/test）、提交 Git。
-- 喜欢：配置化/规则化、复用 pi 原生能力（先查类型/源码再承诺）、明确条件（原生 terminate、sendMessage triggerTurn、hiddenDeclarations 投影与 active 差别）。
-- 验收：`npm run pack` 安装后让用户完全退出重开 codium。
-
----
-
-## 6. 环境/文件备忘
-
-- 工作目录: `/home/liuqingxue/Projects/pi-bridge-vs-new`；旧仓 `/home/liuqingxue/Projects/pi-bridge-vs`；pi 源码 `/home/liuqingxue/Public/pi-mono`；外部插件 `/home/liuqingxue/Projects/pi-tool-search`。
-- codium 设置关键项：`pi-bridge.notice.onAgentDone:"vscode"`、`sessions.scope:"current"`、`sessions.showFullHistory:true`、`style.inputWidth:80`、`inputMinRows:3`、`centerColumn:true`、`toolCollapsed:true`、`toolFold:[bash:1:3, edit:1:3, read:1:3, write:2:3, "*":2:1]`、`debug.bufferSize:"3000"`、`inputBottomGap:50`、`debug.collapse` 等；`pi-bridge.proposal.requestOnDecision` 默认 true（如已改会存用户 settings）。
-- 用户 pi 设置 `~/.pi/agent/settings.json`：`defaultTools:["+tool_search"]`、`extensions:["-builtin:mcp"]`、`toolSearch.alwaysEnabled:[md_inspect,ask_user_question,md_edit,sudo_run,vs_propose,vs_pause]`、`toolSearch.showToolSearchFooterStatus:true`、compaction disabled；`~/.pi/agent/extensions/pi-tool-search` 软链已存在（19:18）。
-- pi 全局 1.10.0；项目依赖 pi 1.7.0；codium Comments UI 源码可在 `/usr/share/vscodium/resources/app/out/vs/workbench/workbench.desktop.main.{js,css}` 小窗口切片查（禁止整行输出）。
-- 真实会话文件：`/home/liuqingxue/.pi/agent/sessions/--home-liuqingxue-Projects-pi-bridge-vs-new--/2026-12-20T05-15-33-142Z_01a291e0-6995-7671-a59a-4f1da537a3bf.jsonl`。
+- 提案评论线程按钮布局的 VS Code API 限制（稳定 Comments API 无法左右分组；`comments/comment/editorActions` 是 proposed 被忽略；标题栏只能 16px 图标）——用户已接受，不再折腾。
+- 实时消息估算仅在前端计算；webview 销毁/配置重画时通过 `snapshot-estimates.ts` 用快照补；未写入 SQLite（历史读取时才缓存）。若要“实时也入缓存”可后续让宿主计算。
+- 会话面板多选暂只选择 + 右键批量导出/删除/复制路径；没有面板工具栏批量动作按钮，用户说“先只做选择/右键批量”。
+- 设置面板 `renderSettings` 每次全量重建（保留 collapsedState/scroll）；如需更细粒度可改增量更新。
+- 旧的 `pi-bridge.debug.bufferSize` 是 string 还是 number、`compact` 30s 超时等旧待办仍存在。
+- `docs/HANDOFF.md` 即本文件，后续改动记得更新。

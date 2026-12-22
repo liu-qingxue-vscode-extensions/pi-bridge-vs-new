@@ -159,6 +159,29 @@ html { font-size: var(--pi-font-base); }
 /* 工具里的 markdown 正文容器(复用正文渲染器的样式,只清掉额外外边距)*/
 .md-in-tool > :first-child { margin-top: 0; }
 .md-in-tool > :last-child { margin-bottom: 0; }
+/* markdown 工具内容按源行折叠（和代码块同款切换）*/
+.fold-md .fold-peek { display: none; }
+.fold-collapsed .fold-md .fold-full { display: none; }
+.fold-collapsed .fold-md .fold-peek { display: block; }
+.fold-md .fold-peek .md-in-tool + .md-in-tool { margin-top: .5em; }
+/* 参数生成中的占位(不显示裸 JSON) */
+.tool-args-pending {
+  color: var(--vscode-descriptionForeground);
+  font-style: italic;
+  opacity: .78;
+}
+.tool-args-fallback-note {
+  color: var(--vscode-errorForeground, var(--vscode-descriptionForeground));
+  font-size: 0.846rem;
+  margin-bottom: 4px;
+}
+.tool-args-raw {
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--vscode-descriptionForeground);
+}
 
 /* 行号:靠 shiki 自带的 .line 元素 + CSS 计数器(不动它的 token 结构)*/
 .code-block.with-ln { counter-reset: ln var(--ln-start, 0); }
