@@ -265,6 +265,15 @@ export function applyStyleVars(vars: StyleVars): void {
     ui.defaultThinkCollapsed = vars["--pi-think-collapsed"] === "on";
     ui.defaultToolCollapsed = vars["--pi-tool-collapsed"] === "on";
     ui.showTokenSummary = vars["--pi-show-token-summary"] !== "off";
+    const prevHoverExpand = ui.tokenSummaryHoverExpand;
+    ui.tokenSummaryHoverExpand = vars["--pi-token-summary-hover"] !== "off";
+    root.classList.toggle("usage-click", !ui.tokenSummaryHoverExpand);
+    // 展开方式切换 → 把所有 Token 总结重置为收起，避免点击模式遗留的展开状态带进悬停模式
+    if (prevHoverExpand !== ui.tokenSummaryHoverExpand) {
+        for (const el of messagesEl.querySelectorAll<HTMLElement>(".bubble.usage")) {
+            el.dataset.open = "false";
+        }
+    }
     const rawStatusItems = Number(vars["--pi-status-items"]);
     setStatusItemCount(Number.isFinite(rawStatusItems) && rawStatusItems > 0 ? rawStatusItems : 4);
     let statusBlacklist: string[] = [];

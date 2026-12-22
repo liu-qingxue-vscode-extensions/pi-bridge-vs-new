@@ -68,6 +68,7 @@ export interface SettingTypeMap {
   "pi-bridge.style.bgText": string;
   "pi-bridge.style.railWidth": number;
   "pi-bridge.style.showTokenSummary": boolean;
+  "pi-bridge.style.tokenSummaryHoverExpand": boolean;
   "pi-bridge.interaction.autoClose": boolean;
   "pi-bridge.interaction.closeDelay": number;
   "pi-bridge.proposal.autoReveal": "first" | "all" | "off";
@@ -144,6 +145,7 @@ export interface SettingDefaultMap {
   "pi-bridge.style.bgText": "";
   "pi-bridge.style.railWidth": 2;
   "pi-bridge.style.showTokenSummary": true;
+  "pi-bridge.style.tokenSummaryHoverExpand": true;
   "pi-bridge.interaction.autoClose": true;
   "pi-bridge.interaction.closeDelay": 600;
   "pi-bridge.proposal.autoReveal": "first";

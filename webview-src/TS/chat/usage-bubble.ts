@@ -1,12 +1,13 @@
 /**
- * usage-bubble - 一次模型回答的真实 usage 汇总块
+ * usage-bubble - 一次模型回答的真实 usage Token 总结
  *
- * 形态像思考气泡：可折叠，标题行给合计；展开后一行一项、左对齐、悬停高亮。
+ * 形态：可折叠，标题行给合计/费用/上下文占比；展开后一行一项、左对齐、悬停高亮。
  * 数据来自 message_end / 会话文件里的真实 usage，不是估算。
  */
 import { messagesEl } from "./dom.js";
-import { createHead, makeActions, scrollToBottom } from "./bubbles.js";
-import { fmtCost } from "./format.js";
+import { createHead, enableBlockToggle, makeActions, scrollToBottom } from "./bubbles.js";
+import { fmtCost, fmtNum } from "./format.js";
+import { ui } from "./state.js";
 import type { Usage } from "../back-type.js";
 
 function fmtCount(n: unknown): string {
@@ -34,10 +35,52 @@ function totalTokensOf(usage: Usage): number {
     );
 }
 
-function buildRows(usage: Usage, model: string | null | undefined, durationMs: number | null | undefined): HTMLElement[] {
-    const rows: Array<{ key: string; val: string }> = [];
-    const add = (key: string, val: string): void => {
-        rows.push({ key, val });
+/** 本轮新增：未缓存输入 + 缓存写 + 输出（不含重复传入的 cacheRead） */
+function turnTokensOf(usage: Usage): number {
+    return (
+        (Number(usage.input) || 0) +
+        (Number(usage.cacheWrite) || 0) +
+        (Number(usage.output) || 0)
+    );
+}
+
+interface UsageInfo {
+    usage: Usage;
+    model: string | null;
+}
+
+const usageInfo = new WeakMap<HTMLElement, UsageInfo>();
+
+/** 本轮 token 占模型上下文窗口的百分比；拿不到窗口大小返回 null */
+function contextShare(usage: Usage, model: string | null): { pctText: string; detail: string } | null {
+    const limit = model ? ui.modelLimits[model] : undefined;
+    if (typeof limit !== "number" || !(limit > 0)) return null;
+    const total = turnTokensOf(usage);
+    if (!(total > 0)) return null;
+    const pct = (total / limit) * 100;
+    const digits = pct >= 10 ? 1 : 2;
+    const pctText = pct.toFixed(digits).replace(/\.?0+$/, "") + "%";
+    return {
+        pctText,
+        detail: `${pctText}（${fmtNum(total)} / ${fmtNum(limit)}）`,
+    };
+}
+
+function summaryText(usage: Usage, model: string | null): string {
+    const turn = turnTokensOf(usage);
+    const costTotal = usage.cost?.total;
+    const share = contextShare(usage, model);
+    return (
+        `Token 总结（本轮 ${fmtNum(turn)} tokens` +
+        (typeof costTotal === "number" && Number.isFinite(costTotal) ? ` · 费用 ¥${fmtCost(costTotal)}` : "") +
+        ` · 上下文占比 ${share ? share.pctText : "?"}）`
+    );
+}
+
+function buildRows(usage: Usage, model: string | null, durationMs: number | null | undefined): HTMLElement[] {
+    const rows: Array<{ key: string; val: string; valClass?: string }> = [];
+    const add = (key: string, val: string, valClass?: string): void => {
+        rows.push({ key, val, valClass });
     };
 
     if (typeof model === "string" && model) add("模型", model);
@@ -58,7 +101,9 @@ function buildRows(usage: Usage, model: string | null | undefined, durationMs: n
     add("输出", fmtCount(output));
     if (typeof reasoning === "number" && reasoning > 0) add("其中思考", fmtCount(reasoning));
     if (typeof imageOutput === "number" && imageOutput > 0) add("其中图片输出", fmtCount(imageOutput));
-    add("合计", `${fmtCount(totalTokensOf(usage))} tokens`);
+    add("本轮", `${fmtNum(turnTokensOf(usage))} tokens`);
+    const share = contextShare(usage, model);
+    add("上下文占比", share ? share.detail : "?", "usage-share-val");
 
     const costTotal = usage.cost?.total;
     if (typeof costTotal === "number" && Number.isFinite(costTotal)) {
@@ -72,14 +117,14 @@ function buildRows(usage: Usage, model: string | null | undefined, durationMs: n
         if (output > 0) add("输出速度", `${Math.round(output / (duration / 1000))} tokens/秒`);
     }
 
-    return rows.map(({ key, val }) => {
+    return rows.map(({ key, val, valClass }) => {
         const row = document.createElement("div");
         row.className = "usage-row";
         const k = document.createElement("span");
         k.className = "usage-key";
         k.textContent = key;
         const v = document.createElement("span");
-        v.className = "usage-val";
+        v.className = valClass ? `usage-val ${valClass}` : "usage-val";
         v.textContent = val;
         row.appendChild(k);
         row.appendChild(v);
@@ -87,35 +132,59 @@ function buildRows(usage: Usage, model: string | null | undefined, durationMs: n
     });
 }
 
-/** 建一个 Token 总结块（挂到 messagesEl 末尾） */
+/** modelLimits 晚到/更新后，把已有 Token 总结里的上下文占比重算一遍 */
+export function refreshUsageRatios(): void {
+    for (const div of messagesEl.querySelectorAll<HTMLElement>(".bubble.usage")) {
+        const info = usageInfo.get(div);
+        if (!info) continue;
+        const label = div.querySelector<HTMLElement>(".usage-label");
+        if (label) label.textContent = summaryText(info.usage, info.model);
+        const shareVal = div.querySelector<HTMLElement>(".usage-share-val");
+        const share = contextShare(info.usage, info.model);
+        if (shareVal) shareVal.textContent = share ? share.detail : "?";
+    }
+}
+
+/** 建一个 Token 总结（挂到 messagesEl 末尾） */
 export function createUsageBubble(usage: Usage, model?: string | null, durationMs?: number | null): HTMLElement {
     const wrap = document.createElement("div");
     wrap.className = "bubble-wrap usage";
 
     const div = document.createElement("div");
     div.className = "bubble usage";
-    // 默认收起，鼠标悬停整块时展开（不靠点击）
+    // 默认收起；悬停模式由 CSS 展开，点击模式由下面的 toggle 切换 data-open
     div.dataset.open = "false";
 
-    const total = totalTokensOf(usage);
-    const costTotal = usage.cost?.total;
-    const summary =
-        `Token 总结（合计 ${fmtCount(total)} tokens` +
-        (typeof costTotal === "number" && Number.isFinite(costTotal) ? ` · 费用 ¥${fmtCost(costTotal)}` : "") +
-        "）";
-    const head = createHead(summary, () => {});
+    const normalizedModel = typeof model === "string" && model ? model : null;
+    usageInfo.set(div, { usage, model: normalizedModel });
+
+    const toggle = (): void => {
+        // 悬停模式下点击不改变折叠状态，展开/收起完全交给 CSS :hover
+        if (ui.tokenSummaryHoverExpand) return;
+        div.dataset.open = div.dataset.open === "true" ? "false" : "true";
+    };
+
+    const head = createHead(summaryText(usage, normalizedModel), toggle);
     head.classList.add("usage-head");
     head.querySelector(".head-label")?.classList.add("usage-label");
 
     const body = document.createElement("div");
     body.className = "usage-body";
-    for (const row of buildRows(usage, model, durationMs)) body.appendChild(row);
+    const rows = buildRows(usage, normalizedModel, durationMs);
+    // 两列排布：按列从上到下填，10 项时左右各 5 项
+    if (rows.length > 0) {
+        const rowsPerCol = Math.ceil(rows.length / 2);
+        body.style.gridTemplateRows = `repeat(${rowsPerCol}, auto)`;
+    }
+    for (const row of rows) body.appendChild(row);
 
     div.appendChild(head);
     div.appendChild(body);
     wrap.appendChild(div);
     wrap.appendChild(makeActions(div));
     messagesEl.appendChild(wrap);
+    // 点击模式：点标题或内容区任意非按钮/非选区位置都能展开/收起
+    enableBlockToggle(div, toggle);
     scrollToBottom();
     return wrap;
 }

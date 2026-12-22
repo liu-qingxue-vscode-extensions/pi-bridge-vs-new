@@ -619,12 +619,17 @@
         }
       },
       {
-        "title": "pi-bridge:气泡:Token 总结",
+        "title": "pi-bridge:Token 总结",
         "properties": {
           "pi-bridge.style.showTokenSummary": {
             "type": "boolean",
             "default": true,
-            "markdownDescription": "在每次模型回答末尾显示真实的 Token 汇总块（可折叠；一行一项）。关闭后只保留各块上的估算。"
+            "markdownDescription": "在每次模型回答末尾显示真实的 Token 总结（可折叠；一行一项）。关闭后只保留各块上的估算。"
+          },
+          "pi-bridge.style.tokenSummaryHoverExpand": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "Token 总结悬停展开：开启时鼠标悬停自动展开、移开收起；关闭时点击展开/收起。"
           }
         }
       },

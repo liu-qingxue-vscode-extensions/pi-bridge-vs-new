@@ -23,7 +23,7 @@ import type { SessionController } from "../session/controller.js";
 import type { CommandController } from "../command/controller.js";
 import { getEnabledModels, readModelCatalog, sortCatalog } from "../../pi/model-catalog.js";
 import { compactHome, expandHome } from "../../utils/paths.js";
-import { getModelContextWindowsObject, getModelPricesObject } from "../../pi/model-limits.js";
+import { getModelContextWindowsObject, getModelPricesObject, readModelPrice } from "../../pi/model-limits.js";
 import { createVSLogger } from "../../logger.js";
 import type { AgentRuntime } from "../../runtime/agent-runtime.js";
 import {
@@ -77,6 +77,8 @@ export class ChatHost {
                 return this.listModels();
             case "listThinkingLevels":
                 return this.listThinkingLevels();
+            case "requestModelPrice":
+                return this.requestModelPrice();
             case "uiResponse":
                 this.deps.interaction.replyFromSidebar(msg);
                 return;
@@ -275,6 +277,32 @@ export class ChatHost {
         } catch (err) {
             log.error(`拉模型列表失败: ${errText(err)}`);
         }
+    }
+
+    /**
+     * 惰性获取当前模型价格（悬停模型按钮时触发）
+     *   pi 活着 → get_state 拿当前 Model.cost（最新）；
+     *   pi 未启动 / 失败 → 回退读 models.json / models-store.json。
+     *   不主动拉起 pi。
+     */
+    private async requestModelPrice(): Promise<void> {
+        const map = getModelPricesObject();
+        try {
+            if (this.deps.pi.isStarted()) {
+                const r = await this.deps.pi.send({ type: "get_state" });
+                if (r.success && r.command === "get_state") {
+                    const model = r.data.model;
+                    const price = model ? readModelPrice(model.cost) : null;
+                    if (model && price) {
+                        map[model.id] = price;
+                        map[`${model.provider}/${model.id}`] = price;
+                    }
+                }
+            }
+        } catch (err) {
+            log.warn(`从 pi 获取模型价格失败, 回退本地文件: ${errText(err)}`);
+        }
+        this.deps.post("modelPrices", map);
     }
 
     /** 思考等级候选(直接问 pi; 这会惰启动 pi) */

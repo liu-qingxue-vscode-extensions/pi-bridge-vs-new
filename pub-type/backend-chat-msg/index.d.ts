@@ -11,7 +11,7 @@ export {
 // system context
 export { SystemContextData, SystemToolDecl, SystemBlockFields } from "./system.js"
 //snapshot
-export { UiNotice, Usage, NoticeLevel } from "./snapshot.js"
+export { UiNotice, Usage, NoticeLevel, SessionUsage } from "./snapshot.js"
 // estimate
 export { EstimateData, ModelPrice } from "./estimate.js"
 // extension setStatus 状态栏
@@ -25,7 +25,7 @@ export { StyleVarsName, toggle } from "./style-vars.js"
 import { CmdItem } from "./rail-cmd.js"
 import { ProposalItem } from "./proposal.js"
 import { SnapBlock } from "./tool-block.js"
-import { UiNotice, Usage } from "./snapshot.js"
+import { UiNotice, Usage, SessionUsage } from "./snapshot.js"
 import { ModelPrice } from "./estimate.js"
 import { ExtStatusItem } from "./ext-status.js"
 import { ChatPatch } from "./patch.js"
@@ -45,6 +45,8 @@ export type ChatMessage =
     | { kind: "modelLimits"; payload: Record<string, number> }
     /** 模型价目表: 模型 id / provider/id → { input, output }（每百万 token，估算费用用） */
     | { kind: "modelPrices"; payload: Record<string, ModelPrice> }
+    /** 本会话累计用量（顶部状态行：累计费用 / 累计输出 / 累计缓存命中率） */
+    | { kind: "sessionUsage"; payload: SessionUsage }
     | { kind: "promptGate"; payload: { allowed?: boolean; reason?: string } }
     | { kind: "cmdSummary"; payload: { callId: string; commands: string[] } }
     | { kind: "cwd"; payload: { path?: string; short?: string } }

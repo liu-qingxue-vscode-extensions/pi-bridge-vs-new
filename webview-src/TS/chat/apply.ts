@@ -31,10 +31,10 @@ import { appendStopNote, showRetryNotice } from "./notices.js";
 // 提案卡片(AI 要改代码 ⇒ 先让用户审 不是消息气泡 )
 import { renderProposalList } from "./proposal-panel.js";
 import { showCompactionEnd, showCompactionStart } from "./compact.js";
-import { setModelInfo, showModelPicker, showThinkingPicker } from "./model-picker.js";
+import { refreshModelPriceTitle, setModelInfo, showModelPicker, showThinkingPicker } from "./model-picker.js";
 import { showInteractionHint } from "./ui-request.js";
 import { setCommands } from "./slash-menu.js";
-import { refreshStatusBar, updateStatusBar } from "./topbar.js";
+import { refreshStatusBar, updateSessionUsage, updateStatusBar } from "./topbar.js";
 import { appendNotice, clearNotices, removeNotice, renderNotices, resetNotices, setExpanded } from "./noticeboard.js";
 import { applyStyleVars, autoGrow, setAgentState, setPromptGate, showCwd, syncPadding } from "./input.js";
 import { setSessionTitle } from "./sessions.js";
@@ -43,7 +43,7 @@ import { setRailCommands } from "./cmdrail.js";
 import { setFoldRules } from "./tool-fold.js";
 import { fitCodeBlocks } from "./code-fit.js";
 import { renderSnapshotBubbles } from "./snapshot-render.js";
-import { createUsageBubble, hasUsageData } from "./usage-bubble.js";
+import { createUsageBubble, hasUsageData, refreshUsageRatios } from "./usage-bubble.js";
 import { applyExtStatus, setStatusSnapshot } from "./ext-status.js";
 import {
     liveAddInput,
@@ -445,16 +445,23 @@ export function setupHostBridge(): void {
                 setPromptGate((data.payload));
                 return;
 
+            case "sessionUsage": {
+                updateSessionUsage(data.payload);
+                return;
+            }
+
             // 电池分母表: 模型 → contextWindow(宿主读 models.json 推来)
             case "modelLimits": {
                 ui.modelLimits = data.payload;
                 refreshStatusBar(); // 分母到了 → 用最近一次 usage 重画电池
+                refreshUsageRatios(); // Token 总结的上下文占比也重算
                 return;
             }
 
             // 模型价目表（估算费用用）
             case "modelPrices": {
                 ui.modelPrices = data.payload;
+                refreshModelPriceTitle();
                 return;
             }
 

@@ -567,45 +567,80 @@ body.vscode-light {
 }
 
 
-/* ===== Token 总结块（真实 usage，一行一项，左对齐，悬停高亮） ===== */
+/* ===== Token 总结（真实 usage；样式对齐思考块，低存在感） ===== */
 .bubble.usage {
+    background: transparent;
+    border: none;
+    border-left: none;
     padding: 0;
-    background: color-mix(in srgb, var(--vscode-editor-background, #1e1e1e) 92%, #4caf50 8%);
-    border-color: color-mix(in srgb, var(--vscode-editor-background, #1e1e1e) 68%, #4caf50 32%);
-    border-left: 3px solid var(--vscode-charts-green, #4caf50);
     color: var(--vscode-descriptionForeground);
-    font-size: 0.92em;
+    font-size: 0.95em;
     white-space: normal;
 }
-.bubble.usage .head { padding: 2px 8px; }
-/* 悬停展开：默认收起，鼠标移入整个 Token 总结块时显示明细 */
-.bubble.usage[data-open="false"] .usage-body { display: none; }
-.bubble-wrap.usage:hover .bubble.usage[data-open="false"] .usage-body { display: block; }
-.bubble-wrap.usage:hover .bubble.usage .head-caret { transform: none; }
-/* 头部只是提示，不做点击折叠 */
+/* 头部居中：标题两侧各一条细横线（与思考块低存在感风格一致） */
+.bubble.usage .head {
+    padding: 2px 0;
+    justify-content: center;
+    gap: 6px;
+}
+.bubble.usage .head-toggle {
+    flex: 0 1 auto;
+    justify-content: center;
+}
+.bubble.usage .head-toggle::after { display: none; }
+.bubble.usage .head-actions { display: none; }
+.bubble.usage .head::before,
+.bubble.usage .head::after {
+    content: "";
+    flex: 1 1 auto;
+    min-width: 12px;
+    height: 1px;
+    background: var(--vscode-panel-border, rgba(128, 128, 128, .35));
+    opacity: .85;
+}
+/* 默认收起；悬停模式由 :hover 展开，点击模式由 data-open="true" 展开 */
+.bubble.usage .usage-body { display: none; }
+:root:not(.usage-click) .bubble-wrap.usage:hover .bubble.usage .usage-body { display: grid; }
+:root:not(.usage-click) .bubble-wrap.usage:hover .bubble.usage .head-caret { transform: none; }
+:root.usage-click .bubble.usage[data-open="true"] .usage-body { display: grid; }
+:root.usage-click .bubble.usage[data-open="true"] .head-caret { transform: none; }
+/* 悬停模式头部不可点；点击模式由 toggle 控制 */
 .bubble.usage .head-toggle { cursor: default; }
 .bubble.usage .head-toggle:hover { color: inherit; }
-.usage-body { padding: 2px 8px 6px; }
+:root.usage-click .bubble.usage .head-toggle { cursor: pointer; }
+:root.usage-click .bubble.usage { cursor: pointer; }
+.usage-body {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 16px;
+    border-left: var(--pi-rail-width, 2px) solid
+        var(--pi-rail-color-thinking, var(--vscode-panel-border));
+    padding: 2px 0 2px 10px;
+    margin: 2px 0 2px 4px;
+}
 .usage-row {
     display: flex;
-    gap: 8px;
-    padding: 2px 6px;
+    gap: 6px;
+    padding: 2px 4px;
     border-radius: 4px;
     text-align: left;
     line-height: 1.45;
     user-select: text;
+    min-width: 0;
 }
 .usage-row:hover {
     background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, .2));
 }
 .usage-key {
-    min-width: 86px;
+    min-width: 5.5em;
     flex: 0 0 auto;
     opacity: .72;
 }
 .usage-val {
-    color: var(--vscode-foreground);
+    color: inherit;
     white-space: pre-wrap;
     word-break: break-word;
+    min-width: 0;
     font-variant-numeric: tabular-nums;
 }

@@ -36,11 +36,11 @@
                 <span id="notice-bell">🔕</span><span id="notice-count">0</span>
             </span>
             <span class="sb-sep"></span>
-            <span class="sb-item" id="sb-cost" title="本次会话花费">¥ 0</span>
+            <span class="sb-item" id="sb-cost" title="本会话累计花费">¥ 0</span>
             <span class="sb-sep"></span>
-            <span class="sb-item" id="sb-out" title="输出 token">out 0</span>
+            <span class="sb-item" id="sb-out" title="本会话累计输出 token">out 0</span>
             <span class="sb-sep"></span>
-            <span class="sb-item" id="sb-cache" title="缓存命中率 = cacheRead / (input + cacheRead)">cache 0%</span>
+            <span class="sb-item" id="sb-cache" title="本会话累计缓存命中率 = cacheRead / (input + cacheRead)">cache 0%</span>
             <span class="sb-sep"></span>
             <span class="sb-item" id="sb-ctx" title="对话长度(显示[剩余]占比)">
                 <span class="battery" id="sb-battery">
@@ -61,7 +61,7 @@
            用户:“把这个模型和思考深度的按钮搬到上面来,搬到会话名旁边”
            为什么搬?→ 它们本质是“当前状态”而不是“输入辅助”
              放输入区[挤位置]而且与发送按钮不同类 -->
-            <button id="foot-model" class="tb-text" title="点击切换模型"></button>
+            <button id="foot-model" class="tb-text" aria-label="切换模型"></button>
             <button id="foot-thinking" class="tb-text" title="点击切换思考深度"></button>
             <!-- 弹性留白:把右组顶到最右 -->
             <div class="tb-spacer"></div>

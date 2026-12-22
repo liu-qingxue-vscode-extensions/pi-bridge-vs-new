@@ -26,13 +26,15 @@ function isRecord(v: unknown): v is Record<string, unknown> {
     return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-function readPrice(raw: unknown): ModelPrice | null {
+export function readModelPrice(raw: unknown): ModelPrice | null {
     if (!isRecord(raw)) return null;
     const input = raw.input;
     const output = raw.output;
     if (typeof input !== "number" || typeof output !== "number") return null;
     if (!Number.isFinite(input) || !Number.isFinite(output)) return null;
-    return { input, output };
+    const cacheRead = typeof raw.cacheRead === "number" && Number.isFinite(raw.cacheRead) ? raw.cacheRead : 0;
+    const cacheWrite = typeof raw.cacheWrite === "number" && Number.isFinite(raw.cacheWrite) ? raw.cacheWrite : 0;
+    return { input, output, cacheRead, cacheWrite };
 }
 
 function collect(out: Map<string, number>, provider: string, models: unknown): void {
@@ -54,7 +56,7 @@ function collectPrices(out: Map<string, ModelPrice>, provider: string, models: u
         if (!isRecord(raw)) continue;
         const id = raw.id;
         if (typeof id !== "string" || !id) continue;
-        const price = readPrice(raw.cost);
+        const price = readModelPrice(raw.cost);
         if (!price) continue;
         out.set(id, price);
         out.set(`${provider}/${id}`, price);

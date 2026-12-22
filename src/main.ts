@@ -171,6 +171,8 @@ export function activate(context: vscode.ExtensionContext) {
         //   force=true: webview 重建后新页面是空的, 值没变也必须重发
         if (!status.syncFromPi(true) && !status.repost(true)) status.pushDefaults(true);
         commands.push();
+        // webview 重建后顶部累计用量要重推一次（pi 活着问 stats，否则读会话文件）
+        void sessions.refreshUsage();
         // webview 重建后前端 cmdCache 是空的 → 已有 bash 块的摘要重推一遍
         void pushCmdSummaries(bashCallsOfBubbles(snap.bubbles), postToChat);
     };
@@ -285,6 +287,16 @@ export function activate(context: vscode.ExtensionContext) {
             status.syncFromPi();
         }
         status.onPiEvent(event);
+        // 顶部状态行累计用量：assistant / toolResult 用量、压缩、缓存预热等变化后刷新
+        const usageChanged =
+            (event.type === "message_end" &&
+                (event.message.role === "assistant" || event.message.role === "toolResult")) ||
+            event.type === "compaction_end" ||
+            (event.type === "entry_appended" &&
+                (event.entry.type === "compaction" ||
+                    event.entry.type === "branch_summary" ||
+                    event.entry.type === "usage"));
+        if (usageChanged) void sessions.refreshUsage();
         // 需要回复的 extension_ui_request 走交互面板(返回 true = 已消费)
         if (interaction.handleEvent(event)) return;
         if (suppressChatPatch) return;

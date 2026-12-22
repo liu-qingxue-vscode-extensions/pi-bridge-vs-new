@@ -54,6 +54,8 @@ export type FrontendMessage =
     //  拉候选列表(本地处理,不走 pi 的 formatMap )
     | { kind: "listModels" }
     | { kind: "listThinkingLevels" }
+    //  惰性获取当前模型价格：pi 活着就问 pi，否则回退本地模型文件
+    | { kind: "requestModelPrice" }
     //  设置面板(B24)- 全在本地处理(读/写 pi 的 settings.json )
     //
     // [为什么没有走 RPC?]实测:RPC [完全没有]settings 接口

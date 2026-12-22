@@ -18,4 +18,6 @@ export interface EstimateData {
 export interface ModelPrice {
     input: number;
     output: number;
+    cacheRead: number;
+    cacheWrite: number;
 }

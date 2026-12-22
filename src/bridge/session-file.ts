@@ -22,6 +22,7 @@
 
 import { readFileSync } from "node:fs";
 import type { CompactionInfo, ReplayMessage } from "./replay.js";
+import type { SessionUsage } from "../../pub-type/backend-chat-msg/snapshot.js";
 
 /** 从会话文件里抽取的"当前状态"(事件流里最后一处变化生效)*/
 export interface SessionLiveState {
@@ -42,6 +43,8 @@ export interface SessionFileData {
     /** 消息数组 - 与 get_messages 的返回[同构]可直接喂 messagesToPatches */
     messages: ReplayMessage[];
     live: SessionLiveState;
+    /** 本会话活跃路径累计用量（含压缩 / 工具结果 / usage 条目） */
+    usage: SessionUsage;
 }
 
 /** 一条已读入的条目(裁剪需要按 id 定位 所以不能边读边丢) */
@@ -59,6 +62,43 @@ interface Entry {
     model?: string;
     provider?: string;
     thinkingLevel?: string;
+    /** compaction / branch_summary / usage 条目上的 usage */
+    usage?: unknown;
+}
+
+function numOf(obj: object, key: string): number {
+    const d = Object.getOwnPropertyDescriptor(obj, key);
+    return d && typeof d.value === "number" && Number.isFinite(d.value) ? Math.max(0, d.value) : 0;
+}
+
+export function emptySessionUsage(): SessionUsage {
+    return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: 0 };
+}
+
+/** 累加一条真实 usage（assistant / toolResult / compaction / branch_summary / usage 条目） */
+function addUsageTotals(totals: SessionUsage, raw: unknown): void {
+    if (!raw || typeof raw !== "object") return;
+    totals.input += numOf(raw, "input");
+    totals.output += numOf(raw, "output");
+    totals.cacheRead += numOf(raw, "cacheRead");
+    totals.cacheWrite += numOf(raw, "cacheWrite");
+    const cost = Object.getOwnPropertyDescriptor(raw, "cost")?.value;
+    if (cost && typeof cost === "object") totals.cost += numOf(cost, "total");
+}
+
+/** 沿活跃路径累计整个会话的 usage（压缩条目的 usage 也计入；不受压缩裁剪影响） */
+function sumUsageTotals(path: Entry[]): SessionUsage {
+    const out = emptySessionUsage();
+    for (const e of path) {
+        if (e.kind === "message" && e.msg) {
+            const role = e.msg.role;
+            // 与 pi getSessionStats 口径一致：assistant + toolResult 的 usage
+            if (role === "assistant" || role === "toolResult") addUsageTotals(out, e.msg.usage);
+        }
+        if (e.usage !== undefined) addUsageTotals(out, e.usage);
+    }
+    out.totalTokens = out.input + out.output + out.cacheRead + out.cacheWrite;
+    return out;
 }
 
 /**
@@ -190,7 +230,7 @@ export function readSessionFile(filePath: string, opts?: ReadOptions): SessionFi
     try {
         raw = readFileSync(filePath, "utf-8");
     } catch {
-        return { messages: [], live };
+        return { messages: [], live, usage: emptySessionUsage() };
     }
 
     for (const line of raw.split("\n")) {
@@ -265,14 +305,23 @@ export function readSessionFile(filePath: string, opts?: ReadOptions): SessionFi
                     parentId,
                     kind: "compaction",
                     firstKeptEntryId: typeof rec.firstKeptEntryId === "string" ? rec.firstKeptEntryId : undefined,
+                    usage: rec.usage,
                     comp: {
                         summary: rec.summary,
                         tokensBefore: typeof rec.tokensBefore === "number" ? rec.tokensBefore : undefined,
                         time: typeof rec.timestamp === "string" ? rec.timestamp : undefined,
                     },
                 });
-            } else if (id) {
-                entries.push({ id, parentId, kind: "meta" });
+            } else if (id || rec.usage !== undefined) {
+                entries.push({ id, parentId, kind: "meta", usage: rec.usage });
+            }
+            continue;
+        }
+
+        // 压缩/分支摘要/缓存预热等条目：不参与消息渲染，但 usage 要计入会话累计
+        if (type === "branch_summary" || type === "usage") {
+            if (id || rec.usage !== undefined) {
+                entries.push({ id, parentId, kind: "meta", usage: rec.usage });
             }
             continue;
         }
@@ -311,5 +360,5 @@ export function readSessionFile(filePath: string, opts?: ReadOptions): SessionFi
     }
     if (latestName !== undefined) live.name = latestName;
 
-    return { messages: opts?.raw ? rawMessages(path) : applyCompaction(path), live };
+    return { messages: opts?.raw ? rawMessages(path) : applyCompaction(path), live, usage: sumUsageTotals(path) };
 }

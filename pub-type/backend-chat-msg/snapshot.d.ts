@@ -8,6 +8,16 @@ export interface UiNotice {
     level: NoticeLevel;
     time: number;
 }
+/** 会话累计用量（顶部状态行：本会话累计 cost / output / cache 命中率；含压缩/工具/usage 条目） */
+export interface SessionUsage {
+    input: number;
+    output: number;
+    cacheRead: number;
+    cacheWrite: number;
+    totalTokens: number;
+    cost: number;
+}
+
 /**
  * token 用量(来自 message_end / turn_end 的 message.usage)
  * 实测字段:input / output / cacheRead / cacheWrite / reasoning / totalTokens / cost

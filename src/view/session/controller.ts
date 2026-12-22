@@ -25,7 +25,7 @@ import type { ChatState } from "../chat/state.js";
 import { messagesToPatches, type ReplayMessage } from "../../bridge/replay.js";
 import { computeReplayEstimates } from "../../bridge/replay-estimate.js";
 import { EstimateStore } from "../../bridge/estimate-store.js";
-import { readSessionFile } from "../../bridge/session-file.js";
+import { emptySessionUsage, readSessionFile } from "../../bridge/session-file.js";
 import { bashCallsOfMessages, pushCmdSummaries } from "../../bridge/cmd-summary.js";
 import { resolveSessionRoot } from "../../pi/settings.js";
 import { getModelPrices } from "../../pi/model-limits.js";
@@ -62,6 +62,8 @@ export class SessionController implements vscode.Disposable {
     /** 面板消息处理器(actions 建好之后才赋值 → 用可变字段) */
     private handlePanelMessage: (kind: string, payload?: unknown) => void = () => {};
     private readonly settingsSub: () => void;
+    /** 累计用量刷新序号（异步回执乱序时只认最新一次） */
+    private usageSeq = 0;
 
     constructor(private readonly deps: SessionControllerDeps) {
         this.store = new SessionStore(deps.context);
@@ -229,6 +231,7 @@ export class SessionController implements vscode.Disposable {
             const data = readSessionFile(sessionPath, { raw: this.fullHistory() });
             messages = data.messages;
             this.deps.status.showSessionLive(data.live, sessionPath);
+            this.deps.postChat("sessionUsage", data.usage);
             this.rememberFullRead(sessionPath, data.live.name, messages);
             log.info(`重放历史(读文件): ${messages.length} 条 [${compactHome(sessionPath)}]`);
         }
@@ -250,6 +253,7 @@ export class SessionController implements vscode.Disposable {
                 const data = readSessionFile(file, { raw: this.fullHistory() });
                 messages = data.messages;
                 this.deps.status.showSessionLive(data.live, file);
+                this.deps.postChat("sessionUsage", data.usage);
                 this.rememberFullRead(file, data.live.name, messages);
                 this.store.setRenderedFile(file);
                 log.info(`重放历史(读文件): ${messages.length} 条 [${compactHome(file)}]`);
@@ -271,6 +275,7 @@ export class SessionController implements vscode.Disposable {
 
         if (!messages || messages.length === 0) {
             log.debug("会话没有历史消息");
+            this.deps.postChat("sessionUsage", emptySessionUsage());
             return;
         }
         // 历史重放的块级 token 估算（读 SQLite 缓存 / 补算缺失块）
@@ -397,7 +402,43 @@ export class SessionController implements vscode.Disposable {
         this.deps.pi.setBootSession(null);
         // 空会话 = 不再绑定某个预览会话; pi 没启动时显示默认模型(新会话的默认)
         this.deps.status.clearDisplayedSession();
+        this.deps.postChat("sessionUsage", emptySessionUsage());
         if (!this.deps.pi.isStarted()) this.deps.status.pushDefaults();
+    }
+
+    /** 推送/刷新顶部状态行的本会话累计用量（pi 活着问 get_session_stats，否则读当前会话文件） */
+    async refreshUsage(): Promise<void> {
+        const seq = ++this.usageSeq;
+        const displayed = this.store.getRenderedFile();
+        const piFile = this.deps.pi.getStateSnapshot()?.sessionFile ?? null;
+        const usePi = this.deps.pi.isStarted() && (!displayed || !piFile || displayed === piFile);
+        if (usePi) {
+            try {
+                const r = await this.deps.pi.send({ type: "get_session_stats" });
+                if (seq !== this.usageSeq) return;
+                if (r.success && r.command === "get_session_stats") {
+                    const d = r.data;
+                    this.deps.postChat("sessionUsage", {
+                        input: d.tokens.input,
+                        output: d.tokens.output,
+                        cacheRead: d.tokens.cacheRead,
+                        cacheWrite: d.tokens.cacheWrite,
+                        totalTokens: d.tokens.total,
+                        cost: d.cost,
+                    });
+                    return;
+                }
+            } catch (err) {
+                log.warn(`取会话累计用量失败, 回退读会话文件: ${errText(err)}`);
+            }
+        }
+        if (displayed && fs.existsSync(displayed)) {
+            const data = readSessionFile(displayed);
+            if (seq !== this.usageSeq) return;
+            this.deps.postChat("sessionUsage", data.usage);
+            return;
+        }
+        if (seq === this.usageSeq) this.deps.postChat("sessionUsage", emptySessionUsage());
     }
 
     /** 切换/新建会话后面板自动关(配置 pi-bridge.sessions.closeAfterAction) */

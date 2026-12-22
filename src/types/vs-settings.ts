@@ -71,6 +71,7 @@ export const settingDefaults: SettingTypeMap = {
   "pi-bridge.style.bgText": "",
   "pi-bridge.style.railWidth": 2,
   "pi-bridge.style.showTokenSummary": true,
+  "pi-bridge.style.tokenSummaryHoverExpand": true,
   "pi-bridge.interaction.autoClose": true,
   "pi-bridge.interaction.closeDelay": 600,
   "pi-bridge.proposal.autoReveal": "first",

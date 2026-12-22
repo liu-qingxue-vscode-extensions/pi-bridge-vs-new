@@ -199,7 +199,7 @@ scripts/
 ## 4. 当前配置要点（用户环境）
 
 - 用户 codium 设置里可能含旧 `pi-bridge.style.*FontSize`（已不识别，可删）；新字号设置 `pi-bridge.font.*`。
-- `pi-bridge.style.showTokenSummary` 默认 true（Token 总结块开关）。
+- `pi-bridge.style.showTokenSummary` 默认 true（Token 总结开关）；`pi-bridge.style.tokenSummaryHoverExpand` 默认 true（false = 点击展开/收起）。
 - 状态栏 `pi-bridge.status.{itemCount=4,itemWidth=112,blacklist=[]}`。
 - 之前已有：`pi-bridge.notice.onAgentDone:"vscode"`、`sessions.scope:"current"`、`sessions.showFullHistory:true`、`style.inputWidth:80`、`inputMinRows:3`、`centerColumn:true`、`toolCollapsed:true`、`toolFold`、`debug.bufferSize:"3000"`、`inputBottomGap:50`、`debug.collapse` 等。
 - 用户 pi 设置 `~/.pi/agent/settings.json` 已更新：`defaultTools:["+tool_detail_get"]`、`toolDetail.alwaysEnabled:[md_inspect,ask_user_question,md_edit,sudo_run,vs_propose,vs_pause]`；旧 `toolSearch` 键兼容但已迁移。

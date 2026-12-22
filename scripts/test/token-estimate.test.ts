@@ -30,7 +30,7 @@ test("estimateTokens: 汉字≈1/字，英文≈4字符/token，空串=0", () =>
 });
 
 test("estimateCost: 按百万 token 单价算；无价格=null", () => {
-    const price: ModelPrice = { input: 1, output: 2 };
+    const price: ModelPrice = { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 };
     assert.equal(estimateCost(1_000_000, price, "input"), 1);
     assert.equal(estimateCost(500_000, price, "output"), 1);
     assert.equal(estimateCost(0, price, "input"), 0);
@@ -80,8 +80,8 @@ test("computeReplayEstimates: 输入块用下一次回答模型，输出块用�
     fs.writeFileSync(sessionFile, "{}\n");
     const store = new EstimateStore(path.join(tmp, "cache.sqlite"));
     const prices = new Map<string, ModelPrice>([
-        ["m1", { input: 1, output: 2 }],
-        ["m2", { input: 3, output: 4 }],
+        ["m1", { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 }],
+        ["m2", { input: 3, output: 4, cacheRead: 0, cacheWrite: 0 }],
     ]);
     const messages: ReplayMessage[] = [
         { role: "user", content: "你好", entryId: "u1" },

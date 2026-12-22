@@ -17,25 +17,47 @@ import {
 } from "./dom.js";
 import { ui } from "./state.js";
 import { fmtCost, fmtNum } from "./format.js";
-import { Usage } from "../back-type.js";
+import { Usage, SessionUsage } from "../back-type.js";
 
 /** 最近一次的 usage / model(分母表更新后要重画电池) */
 let lastUsage: Usage | null = null;
 let lastModel: string | null = null;
+/** 本会话累计用量（顶部费用 / out / cache 用累计，电池仍用最近一次上下文） */
+let sessionUsage: SessionUsage | null = null;
 
-/** 刷新顶栏(四列,视觉左→右:花费 · 输出 token · 缓存命中率 · 电池) */
+/** 更新最近一次回答的 usage（电池分子 + 模型） */
 export function updateStatusBar(usage: Usage, model?: string | null): void {
     lastUsage = usage;
     lastModel = model ?? null;
-    renderStatusBar(usage, lastModel);
+    renderStatusBar();
 }
 
-/** 分母表(modelLimits)更新后:用最近一次 usage 重画电池 */
+/** 本会话累计用量（含压缩 / 工具 / usage 条目） */
+export function updateSessionUsage(usage: SessionUsage): void {
+    sessionUsage = usage;
+    // 空会话（新建/清空）→ 同时清掉最近一次回答，电池回到未知状态
+    if (
+        usage.input === 0 &&
+        usage.output === 0 &&
+        usage.cacheRead === 0 &&
+        usage.cacheWrite === 0 &&
+        usage.totalTokens === 0 &&
+        usage.cost === 0
+    ) {
+        lastUsage = null;
+        lastModel = null;
+    }
+    renderStatusBar();
+}
+
+/** 分母表(modelLimits)更新后重画电池 */
 export function refreshStatusBar(): void {
-    if (lastUsage) renderStatusBar(lastUsage, lastModel);
+    renderStatusBar();
 }
 
-function renderStatusBar(usage: Usage, model: string | null): void {
+function renderStatusBar(): void {
+    const usage = lastUsage;
+    const model = lastModel;
     // 输入区下方的模型名[不再在这里改](B23 改成单一来源 )
     //
     // [为什么移除?]两个地方都写它 → 互相覆盖 实测踩到:
@@ -46,24 +68,28 @@ function renderStatusBar(usage: Usage, model: string | null): void {
     //   数据源 = 探针 / 事件(都是 get_state 的权威值 )
     void model;
 
-    // 花费
-    sbCost.textContent = "¥ " + fmtCost(usage.cost && usage.cost.total);
+    // 花费（优先本会话累计；还没收到累计数据时退回单次回答）
+    const costVal = sessionUsage ? sessionUsage.cost : (usage?.cost && usage.cost.total) || 0;
+    sbCost.textContent = "¥ " + fmtCost(costVal);
 
-    // 输出 token
-    sbOut.textContent = "out " + fmtNum(usage.output);
+    // 输出 token（本会话累计）
+    const outVal = sessionUsage ? sessionUsage.output : usage?.output;
+    sbOut.textContent = "out " + fmtNum(outVal);
 
-    // 缓存命中率 = cacheRead / (input + cacheRead)
-    const inp = Number(usage.input) || 0;
-    const cr = Number(usage.cacheRead) || 0;
+    // 缓存命中率 = 累计 cacheRead / (累计 input + 累计 cacheRead)
+    const inp = sessionUsage ? sessionUsage.input : Number(usage?.input) || 0;
+    const cr = sessionUsage ? sessionUsage.cacheRead : Number(usage?.cacheRead) || 0;
     const hit = inp + cr > 0 ? Math.round((cr / (inp + cr)) * 100) : 0;
     sbCache.textContent = "cache " + hit + "%";
 
-    // 电池 = [剩余]上下文比例(分子缺失 totalTokens 时自己加)
+    // 电池 = [剩余]上下文比例（最近一次回答；分子缺失 totalTokens 时自己加）
     const total =
-        Number(usage.totalTokens) ||
-        inp + (Number(usage.output) || 0) + cr + (Number(usage.cacheWrite) || 0);
+        usage
+            ? Number(usage.totalTokens) ||
+              inp + (Number(usage.output) || 0) + cr + (Number(usage.cacheWrite) || 0)
+            : 0;
     const limit = model ? ui.modelLimits[model] : undefined;
-    if (typeof limit === "number" && limit > 0) {
+    if (usage && typeof limit === "number" && limit > 0) {
         const usedPct = Math.max(0, Math.min(100, Math.round((total / limit) * 100)));
         const remain = 100 - usedPct; // 显示剩余
         statusBarEl.classList.remove("no-limit");

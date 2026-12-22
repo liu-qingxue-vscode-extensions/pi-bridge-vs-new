@@ -110,8 +110,10 @@ export function readStyleVars(): Record<string, string> {
     // 默认折叠开关(同样用特殊值传,webview 自己处理)
     vars["--pi-think-collapsed"] = cfg.get<boolean>("thinkCollapsed", false) ? "on" : "off";
     vars["--pi-tool-collapsed"] = cfg.get<boolean>("toolCollapsed", false) ? "on" : "off";
-    // 模型回答末尾的真实 usage 汇总块开关（默认开）
+    // 模型回答末尾的真实 usage Token 总结开关（默认开）
     vars["--pi-show-token-summary"] = cfg.get<boolean>("showTokenSummary", true) ? "on" : "off";
+    // Token 总结展开方式：默认悬停展开；关闭后改为点击展开/收起
+    vars["--pi-token-summary-hover"] = cfg.get<boolean>("tokenSummaryHoverExpand", true) ? "on" : "off";
 
     // B45:已压缩区段的颜色(留空 ⇒ 用 CSS 里的内置默认值 )
     const compactedBg = cfg.get<string>("compactedBg", "").trim();
@@ -234,6 +236,8 @@ export function classNamesFromVars(vars: Record<string, string>): string[] {
     const has = (k: string, v: string): boolean => vars[k] === v;
 
     if (has("--pi-centered-mode", "on")) out.push("centered");
+    // Token 总结：关闭悬停展开时切换成点击展开/收起模式
+    if (has("--pi-token-summary-hover", "off")) out.push("usage-click");
     // B38:no-arg-scroll / no-result-scroll 已删(没有内滚动了)
     return out;
 }

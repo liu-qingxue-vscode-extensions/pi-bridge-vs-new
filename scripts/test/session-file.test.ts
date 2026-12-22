@@ -129,6 +129,64 @@ test("raw 模式: 只放真实消息(不含压缩摘要块), 压缩边界前标 
     assert.equal(rawPlain[0].compacted, undefined, "无压缩 → 不能误标为已压缩");
 });
 
+test("会话累计 usage：assistant + toolResult + 压缩 + usage 条目，压缩/裁剪不丢", () => {
+    const f = writeSession([
+        userMsg("u1", null, "问"),
+        {
+            type: "message",
+            id: "a1",
+            parentId: "u1",
+            message: {
+                role: "assistant",
+                content: [{ type: "text", text: "答" }],
+                stopReason: "stop",
+                usage: {
+                    input: 100,
+                    output: 20,
+                    cacheRead: 300,
+                    cacheWrite: 5,
+                    cost: { total: 0.1 },
+                },
+            },
+        },
+        {
+            type: "message",
+            id: "tr1",
+            parentId: "a1",
+            message: {
+                role: "toolResult",
+                toolCallId: "c1",
+                content: [{ type: "text", text: "工具" }],
+                usage: { input: 10, output: 0, cacheRead: 0, cacheWrite: 0, cost: { total: 0.01 } },
+            },
+        },
+        {
+            type: "usage",
+            id: "uw1",
+            parentId: "tr1",
+            kind: "cache_warm",
+            provider: "p",
+            model: "m",
+            usage: { input: 0, output: 0, cacheRead: 50, cacheWrite: 0, cost: { total: 0.02 } },
+        },
+        {
+            ...compaction("c2", "uw1", "摘要", "u1"),
+            usage: { input: 1000, output: 30, cacheRead: 0, cacheWrite: 0, cost: { total: 0.2 } },
+        },
+    ]);
+    const { usage, messages } = readSessionFile(f);
+    // 压缩视图只剩摘要 + 保留段，但累计 usage 必须把压缩前/压缩条目/usage 条目全算上
+    assert.equal(messages[0].role, "__compaction");
+    assert.deepEqual(usage, {
+        input: 1110,
+        output: 50,
+        cacheRead: 350,
+        cacheWrite: 5,
+        totalTokens: 1515,
+        cost: 0.33,
+    });
+});
+
 test("live 状态(模型/思考/名字/cwd)跟随活跃路径与最新改名", () => {
     const f = writeSession([
         { type: "model_change", id: "m0", parentId: null, provider: "prov", modelId: "m0" },

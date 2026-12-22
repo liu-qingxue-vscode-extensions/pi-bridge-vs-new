@@ -47,8 +47,10 @@ export const ui = {
     defaultThinkCollapsed: false,
     /** 默认折叠·工具 */
     defaultToolCollapsed: false,
-    /** 是否显示模型回答末尾的 Token 总结块（设置里的 showTokenSummary） */
+    /** 是否显示模型回答末尾的 Token 总结（设置里的 showTokenSummary） */
     showTokenSummary: true,
+    /** Token 总结是否悬停展开（false = 点击展开/收起） */
+    tokenSummaryHoverExpand: true,
     /** 通知到达时自动展开面板(默认关 ) */
     noticeAutoOpen: false,
     /**
