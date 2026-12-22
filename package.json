@@ -125,13 +125,6 @@
             "maximum": 95,
             "markdownDescription": "通知面板展开后的高度（占视图高度的百分比，单位 vh）。"
           },
-          "pi-bridge.style.noticeFontSize": {
-            "type": "number",
-            "default": 12,
-            "minimum": 9,
-            "maximum": 20,
-            "markdownDescription": "通知列表字号（px）。"
-          },
           "pi-bridge.style.noticeItemPadding": {
             "type": "string",
             "default": "6px 8px 6px 10px",
@@ -231,13 +224,6 @@
             "maximum": 40,
             "markdownDescription": "输入框圆角（px）。"
           },
-          "pi-bridge.style.inputFontSize": {
-            "type": "number",
-            "default": 14,
-            "minimum": 8,
-            "maximum": 32,
-            "markdownDescription": "输入框字号（px）。"
-          },
           "pi-bridge.style.inputPadding": {
             "type": "string",
             "default": "12px 14px 10px",
@@ -276,13 +262,6 @@
       {
         "title": "pi-bridge:面板:设置",
         "properties": {
-          "pi-bridge.style.settingsFontSize": {
-            "type": "number",
-            "default": 12,
-            "minimum": 9,
-            "maximum": 22,
-            "markdownDescription": "设置面板字号（px）。"
-          },
           "pi-bridge.style.settingsPanelPadX": {
             "type": "number",
             "default": 10,
@@ -382,19 +361,52 @@
         }
       },
       {
+        "title": "pi-bridge:字号",
+        "properties": {
+          "pi-bridge.font.main": {
+            "type": "number",
+            "default": 0,
+            "minimum": -20,
+            "maximum": 40,
+            "markdownDescription": "主字号：相对 VS Code 字号的增减（px）。0 = 跟随 VS Code 字号；正数变大、负数变小。所有页面正文、用户气泡、正文气泡默认都用主字号。"
+          },
+          "pi-bridge.font.input": {
+            "type": "number",
+            "default": 1,
+            "minimum": -20,
+            "maximum": 40,
+            "markdownDescription": "输入框字号：相对主字号的增减（px）。0 = 与主字号相同。"
+          },
+          "pi-bridge.font.notice": {
+            "type": "number",
+            "default": -1,
+            "minimum": -20,
+            "maximum": 40,
+            "markdownDescription": "通知列表字号：相对主字号的增减（px）。0 = 与主字号相同。"
+          },
+          "pi-bridge.font.settings": {
+            "type": "number",
+            "default": -1,
+            "minimum": -20,
+            "maximum": 40,
+            "markdownDescription": "设置面板标题/标签/描述字号：相对主字号的增减（px）。0 = 与主字号相同。"
+          },
+          "pi-bridge.font.tool": {
+            "type": "number",
+            "default": 0,
+            "minimum": -20,
+            "maximum": 40,
+            "markdownDescription": "工具块字号：相对主字号的增减（px）。0 = 与主字号相同。"
+          }
+        }
+      },
+      {
         "title": "pi-bridge:气泡:工具气泡",
         "properties": {
           "pi-bridge.style.bashBg": {
             "type": "string",
             "default": "#000000",
             "markdownDescription": "bash 工具块的终端底色（颜色值）；默认 `#000000`。"
-          },
-          "pi-bridge.style.toolFontSize": {
-            "type": "number",
-            "default": 0,
-            "minimum": 0,
-            "maximum": 40,
-            "markdownDescription": "工具块字号（px）；0 = 跟随正文字号。"
           },
           "pi-bridge.style.toolFold": {
             "type": "array",

@@ -46,19 +46,19 @@ export function setSessionTitle(name: string | undefined): void {
     el.classList.toggle("empty", !text);
     el.title = text ? `会话名:${text}(点击修改)` : "这个会话还没有名字(点击给它命名)";
 
-    // 字号自适应(先重置再量 否则会越缩越小 )
-    const BASE = 13;
-    const MIN = 9;
-    el.style.fontSize = `${BASE}px`;
+    // 字号自适应：基准从当前 CSS（主字号派生）读取，不再写死 13/9px
+    el.style.fontSize = ""; // 先清掉上次的内联字号，否则会越缩越小
+    const BASE = parseFloat(getComputedStyle(el).fontSize) || 13;
+    const MIN = BASE * (9 / 13);
     const w = el.clientWidth;
     const sw = el.scrollWidth;
     if (w > 0 && sw > w) {
         const ratio = w / sw;
         const size = Math.max(MIN, BASE * ratio);
         el.style.fontSize = `${size}px`;
-        log.debug(`标题:字号 ${BASE}→${size.toFixed(1)}px(容器 ${w}px / 文本 ${sw}px)`);
+        log.debug(`标题:字号 ${BASE.toFixed(1)}→${size.toFixed(1)}px(容器 ${w}px / 文本 ${sw}px)`);
     } else {
-        log.debug(`标题:字号保持 ${BASE}px(容器 ${w}px / 文本 ${sw}px)`);
+        log.debug(`标题:字号保持 ${BASE.toFixed(1)}px(容器 ${w}px / 文本 ${sw}px)`);
     }
 }
 

@@ -1,3 +1,5 @@
+:root { --pi-font-base: var(--vscode-font-size, 13px); }
+html { font-size: var(--pi-font-base); }
 @import url("./katex.css");
 /* =====================================================================
    markdown.css - 正文气泡里的 MD 排版(B29)
@@ -70,7 +72,7 @@
   padding: 4px 8px 4px 10px;
   background: var(--vscode-editorWidget-background, rgba(128, 128, 128, .16));
   border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, .22));
-  font-size: 11px;
+  font-size: 0.846rem;
 }
 .code-lang {
   flex: 0 0 auto;
@@ -92,7 +94,7 @@
   background: transparent;
   color: var(--vscode-foreground);
   font-family: inherit;
-  font-size: 11px;
+  font-size: 0.846rem;
   cursor: pointer;
   opacity: .7;
 }
@@ -241,7 +243,7 @@
 /* 渲染失败时的一行提示 不遮挡上面的源码 */
 .mermaid-err {
   padding: 6px 10px;
-  font-size: 11px;
+  font-size: 0.846rem;
   color: var(--vscode-errorForeground, #f48771);
   border-top: 1px solid var(--vscode-panel-border);
   white-space: pre-wrap;

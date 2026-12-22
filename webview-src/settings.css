@@ -11,6 +11,8 @@
    内部的行样式(.s-item / .sg-title / .s-ctl / .sp-note ...)[原样保留]
    ===================================================================== */
 
+:root { --pi-font-base: var(--vscode-font-size, 13px); }
+html { font-size: var(--pi-font-base); }
 * { box-sizing: border-box; }
 
 body {
@@ -19,7 +21,7 @@ body {
   flex-direction: column;
   height: 100vh;
   font-family: var(--vscode-font-family);
-  font-size: 13px;
+  font-size: 1rem;
   color: var(--vscode-foreground);
   background: transparent;
 }
@@ -30,7 +32,7 @@ body {
   gap: 8px;
   padding: 6px 12px;
   border-bottom: 1px solid var(--vscode-panel-border, transparent);
-  font-size: 12px;
+  font-size: 0.923rem;
   flex-shrink: 0;
 }
 #settings-title { font-weight: 600; }
@@ -42,7 +44,7 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 10px;
+  font-size: 0.769rem;
   opacity: .55;
 }
 #settings-head button {
@@ -52,7 +54,7 @@ body {
   border-radius: 4px;
   background: transparent;
   color: var(--vscode-foreground);
-  font-size: 11px;
+  font-size: 0.846rem;
   font-family: inherit;
   cursor: pointer;
 }
@@ -76,7 +78,7 @@ body {
   align-items: center;
   gap: 5px;
   padding: 8px 12px 3px;
-  font-size: calc(var(--pi-settings-font, 12px) - 1px);
+  font-size: calc(var(--pi-settings-font, var(--pi-font-base)) - 0.077rem);
   font-weight: 600;
   opacity: .68;
   text-transform: uppercase;
@@ -88,14 +90,14 @@ body {
 .sg-title:hover { opacity: 1; }
 /* 嵌套子分类(如 VS Code 组下的 启动/通知/输入区...): 略缩进 + 略弱 */
 .sg-title.sg-nested {
-  font-size: var(--pi-settings-font, 12px);
+  font-size: var(--pi-settings-font, var(--pi-font-base));
   text-transform: none;
   letter-spacing: 0;
   padding-top: 6px;
   padding-bottom: 2px;
 }
 /* 指示器(▾ 展开 / ▸ 收起 )*/
-.sg-title::before { content: "▾"; flex: 0 0 auto; font-size: 9px; }
+.sg-title::before { content: "▾"; flex: 0 0 auto; font-size: 0.692rem; }
 .sg-title[data-collapsed="true"]::before { content: "▸"; }
 .sg-body.collapsed { display: none; }
 /* 一行设置:纵向布局 (B24 用户要求 )
@@ -114,11 +116,11 @@ body {
 .s-label {
   flex: 0 0 auto;
   min-width: 0;
-  font-size: var(--pi-settings-font, 12px);
+  font-size: var(--pi-settings-font, var(--pi-font-base));
 }
 .s-desc {
   display: block;
-  font-size: calc(var(--pi-settings-font, 12px) - 2px);
+  font-size: calc(var(--pi-settings-font, var(--pi-font-base)) - 0.154rem);
   opacity: .55;
   margin-top: 1px;
 }
@@ -140,7 +142,7 @@ body {
    *   → 和 input / textarea 用[同一个]变量 视觉才一致 */
   background: var(--vscode-input-background, transparent);
   color: var(--vscode-input-foreground, var(--vscode-foreground));
-  font-size: 11px;
+  font-size: 0.846rem;
   font-family: inherit;
 }
 /* 标签在左,控件在右 - 已改纵向 (见上面的 .s-item )
@@ -158,14 +160,14 @@ body {
   border-radius: 3px;
   background: var(--vscode-input-background, transparent);
   color: var(--vscode-input-foreground, var(--vscode-foreground));
-  font-size: 11px;
+  font-size: 0.846rem;
   font-family: var(--vscode-editor-font-family, monospace);
 }
 .s-item[data-invalid="true"] { box-shadow: inset 3px 0 0 var(--vscode-errorForeground, #e05252); }
 .s-item[data-invalid="true"] textarea.s-json { border-color: var(--vscode-errorForeground, #e05252); }
 /* 未保存标记(改过的项 → 左边一条黄线 )*/
 .s-item[data-dirty="true"] { box-shadow: inset 3px 0 0 var(--vscode-charts-yellow, #d7a12c); }
-.s-loading { padding: 20px 12px; font-size: 12px; opacity: .6; }
+.s-loading { padding: 20px 12px; font-size: 0.923rem; opacity: .6; }
 
 /* 列表控件(enabledModels 这类 )
    每项一行(值 + ✕)+ 底部一个"添加"输入框 模仿 VS Code 的数组控件 */
@@ -182,7 +184,7 @@ body {
   padding: 1px 4px;
   border-radius: 3px;
   background: var(--vscode-input-background, rgba(128,128,128,.1));
-  font-size: 11px;
+  font-size: 0.846rem;
 }
 .s-list-item span { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .s-list-item button {
@@ -192,7 +194,7 @@ body {
   color: var(--vscode-descriptionForeground);
   cursor: pointer;
   padding: 0 3px;
-  font-size: 11px;
+  font-size: 0.846rem;
 }
 .s-list-item button:hover { color: var(--vscode-charts-red, #e05252); }
 
@@ -210,7 +212,7 @@ body {
    *   → 和输入框用[同一个变量]*/
   background: var(--vscode-input-background, transparent);
   color: var(--vscode-input-foreground, var(--vscode-foreground));
-  font-size: 11px;
+  font-size: 0.846rem;
   font-family: inherit;
   cursor: pointer;
 }
@@ -234,7 +236,7 @@ body {
   gap: 6px;
   padding: 1px 4px;
   border-radius: 3px;
-  font-size: 11px;
+  font-size: 0.846rem;
   cursor: pointer;
 }
 .s-ext-item:hover { background: var(--vscode-list-hoverBackground, rgba(128,128,128,.16)); }
@@ -286,7 +288,7 @@ body {
   padding: 3px 7px;
   border-radius: 3px;
   background: var(--vscode-input-background, rgba(128, 128, 128, .08));
-  font-size: 11px;
+  font-size: 0.846rem;
 }
 /* 只读项(oauth):灰,降透明度,cursor 不变 */
 .sp-item.readonly {
@@ -300,7 +302,7 @@ body {
 }
 .sp-type {
   flex: 0 0 auto;
-  font-size: 10px;
+  font-size: 0.769rem;
   opacity: .55;
   font-family: var(--vscode-editor-font-family, monospace);
 }
@@ -317,7 +319,7 @@ body {
   flex: 1 1 auto;
   min-width: 0;
   text-align: right;
-  font-size: 10px;
+  font-size: 0.769rem;
   opacity: .45;
 }
 .sp-del {
@@ -327,7 +329,7 @@ body {
   border-radius: 3px;
   background: transparent;
   color: var(--vscode-foreground);
-  font-size: 10px;
+  font-size: 0.769rem;
   font-family: inherit;
   cursor: pointer;
 }
@@ -349,7 +351,7 @@ body {
   border-radius: 3px;
   background: var(--vscode-input-background, transparent);
   color: var(--vscode-input-foreground, var(--vscode-foreground));
-  font-size: 11px;
+  font-size: 0.846rem;
   font-family: inherit;
 }
 .sp-add input:first-child { flex: 0 0 150px; }
@@ -360,7 +362,7 @@ body {
   border-radius: 3px;
   background: transparent;
   color: var(--vscode-foreground);
-  font-size: 11px;
+  font-size: 0.846rem;
   font-family: inherit;
   cursor: pointer;
 }

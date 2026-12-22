@@ -2,6 +2,8 @@
    由 scripts/split-css.mjs 从旧的 media/chat.css 切出(一次性重构)
    改这一块只需动本文件 */
 
+:root { --pi-font-base: var(--vscode-font-size, 13px); }
+html { font-size: var(--pi-font-base); }
 .bubble.text {
   background: var(--pi-bg-text, var(--vscode-textBlockQuote-background));
 }
@@ -22,7 +24,7 @@
   padding: 6px 12px;
   font-family: var(--vscode-editor-font-family, monospace);
   /* 默认跟随正文字号(以前写死 0.9em 偏小); 可用 pi-bridge.style.toolFontSize 覆盖 */
-  font-size: var(--pi-tool-font-size, 1em);
+  font-size: var(--pi-tool-font-size, var(--pi-font-base));
   white-space: pre-wrap;
   word-break: break-all;
 }
@@ -107,7 +109,7 @@
   border-radius: 6px;
   padding: 8px 10px;
   font-family: var(--vscode-editor-font-family, monospace);
-  font-size: var(--pi-tool-font-size, 1em);
+  font-size: var(--pi-tool-font-size, var(--pi-font-base));
   line-height: 1.55;
 }
 /* 两半都不另起底色 / 内边距 / 色条(由 .tool-body 统一给,才连成一整块)*/
@@ -135,7 +137,7 @@
 
 /* ===== B38:折叠单元(tool-fold.ts 控制)===== */
 .fold-unit.fold-hidden { display: none; }
-.fold-more { color: var(--vscode-descriptionForeground); font-size: 11px; padding: 2px 0; opacity: .8; }
+.fold-more { color: var(--vscode-descriptionForeground); font-size: 0.846rem; padding: 2px 0; opacity: .8; }
 /* 行级折叠的显示切换:收起 → 精简版;展开 → 全文 */
 .part-text[data-peek="true"] .part-peek { display: none; }
 .fold-collapsed .part-text[data-peek="true"] .part-full { display: none; }
@@ -150,7 +152,7 @@
 /* 路径行(固定单元):等宽 + 可选中 */
 .path-line {
   font-family: var(--vscode-editor-font-family, monospace);
-  font-size: 12px;
+  font-size: 0.923rem;
   color: var(--vscode-descriptionForeground);
   word-break: break-all;
 }
@@ -181,7 +183,7 @@
 .tool-meta {
   padding: 1px 12px 3px;
   font-family: var(--vscode-editor-font-family, monospace);
-  font-size: 11px;
+  font-size: 0.846rem;
   color: var(--vscode-descriptionForeground);
   word-break: break-all;
 }
@@ -201,7 +203,7 @@
 /* ===== B38:edit 的 diff ===== */
 .diff-box {
   font-family: var(--vscode-editor-font-family, monospace);
-  font-size: 12px;
+  font-size: 0.923rem;
   line-height: 1.5;
 }
 .diff-hunk { margin-bottom: 6px; }
@@ -267,7 +269,7 @@
 }
 /* 文字按钮(不是图标)字号跟顶栏其它文字一致 */
 .head-action {
-  font-size: 11px;
+  font-size: 0.846rem;
   font-family: inherit;
   line-height: 1;
 }

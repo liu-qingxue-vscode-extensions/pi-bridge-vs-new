@@ -74,6 +74,16 @@ export function loadWebviewHtml(
 
     const base = fileName.replace(/\.[^.]*$/, ""); // chat.html → chat
 
+    // 主字号：VS Code 字号 + pi-bridge.font.main 的增减值。
+    // 所有 webview 页都注入，保证没走 styleVars 的面板也有 --pi-font-base。
+    const mainDeltaRaw = vscode.workspace.getConfiguration("pi-bridge.font").get<number>("main", 0);
+    const mainDelta = typeof mainDeltaRaw === "number" && Number.isFinite(mainDeltaRaw) ? mainDeltaRaw : 0;
+    const baseFont =
+        mainDelta === 0
+            ? "var(--vscode-font-size, 13px)"
+            : `calc(var(--vscode-font-size, 13px) ${mainDelta > 0 ? "+" : "-"} ${Math.abs(mainDelta)}px)`;
+    const fontBaseStyle = `<style>:root { --pi-font-base: ${baseFont}; }</style>`;
+
     return raw
         .replace(/\{\{nonce\}\}/g, getNonce())
         .replace(/\{\{cspSource\}\}/g, webview.cspSource)
@@ -82,5 +92,6 @@ export function loadWebviewHtml(
         .replace(/\{\{css\}\}/g, mediaUri(`${base}.bundle.css`))
         .replace(/\{\{js\}\}/g, mediaUri(`${base}.js`))
         // B29:mermaid 的 URI(它是独立打包的 主程序按需注入 )
-        .replace(/\{\{mermaidJs\}\}/g, mediaUri("mermaid.js"));
+        .replace(/\{\{mermaidJs\}\}/g, mediaUri("mermaid.js"))
+        .replace(/<\/head>/i, `${fontBaseStyle}\n</head>`);
 }

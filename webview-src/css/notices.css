@@ -2,6 +2,8 @@
    由 scripts/split-css.mjs 从旧的 media/chat.css 切出(一次性重构)
    改这一块只需动本文件 */
 
+:root { --pi-font-base: var(--vscode-font-size, 13px); }
+html { font-size: var(--pi-font-base); }
 /* ===== 第 3 行起:通知列表(展开时滑出;高度可配 )=====
    [固定]高度,不是 max-height:
      用 max-height 时,内容不够就够不到设定值 (看起来像“设置没生效”)
@@ -31,7 +33,7 @@
 #notice-empty {
   padding: 10px;
   text-align: center;
-  font-size: 12px;
+  font-size: 0.923rem;
   color: var(--vscode-descriptionForeground);
 }
 
@@ -43,7 +45,7 @@
   padding: var(--pi-notice-item-padding, 6px 8px 6px 10px);
   border-top: 1px solid var(--vscode-panel-border, transparent);
   /* 可配(设置:pi-bridge.style.noticeFontSize)*/
-  font-size: var(--pi-notice-font-size, 12px);
+  font-size: var(--pi-notice-font-size, var(--pi-font-base));
   line-height: 1.45;
 }
 .notice-item .ni-icon { flex-shrink: 0; }
@@ -93,7 +95,7 @@
 #notice-collapse {
   text-align: center;
   padding: 4px 0 6px;
-  font-size: var(--pi-notice-font-size, 12px);
+  font-size: var(--pi-notice-font-size, var(--pi-font-base));
   color: var(--vscode-descriptionForeground);
   cursor: pointer;
   user-select: none;
@@ -104,7 +106,7 @@
    和重连提示同构(.bubble-wrap.notice + .bubble.notice )
    三种结局用颜色区分:完成 ok / 失败 failed / 其他中性 */
 .bubble.compact {
-  font-size: 12px;
+  font-size: 0.923rem;
   opacity: .9;
 }
 .bubble.compact.ok { color: var(--vscode-charts-green, #4caf50); }

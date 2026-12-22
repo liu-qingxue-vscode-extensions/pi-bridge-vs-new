@@ -2,11 +2,13 @@
    这里是[编辑器区的一个面板]空间宽敞
      所以表单可以一行 label + 一行控件,不用挤 */
 
+:root { --pi-font-base: var(--vscode-font-size, 13px); }
+html { font-size: var(--pi-font-base); }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
 body {
   font-family: var(--vscode-font-family);
-  font-size: var(--vscode-font-size);
+  font-size: 1rem;
   color: var(--vscode-editor-foreground);
   background: var(--vscode-editor-background);
   padding: 18px 22px 0;

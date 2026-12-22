@@ -2,6 +2,8 @@
    由 scripts/split-css.mjs 从旧的 media/chat.css 切出(一次性重构)
    改这一块只需动本文件 */
 
+:root { --pi-font-base: var(--vscode-font-size, 13px); }
+html { font-size: var(--pi-font-base); }
 /* ===== 气泡(每个内容段 = 一个气泡)=====
    结构:wrapper(布局) + .bubble(视觉)
      .bubble-wrap    ← 管[宽度 / 对齐 / 间距](参与 #messages 的 flex 布局 )
@@ -93,7 +95,7 @@
 .bubble-estimate {
     margin-left: auto;
     font-family: inherit;
-    font-size: 11px;
+    font-size: 0.846rem;
     line-height: 16px;
     color: var(--vscode-descriptionForeground);
     opacity: .78;
@@ -113,7 +115,7 @@
     background: transparent;
     color: var(--vscode-descriptionForeground);
     font: inherit;
-    font-size: 11px;
+    font-size: 0.846rem;
     cursor: pointer;
     transition: background .12s ease, color .12s ease;
 }
@@ -286,7 +288,7 @@ body.vscode-light {
   margin: 20px 0 14px;
   padding: 7px 12px;
   text-align: center;
-  font-size: 12px;
+  font-size: 0.923rem;
   font-weight: 600;
   letter-spacing: .02em;
   color: #fff;
@@ -370,7 +372,7 @@ body.vscode-light {
        (.bubble-wrap.notice → 继承默认:88% 宽 + 靠左 )*/
   padding: 5px 12px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 0.923rem;
   display: flex;                 /* 图标 + 文字横排 */
   align-items: center;
   gap: 7px;
@@ -491,7 +493,7 @@ body.vscode-light {
     background: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, .1));
     border-radius: 3px;
     font-family: var(--vscode-editor-font-family, monospace);
-    font-size: 12px;
+    font-size: 0.923rem;
     line-height: 1.45;
     white-space: pre-wrap;
     word-break: break-word;

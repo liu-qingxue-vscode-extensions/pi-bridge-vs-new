@@ -2,6 +2,8 @@
    由 scripts/split-css.mjs 从旧的 media/chat.css 切出(一次性重构)
    改这一块只需动本文件 */
 
+:root { --pi-font-base: var(--vscode-font-size, 13px); }
+html { font-size: var(--pi-font-base); }
 /* ===== 顶部区域(手机式三层:容器 / 统计栏 / 通知列表)=====
    收起时只有 #status-bar 露在外面(= 原来的样子 没有按钮 )
    展开时容器从上方撑开,列表从下方滑出 → 统计栏自然落到第 2 行
@@ -31,7 +33,7 @@
   gap: 6px;
   padding: 0 10px;
   border-top: 1px solid var(--vscode-panel-border, transparent);
-  font-size: 12px;
+  font-size: 0.923rem;
   line-height: 1;
   color: var(--vscode-descriptionForeground);
   user-select: none;
@@ -57,7 +59,7 @@
   background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, .2));
   color: var(--vscode-foreground);
 }
-#notice-settings { font-size: 13px; }
+#notice-settings { font-size: 1rem; }
 
 /* ===== 按钮行(顶栏下方常驻一行)=====
    左端留间距(不贴左边界 )· 两端分布(会话在左,新建在右 )*/
@@ -83,7 +85,7 @@
      否则面板弹下来时颜色一样,看不出弹了东西 */
   background: var(--vscode-sideBar-background);
   border-top: 1px solid var(--vscode-panel-border, transparent);
-  font-size: 13px;
+  font-size: 1rem;
   line-height: 1;
   color: var(--vscode-descriptionForeground);
   user-select: none;
@@ -104,7 +106,7 @@
   border-radius: 6px;
   background: transparent;
   color: inherit;
-  font-size: 15px;
+  font-size: 1.154rem;
   cursor: pointer;
   transition: background .14s ease, color .14s ease;
 }
@@ -133,7 +135,7 @@
   background: transparent;
   color: var(--vscode-foreground);
   font: inherit;
-  font-size: 12px;
+  font-size: 0.923rem;
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
@@ -163,7 +165,7 @@
   /* 上边框:把本栅与 VS Code 自己的顶部栅分开(否则看着像一体的 )*/
   border-top: 1px solid var(--vscode-panel-border, transparent);
   /* 下边框[去掉]:硬线生硬 → 改用 #messages 的顶部 mask 做朦胧过渡 */
-  font-size: 12px;
+  font-size: 0.923rem;
   line-height: 1;
   color: var(--vscode-descriptionForeground);
   user-select: none;
@@ -226,7 +228,7 @@
 }
 .battery-pct {
   position: relative;        /* 在填充之上 */
-  font-size: 11px;
+  font-size: 0.846rem;
   line-height: 1;
   font-variant-numeric: tabular-nums;   /* 等宽数字:跳动时不抽 */
 }
@@ -235,7 +237,7 @@
 .battery.empty { color: var(--vscode-errorForeground, #f48771); }
 /* 拿不到上下文窗口大小 → 整个电池区变成一个问号 */
 #status-bar.no-limit .battery { display: none; }
-#status-bar.no-limit #sb-battery-pct { font-size: 12px; }
+#status-bar.no-limit #sb-battery-pct { font-size: 0.923rem; }
 
 /* ===== B25:搬上来的状态类按钮 =====
    [模型] [思考] 放到会话名旁边 · [⟳ 重载] 放到压缩旁边
@@ -253,7 +255,7 @@
   border-radius: 5px;
   background: transparent;
   color: var(--vscode-descriptionForeground);
-  font-size: 11px;
+  font-size: 0.846rem;
   font-family: inherit;
   cursor: pointer;
   overflow: hidden;

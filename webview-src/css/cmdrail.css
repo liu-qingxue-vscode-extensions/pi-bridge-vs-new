@@ -13,6 +13,8 @@
 
    宽度由 CSS 变量控制 → 以后可以接到 VS Code 设置里 */
 
+:root { --pi-font-base: var(--vscode-font-size, 13px); }
+html { font-size: var(--pi-font-base); }
 :root {
   --pi-cmd-rail-w: 42px;      /* 命令条宽度(0 = 隐藏 )*/
   --pi-cmd-btn-size: 28px;    /* 按钮正方形边长 */
@@ -188,7 +190,7 @@
   border-radius: 6px;
   background: transparent;
   color: var(--vscode-icon-foreground, var(--vscode-foreground));
-  font-size: 14px;
+  font-size: 1.077rem;
   line-height: 1;
   font-family: inherit;
   cursor: pointer;
@@ -204,7 +206,7 @@
 }
 /* 没有图标时的[首字兜底](用户提的"文字转图标")*/
 .cmd-btn.text {
-  font-size: 12px;
+  font-size: 0.923rem;
   font-weight: 600;
 }
 
@@ -246,15 +248,15 @@
    中文开头 → 只显示一个字(12px 够大 )
    其他    → 全量渲染 太长就缩字号(不截断 )*/
 .cmd-btn.text {
-  font-size: 12px;
+  font-size: 0.923rem;
   font-weight: 600;
   line-height: 1.1;
   /* 全量渲染时可能要换行 让它紧凑地断 */
   word-break: break-all;
   overflow: hidden;
 }
-.cmd-btn.text.sm { font-size: 10px; }
-.cmd-btn.text.tiny { font-size: 8px; }
+.cmd-btn.text.sm { font-size: 0.769rem; }
+.cmd-btn.text.tiny { font-size: 0.615rem; }
 
 /* ══════════════ B33:横向弹层(收纳器)══════════════
    点收纳器 → 在它右边横排弹出一排子按钮 + 最后一项「＋」
@@ -342,7 +344,7 @@
 /* 空收纳器的提示 */
 .rail-pop-hint {
   padding: 0 4px;
-  font-size: 10px;
+  font-size: 0.769rem;
   opacity: .55;
   white-space: nowrap;
 }

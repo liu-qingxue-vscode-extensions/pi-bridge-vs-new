@@ -322,7 +322,7 @@ export function activate(context: vscode.ExtensionContext) {
             if (e.affectsConfiguration("pi-bridge.skills") && skillsPanel.isOpen()) {
                 void skillsActions.refresh();
             }
-            if (e.affectsConfiguration("pi-bridge.style") && settingsPanel.isOpen()) {
+            if ((e.affectsConfiguration("pi-bridge.style") || e.affectsConfiguration("pi-bridge.font")) && settingsPanel.isOpen()) {
                 settingsPanel.refreshStyle();
             }
             // 历史渲染模式开关变了 → 按新模式重画当前会话

@@ -1,7 +1,9 @@
+:root { --pi-font-base: var(--vscode-font-size, 13px); }
+html { font-size: var(--pi-font-base); }
 * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     font-family: var(--vscode-editor-font-family, monospace);
-    font-size: 12px;
+    font-size: 1rem;
     color: var(--vscode-editor-foreground);
     background: var(--vscode-editor-background);
     height: 100vh;
@@ -56,7 +58,7 @@
 
   /* 卡片头部:时间戳 + 类型名 */
   .entry .meta { display: flex; gap: 8px; align-items: baseline; margin-bottom: 3px; }
-  .entry .ts { color: var(--vscode-descriptionForeground); font-size: 11px; }
+  .entry .ts { color: var(--vscode-descriptionForeground); font-size: 0.846rem; }
   .entry .kind { font-weight: 600; color: var(--vscode-descriptionForeground); }
   .entry[data-cat="stream"] .kind    { color: var(--vscode-charts-blue); }
   .entry[data-cat="message"] .kind   { color: var(--vscode-charts-green); }
@@ -86,4 +88,4 @@
   }
   .entry.folded .kind { color: var(--vscode-charts-yellow, #cca700); }
   .entry.folded .fold-count { color: var(--vscode-charts-yellow, #cca700); font-weight: 700; }
-  .entry.folded .fold-hint { color: var(--vscode-descriptionForeground); font-size: 11px; }
+  .entry.folded .fold-hint { color: var(--vscode-descriptionForeground); font-size: 0.846rem; }

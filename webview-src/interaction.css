@@ -19,6 +19,8 @@
  *   先抄一版(就 20 行 )等稳定了再抽公共
  */
 
+:root { --pi-font-base: var(--vscode-font-size, 13px); }
+html { font-size: var(--pi-font-base); }
 * { box-sizing: border-box; }
 
 /* 继承链:html → body → #host → #list 都要 flex column
@@ -29,7 +31,7 @@ body {
   display: flex;
   flex-direction: column;
   font-family: var(--vscode-font-family);
-  font-size: 14px;
+  font-size: 1rem;
   color: var(--vscode-foreground);
   background: transparent;
 }
@@ -70,7 +72,7 @@ body {
   background: var(--vscode-editorWidget-background, rgba(128, 128, 128, .07));
   color: var(--vscode-foreground);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 1rem;
   cursor: pointer;
   opacity: .62;
   transition: opacity .12s, background .12s;
@@ -123,7 +125,7 @@ body {
 
 /* 题目(B25 实测:扩展会把富文本塞进 title 必须换行 + 保留格式 )*/
 .q-title {
-  font-size: 16px;
+  font-size: 1.231rem;
   font-weight: 600;
   line-height: 1.65;
   white-space: pre-wrap;
@@ -131,7 +133,7 @@ body {
   margin: 0 0 18px;
 }
 .q-message {
-  font-size: 13px;
+  font-size: 1rem;
   line-height: 1.6;
   opacity: .8;
   white-space: pre-wrap;
@@ -139,7 +141,7 @@ body {
   margin: -8px 0 16px;
 }
 .q-hint {
-  font-size: 12px;
+  font-size: 0.923rem;
   opacity: .6;
   margin: 10px 0 0;
 }
@@ -155,7 +157,7 @@ body {
   background: transparent;
   color: var(--vscode-foreground);
   font-family: inherit;
-  font-size: 14px;
+  font-size: 1.077rem;
   line-height: 1.5;
   text-align: left;
   white-space: pre-wrap;
@@ -186,7 +188,7 @@ body {
   background: var(--vscode-input-background);
   color: var(--vscode-input-foreground);
   font-family: var(--vscode-editor-font-family, monospace);
-  font-size: 13px;
+  font-size: 1rem;
   line-height: 1.5;
   resize: vertical;
   outline: none;
@@ -205,10 +207,10 @@ body {
 
 /* 历史页(只读 )*/
 .hist-row { display: flex; align-items: baseline; gap: 10px; margin-top: 4px; }
-.hist-tag { flex: 0 0 auto; font-size: 12px; color: var(--vscode-charts-green, #3fb950); }
+.hist-tag { flex: 0 0 auto; font-size: 0.923rem; color: var(--vscode-charts-green, #3fb950); }
 .hist-value {
   flex: 1 1 auto; min-width: 0;
-  font-size: 14px; font-weight: 600;
+  font-size: 1.077rem; font-weight: 600;
   white-space: pre-wrap; word-break: break-word;
 }
 
@@ -220,14 +222,14 @@ body {
   border-radius: 6px;
   background: var(--vscode-editorWidget-background, rgba(128, 128, 128, .07));
 }
-.qa-q { flex: 1 1 auto; min-width: 0; font-size: 13px; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.qa-a { flex: 0 1 auto; max-width: 40%; font-size: 13px; font-weight: 600; color: var(--vscode-charts-green, #3fb950); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qa-q { flex: 1 1 auto; min-width: 0; font-size: 1rem; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qa-a { flex: 0 1 auto; max-width: 40%; font-size: 1rem; font-weight: 600; color: var(--vscode-charts-green, #3fb950); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qa-a.missing { color: var(--vscode-charts-yellow, #d7a12c); }
 .qa-edit {
   flex: 0 0 auto; padding: 2px 9px;
   border: 1px solid var(--vscode-panel-border); border-radius: 5px;
   background: transparent; color: var(--vscode-foreground);
-  font-family: inherit; font-size: 12px; cursor: pointer;
+  font-family: inherit; font-size: 0.923rem; cursor: pointer;
 }
 .qa-edit:hover { background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, .2)); }
 
@@ -261,7 +263,7 @@ body {
   background: transparent;
   color: var(--vscode-input-foreground);
   font-family: inherit;
-  font-size: 14px;
+  font-size: 1.077rem;
   line-height: 1.45;
   /* resize: none 干掉右下角那个小黑拉手 (用户:“莫名其妙的小黑上下标”)*/
   resize: none;
@@ -297,7 +299,7 @@ body {
   background: transparent;
   color: var(--vscode-foreground);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 1rem;
   cursor: pointer;
   opacity: .88;
   transition: background .12s, opacity .12s, border-color .12s;
@@ -325,7 +327,7 @@ body {
 .send svg { width: 62%; height: 62%; }
 
 /* 提示 / 空态 */
-.info { padding: 20px 4px; opacity: .6; font-size: 13px; }
+.info { padding: 20px 4px; opacity: .6; font-size: 1rem; }
 
 /* 空态:什么都不显示 (用户:不要“待回答”那种闻儿 )
    面板打开时一定有题 真空的时候就是刚提交完 / 等下一题

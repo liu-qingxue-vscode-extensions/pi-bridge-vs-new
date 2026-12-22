@@ -10,6 +10,8 @@
       ④ 字号略微放大(编辑器区比侧栏宽 不用挤 )
    ===================================================================== */
 
+:root { --pi-font-base: var(--vscode-font-size, 13px); }
+html { font-size: var(--pi-font-base); }
 /* B35:右键菜单的样式必须带进来
    踩过(用户实测报的 ):
      没带进来 → .cm 菜单[没有定位]
@@ -26,7 +28,7 @@ body {
   flex-direction: column;
   height: 100vh;
   font-family: var(--vscode-font-family);
-  font-size: 13px;
+  font-size: 1rem;
   color: var(--vscode-foreground);
   background: transparent;
 }
@@ -48,7 +50,7 @@ body {
   background: transparent;
   color: var(--vscode-foreground);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 0.923rem;
   cursor: pointer;
 }
 #toolbar button:hover {
@@ -62,7 +64,7 @@ body {
   to { transform: rotate(360deg); }
 }
 #count {
-  font-size: 12px;
+  font-size: 0.923rem;
   opacity: .7;
   font-variant-numeric: tabular-nums;
 }
@@ -90,7 +92,7 @@ body {
   background: transparent;
   color: var(--vscode-descriptionForeground);
   font: inherit;
-  font-size: 12px;
+  font-size: 0.923rem;
   text-align: left;
   cursor: pointer;
 }
@@ -129,7 +131,7 @@ body {
   border-radius: 8px;
   background: var(--vscode-badge-background, rgba(128, 128, 128, .35));
   color: var(--vscode-badge-foreground, inherit);
-  font-size: 10px;
+  font-size: 0.769rem;
   line-height: 16px;
 }
 .sg-body { display: flex; flex-direction: column; }
@@ -153,7 +155,7 @@ body {
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 13px;
+  font-size: 1rem;
   text-align: left;
   cursor: pointer;
 }
@@ -222,7 +224,7 @@ body {
   flex: 1;
   display: grid;
   place-items: center;
-  font-size: 13px;
+  font-size: 1rem;
   color: var(--vscode-descriptionForeground);
   opacity: .8;
 }
@@ -239,7 +241,7 @@ body {
   background: var(--vscode-notifications-background, var(--vscode-editorWidget-background));
   color: var(--vscode-notifications-foreground, var(--vscode-foreground));
   border: 1px solid var(--vscode-panel-border, transparent);
-  font-size: 12px;
+  font-size: 0.923rem;
   opacity: 0;
   pointer-events: none;
   transition: opacity .18s ease, transform .18s ease;

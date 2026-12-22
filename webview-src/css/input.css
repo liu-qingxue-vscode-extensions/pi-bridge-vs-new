@@ -2,6 +2,8 @@
    由 scripts/split-css.mjs 从旧的 media/chat.css 切出(一次性重构)
    改这一块只需动本文件 */
 
+:root { --pi-font-base: var(--vscode-font-size, 13px); }
+html { font-size: var(--pi-font-base); }
 /* ===== 输入区:悬浮在底部(圆角 + 悬空 + 与消息流无缝)=====
    · 渐变遮罩:消息滚到框后面时自然淡出
    · pointer-events: none 只作用于遮罩层(不挡鼠标),框本身可交互 */
@@ -60,7 +62,7 @@
   align-items: center;          /* 垂直居中 */
   justify-content: center;      /* 水平居中 */
   pointer-events: auto;         /* #input-area 是 none → 这里恢复 */
-  font-size: 12px;
+  font-size: 0.923rem;
   line-height: 1.2;
   color: var(--vscode-descriptionForeground);
   user-select: text;            /* 路径要能选中复制 */
@@ -88,7 +90,7 @@
   background: transparent;
   color: var(--vscode-input-foreground);
   font-family: inherit;
-  font-size: var(--pi-input-font-size, var(--vscode-font-size, 13px));
+  font-size: var(--pi-input-font-size, var(--pi-font-base));
   line-height: 1.45;
   resize: none;
   outline: none;
@@ -159,7 +161,7 @@
     gap: 6px;
     padding: 3px 8px;
     border-radius: 4px;
-    font-size: 11px;
+    font-size: 0.846rem;
     opacity: .75;
     border: 1px dashed var(--vscode-charts-yellow, #d7a12c);
     background: color-mix(in srgb, var(--vscode-charts-yellow, #d7a12c) 8%, transparent);
@@ -176,7 +178,7 @@
     border: 1px solid currentColor;
     border-radius: 3px;
     padding: 0 4px;
-    font-size: 10px;
+    font-size: 0.769rem;
 }
 
 /* ===== 模型 / 思考深度(B23)=====
@@ -209,15 +211,15 @@
   border-radius: 3px;
   background: transparent;
   color: var(--vscode-menu-foreground, var(--vscode-foreground));
-  font-size: 12px;
+  font-size: 0.923rem;
   font-family: inherit;
   cursor: pointer;
   white-space: nowrap;
 }
 .picker-item:hover { background: var(--vscode-menu-selectionBackground, rgba(128,128,128,.22)); }
 .picker-item[data-current="true"] { color: var(--vscode-charts-blue, #4aa3df); }
-.picker-item .pk-sub { font-size: 10px; opacity: .62; }
-.picker-empty { padding: 6px 9px; font-size: 11px; opacity: .62; }
+.picker-item .pk-sub { font-size: 0.769rem; opacity: .62; }
+.picker-empty { padding: 6px 9px; font-size: 0.846rem; opacity: .62; }
 
 /* ===== 扩展交互(B25 回复桥)=====
    位置:输入区[内部](同 #queue-bar - 放外面会被 input-area 盖住 )
@@ -256,7 +258,7 @@
   border: 1px solid var(--vscode-charts-yellow, #d7a12c);
   border-radius: 6px;
   background: var(--vscode-editorWidget-background, rgba(128, 128, 128, .08));
-  font-size: 11px;
+  font-size: 0.846rem;
 }
 .hint-tag {
   flex: 0 0 auto;
@@ -279,7 +281,7 @@
   border-radius: 4px;
   background: transparent;
   color: var(--vscode-foreground);
-  font-size: 11px;
+  font-size: 0.846rem;
   font-family: inherit;
   cursor: pointer;
 }
@@ -322,7 +324,7 @@
   background: transparent;
   color: var(--vscode-foreground);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 0.923rem;
   text-align: left;
   cursor: pointer;
   width: 100%;
@@ -334,7 +336,7 @@
 .slash-name { flex: 0 0 auto; font-weight: 600; }
 .slash-src {
   flex: 0 0 auto;
-  font-size: 10px;
+  font-size: 0.769rem;
   padding: 0 4px;
   border-radius: 3px;
   border: 1px solid var(--vscode-panel-border);

@@ -2,6 +2,8 @@
    由 scripts/split-css.mjs 从旧的 media/chat.css 切出(一次性重构)
    改这一块只需动本文件 */
 
+:root { --pi-font-base: var(--vscode-font-size, 13px); }
+html { font-size: var(--pi-font-base); }
 /* ===== 可调参数(CSS 变量)=====
    这些是默认值;扩展会从 VS Code 设置生成覆盖(留空 = 用这里/主题变量)*/
 :root {
@@ -66,7 +68,7 @@ body {
   position: relative;        /* 给底部悬浮的输入区定位 */
   height: 100vh;
   font-family: var(--vscode-font-family);
-  font-size: var(--vscode-font-size);
+  font-size: 1rem;
   color: var(--vscode-editor-foreground);
   background: var(--vscode-sideBar-background);
 }

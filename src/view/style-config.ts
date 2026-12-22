@@ -37,6 +37,22 @@ export function readStyleVars(): Record<string, string> {
         if (typeof v === "string" && v.trim() !== "") vars[cssVar] = v.trim();
     };
 
+    // 字号：pi-bridge.font.* 都是“相对增减多少 px”
+    //   主字号 = VS Code 字号(--vscode-font-size) + main
+    //   其它分项 = 主字号 + 各自增减值
+    const fontCfg = vscode.workspace.getConfiguration("pi-bridge.font");
+    const delta = (key: string, fallback: number): number => {
+        const v = fontCfg.get<number>(key, fallback);
+        return typeof v === "number" && Number.isFinite(v) ? v : fallback;
+    };
+    const addPx = (base: string, d: number): string =>
+        d === 0 ? base : `calc(${base} ${d > 0 ? "+" : "-"} ${Math.abs(d)}px)`;
+    vars["--pi-font-base"] = addPx("var(--vscode-font-size, 13px)", delta("main", 0));
+    vars["--pi-input-font-size"] = addPx("var(--pi-font-base)", delta("input", 1));
+    vars["--pi-notice-font-size"] = addPx("var(--pi-font-base)", delta("notice", -1));
+    vars["--pi-settings-font"] = addPx("var(--pi-font-base)", delta("settings", -1));
+    vars["--pi-tool-font-size"] = addPx("var(--pi-font-base)", delta("tool", 0));
+
     // 外观
     num("bubbleWidth", "--pi-bubble-width", "%");
     num("bubbleRadius", "--pi-bubble-radius");
@@ -52,9 +68,8 @@ export function readStyleVars(): Record<string, string> {
     num("rightGap", "--pi-right-gap", "%");
     num("userMinWidth", "--pi-user-min-width", "%"); // 用户气泡的最小宽度(百分比 )
     num("userMaxWidth", "--pi-user-max-width", "%"); // 用户气泡的最大宽度(超过就换行 )
-    // 设置面板的字号(B24)- 面板里所有文字都跟着它缩放
+    // 设置面板的内边距(字号已统一迁到 pi-bridge.font.*)
     num("settingsPanelPadX", "--pi-settings-pad-x", "px");
-    num("settingsFontSize", "--pi-settings-font", "px");
     // 技能面板的字号(B25)
 
     // 居中内容列开关:布尔不能直接当 CSS 变量用 → 传一个特殊值,webview 收到后切换 CSS 类
@@ -109,7 +124,6 @@ export function readStyleVars(): Record<string, string> {
 
     // 输入框(行数类传空单位:只是数字,由 JS 读取后自己算像素)
     num("inputRadius", "--pi-input-radius");
-    num("inputFontSize", "--pi-input-font-size");
     raw("inputPadding", "--pi-input-padding");
     num("inputWidth", "--pi-input-width", "%");
     num("inputMinRows", "--pi-input-min-rows", "");
@@ -136,7 +150,6 @@ export function readStyleVars(): Record<string, string> {
     // 单位用 vh 而不是 %:面板的父元素高度由内容决定,百分数会解析失败
     //   (webview 里的 vh = 视图自身高度 正是我们要的“占视图多少”)
     num("noticePanelHeight", "--pi-notice-panel-height", "vh");
-    num("noticeFontSize", "--pi-notice-font-size");
     raw("noticeItemPadding", "--pi-notice-item-padding");
 
     // 气泡间距: 规则数组 → --pi-gap-turn + 25 个组合变量
@@ -165,11 +178,7 @@ export function readStyleVars(): Record<string, string> {
     raw("bgText", "--pi-bg-text");
     // B38:bash 工具块的[终端底色](默认纯黑 清空则跟随主题 )
     raw("bashBg", "--pi-bash-bg");
-    // 工具块字号(0 = 跟随正文字号 → 不注入变量, CSS 走 1em 回退)
-    const toolFont = cfg.get<number>("toolFontSize", 0);
-    if (typeof toolFont === "number" && Number.isFinite(toolFont) && toolFont > 0) {
-        vars["--pi-tool-font-size"] = `${toolFont}px`;
-    }
+    // 工具块字号已统一迁到 pi-bridge.font.tool
     // B38:工具折叠规则(一行字符串 → 前端自己解析)
     //   为什么用一个字符串而不是数组?→ CSS 变量只能装字符串,数组要转义,难写难调
     // B38:数组(VS Code 设置里是"添加项"UI )→ 用 ; 拼成 CSS 变量
@@ -220,7 +229,7 @@ export function styleVarsToCss(vars: Record<string, string>): string {
 /** 监听设置变化(返回取消订阅函数) */
 export function onStyleChange(handler: () => void): vscode.Disposable {
     return vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration("pi-bridge.style")) {
+        if (e.affectsConfiguration("pi-bridge.style") || e.affectsConfiguration("pi-bridge.font")) {
             handler();
         }
     });

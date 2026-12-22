@@ -2,6 +2,8 @@
    它是聊天流里的一个气泡,只放状态,按钮,批量操作.
    diff 和讨论在编辑器里的 Comment 中看,这里不重复渲染. */
 
+:root { --pi-font-base: var(--vscode-font-size, 13px); }
+html { font-size: var(--pi-font-base); }
 .bubble.proposal {
     border: 1px solid var(--vscode-focusBorder, #7b68c9);
     background: var(--vscode-editorWidget-background, #252526);
@@ -9,7 +11,7 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    font-size: 12px;
+    font-size: 0.923rem;
 }
 
 .pp-head {
@@ -23,7 +25,7 @@
 }
 
 .pp-count {
-    font-size: 11px;
+    font-size: 0.846rem;
     opacity: 0.7;
 }
 
@@ -42,7 +44,7 @@
 
 .pp-file {
     font-family: var(--vscode-editor-font-family, monospace);
-    font-size: 11px;
+    font-size: 0.846rem;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -50,7 +52,7 @@
 }
 
 .pp-status {
-    font-size: 11px;
+    font-size: 0.846rem;
     padding: 0 6px;
     border-radius: 3px;
     white-space: nowrap;
@@ -76,7 +78,7 @@
     border: none;
     border-radius: 3px;
     padding: 1px 8px;
-    font-size: 11px;
+    font-size: 0.846rem;
     cursor: pointer;
 }
 
@@ -102,7 +104,7 @@
     border: none;
     border-radius: 3px;
     padding: 3px 10px;
-    font-size: 11px;
+    font-size: 0.846rem;
     cursor: pointer;
     background: var(--vscode-button-secondaryBackground, #3a3d41);
     color: var(--vscode-button-secondaryForeground, #fff);
@@ -117,7 +119,7 @@
     align-items: center;
     gap: 4px;
     margin-left: auto;
-    font-size: 11px;
+    font-size: 0.846rem;
     cursor: pointer;
     user-select: none;
 }

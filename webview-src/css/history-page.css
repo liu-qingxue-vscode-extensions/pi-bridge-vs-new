@@ -1,5 +1,7 @@
 /* B47:完整历史面板的专属样式(聊天页没有这些 ) */
 
+:root { --pi-font-base: var(--vscode-font-size, 13px); }
+html { font-size: var(--pi-font-base); }
 /* 隐藏占位:给 dom.ts 的 needEl 一个交代 但绝不占地方不显示
    双保险:HTML 上也有 hidden 属性(防 CSS 加载前的闪烁 见 history.html)*/
 .history-page .hidden-stubs {
@@ -30,7 +32,7 @@
   align-items: baseline;
   gap: 8px;
   padding: 6px 12px;
-  font-size: 12px;
+  font-size: 0.923rem;
   background: var(--vscode-editorWidget-background, rgba(128, 128, 128, .12));
   border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, .3));
 }

@@ -1,6 +1,8 @@
 /* ===== 通用右键菜单(B21)=====
    自绘而不是用原生 - webview 的原生菜单是浏览器的(刷新/检查元素 )与业务无关
    定位用 position:fixed + clientX/clientY (viewport 坐标 不受滚动影响 )*/
+:root { --pi-font-base: var(--vscode-font-size, 13px); }
+html { font-size: var(--pi-font-base); }
 .ctx-menu {
   position: fixed;
   z-index: 3000;              /* 盖过面板 / 通知 / 气泡 */
@@ -23,7 +25,7 @@
   border-radius: 3px;
   background: transparent;
   color: var(--vscode-menu-foreground, var(--vscode-foreground));
-  font-size: 12px;
+  font-size: 0.923rem;
   font-family: inherit;
   cursor: pointer;
   white-space: nowrap;
