@@ -123,5 +123,11 @@ export type ChatPatch =
         kind: "notice";
         uiNotice: UiNotice;
     }
+    | {
+        /** 扩展 setStatus 状态更新（key 首次出现时按到达顺序注册） */
+        kind: "extStatus";
+        key: string;
+        text: string | null;
+    }
     | { kind: "noticeRemove"; id: number }
     ;

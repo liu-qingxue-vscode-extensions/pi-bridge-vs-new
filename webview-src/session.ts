@@ -26,6 +26,8 @@ const emptyEl = needEl("empty");
 const countEl = needEl("count");
 const refreshBtn = needEl("refresh") as HTMLButtonElement;
 const newBtn = needEl("new") as HTMLButtonElement;
+const multiBtn = needEl("multi") as HTMLButtonElement;
+const selectAllBtn = needEl("select-all") as HTMLButtonElement;
 const toastEl = needEl("toast");
 
 /** 当前列表(宿主推来的 )*/
@@ -34,6 +36,9 @@ let sessions: SessionInfo[] = [];
 let currentCwd = "";
 /** B43:空列表时的说明(宿主给 分清"真没有会话"和"目录找不到 / 被 scope 过滤")*/
 let emptyHint = "";
+/** 多选模式（只选择，暂不附加批量动作） */
+let multiMode = false;
+const selectedPaths = new Set<string>();
 
 // ── toast ──
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -59,7 +64,35 @@ const openGroups = new Set<string>();
 
 // ── 渲染 ──
 
+function selectableSessions(): SessionInfo[] {
+    return sessions.filter((s) => !s.broken);
+}
+
+function refreshSelectAllButton(): void {
+    selectAllBtn.style.display = multiMode ? "" : "none";
+    const selectable = selectableSessions();
+    const allSelected = selectable.length > 0 && selectable.every((s) => selectedPaths.has(s.path));
+    selectAllBtn.textContent = allSelected ? "全不选" : "全选";
+    selectAllBtn.disabled = selectable.length === 0;
+}
+
+function syncRowSelectionDom(): void {
+    for (const row of Array.from(listEl.querySelectorAll<HTMLElement>(".session-item"))) {
+        const path = row.dataset.path ?? "";
+        const on = multiMode && selectedPaths.has(path);
+        row.classList.toggle("selected", on);
+        const cb = row.querySelector<HTMLInputElement>(".si-check");
+        if (cb) cb.checked = on;
+    }
+    refreshSelectAllButton();
+}
+
 function render(): void {
+    // 列表更新后清掉已经不存在的选中项
+    const exist = new Set(sessions.filter((s) => !s.broken).map((s) => s.path));
+    for (const p of Array.from(selectedPaths)) {
+        if (!exist.has(p)) selectedPaths.delete(p);
+    }
     listEl.innerHTML = "";
     emptyEl.style.display = sessions.length ? "none" : "";
     if (!sessions.length) {
@@ -87,6 +120,7 @@ function render(): void {
     });
 
     for (const key of keys) listEl.appendChild(buildGroup(key, groups.get(key)!));
+    refreshSelectAllButton();
 }
 
 /** 造一个分组(标题 + 里面的会话树 )*/
@@ -134,10 +168,12 @@ function buildGroup(key: string, items: SessionInfo[]): HTMLElement {
 }
 
 /** 造一行会话 */
-function buildRow(s: SessionInfo, depth: number, cwd: string): HTMLButtonElement {
-    const row = document.createElement("button");
+function buildRow(s: SessionInfo, depth: number, cwd: string): HTMLElement {
+    const row = document.createElement("div");
     row.className = "session-item";
     row.dataset.path = s.path;
+    row.setAttribute("role", "button");
+    row.tabIndex = 0;
 
     // 缩进用 paddingLeft 不用 marginLeft
     //   (margin 会把元素推出父容器 → 出横向滚动条 用户报过 )
@@ -151,7 +187,7 @@ function buildRow(s: SessionInfo, depth: number, cwd: string): HTMLButtonElement
     // 异常文件:标红 + 显示原因 + [不可点](防切过去出错 )
     if (s.broken) {
         row.classList.add("broken");
-        row.disabled = true;
+        row.setAttribute("aria-disabled", "true");
         const warn = document.createElement("span");
         warn.className = "si-warn";
         warn.textContent = "⚠";
@@ -161,9 +197,32 @@ function buildRow(s: SessionInfo, depth: number, cwd: string): HTMLButtonElement
         const f = document.createElement("span");
         f.className = "si-id";
         f.textContent = s.id.slice(0, 12);
+        if (multiMode) {
+            const cb = document.createElement("input");
+            cb.type = "checkbox";
+            cb.className = "si-check";
+            cb.disabled = true;
+            row.appendChild(cb);
+        }
         row.append(warn, why, f);
         row.title = `${s.broken}\n${s.path}`;
         return row;
+    }
+
+    if (multiMode) {
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.className = "si-check";
+        cb.checked = selectedPaths.has(s.path);
+        cb.title = "选中这条会话";
+        cb.addEventListener("click", (ev) => ev.stopPropagation());
+        cb.addEventListener("change", () => {
+            if (cb.checked) selectedPaths.add(s.path);
+            else selectedPaths.delete(s.path);
+            syncRowSelectionDom();
+        });
+        row.appendChild(cb);
+        row.classList.toggle("selected", selectedPaths.has(s.path));
     }
 
     // 名字 → 轮次 → 时间(用户定的顺序 )
@@ -189,12 +248,48 @@ function buildRow(s: SessionInfo, depth: number, cwd: string): HTMLButtonElement
         `创建:${fmtTime(s.createdAt)}\n${s.path}`;
 
     row.addEventListener("click", () => {
+        if (multiMode) {
+            if (selectedPaths.has(s.path)) selectedPaths.delete(s.path);
+            else selectedPaths.add(s.path);
+            syncRowSelectionDom();
+            return;
+        }
         // 切会话 面板[不收起](这里不是弹层 留着方便连着切 )
         post({ kind: "switchSession", path: s.path, cwd });
         toast(`已切换到:${s.name || s.id.slice(0, 8)}`);
     });
 
     row.addEventListener("contextmenu", (ev) => {
+        const batch =
+            multiMode && selectedPaths.size > 0
+                ? sessions.filter((x) => !x.broken && selectedPaths.has(x.path))
+                : [];
+        if (batch.length > 0) {
+            const paths = batch.map((x) => x.path);
+            showContextMenu(ev, [
+                {
+                    label: `导出选中会话 (${batch.length})...`,
+                    onClick: () => post({ kind: "exportSessions", paths }),
+                },
+                {
+                    label: "导入会话...",
+                    onClick: () => post({ kind: "importSession" }),
+                },
+                {
+                    label: `复制选中路径 (${batch.length})`,
+                    onClick: () => {
+                        void navigator.clipboard.writeText(paths.join("\n"));
+                        toast(`已复制 ${batch.length} 条路径`);
+                    },
+                },
+                {
+                    label: `删除选中会话 (${batch.length})`,
+                    danger: true,
+                    onClick: () => post({ kind: "deleteSessions", paths }),
+                },
+            ]);
+            return;
+        }
         showContextMenu(ev, [
             {
                 label: "导出会话...",
@@ -234,6 +329,23 @@ refreshBtn.addEventListener("click", () => {
 newBtn.addEventListener("click", () => {
     post({ kind: "newSession" });
     toast("已请求新建会话(发第一条消息才落盘 )");
+});
+
+multiBtn.addEventListener("click", () => {
+    multiMode = !multiMode;
+    if (!multiMode) selectedPaths.clear();
+    multiBtn.dataset.active = multiMode ? "true" : "false";
+    multiBtn.textContent = multiMode ? "退出多选" : "多选";
+    multiBtn.title = multiMode ? "退出多选模式" : "进入多选模式";
+    render();
+});
+
+selectAllBtn.addEventListener("click", () => {
+    const selectable = selectableSessions();
+    const allSelected = selectable.length > 0 && selectable.every((s) => selectedPaths.has(s.path));
+    if (allSelected) selectedPaths.clear();
+    else for (const s of selectable) selectedPaths.add(s.path);
+    syncRowSelectionDom();
 });
 
 // ── 宿主 → 前端 ──

@@ -31,6 +31,9 @@ export const sendBtn = needEl("send");
 export const footModel = needEl("foot-model");
 export const footCwd = needEl("foot-cwd");
 export const inputAreaEl = needEl("input-area");
+// 输入区状态栏（扩展 setStatus）
+export const extStatusSlots = needEl("ext-status-slots");
+export const extStatusMore = needEl("ext-status-more") as HTMLButtonElement;
 // ── 顶部 ──
 /** 重启 pi 按钮(应用最新启动参数 )*/
 export const btnReload = needEl("btn-reload");

@@ -97,8 +97,12 @@ export interface SessionActions {
     branch(opts: { isFork: boolean; userIndex?: number }): Promise<void>;
     /** 删除会话文件(先 trash 回落 unlink 二次确认 )*/
     remove(sessionPath: string, name?: string): Promise<void>;
+    /** 批量删除选中会话（一次确认） */
+    removeMany(paths: string[]): Promise<void>;
     /** 导出(jsonl 任意会话 html 只限当前会话 )*/
     exportOne(sessionPath: string, name?: string): Promise<void>;
+    /** 批量导出选中会话（JSONL 到目录） */
+    exportMany(paths: string[]): Promise<void>;
     /** 导入外部 .jsonl(校验后放进当前 cwd 的会话目录 )*/
     importOne(): Promise<void>;
 }
@@ -180,55 +184,68 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
      *   → 所以我们[不刷新会话列表](文件还没建,列表里本来就不该有 )
      *     它会在你发第一句话之后,下次刷新时才出现
      */
+    /** 执行“进入空会话”核心逻辑；返回是否成功进入 */
+    const enterEmptyCore = async (): Promise<boolean> => {
+        try {
+            // pi 没启动: 新建 = 清空预览/归属即可(启动时本来就是新会话)
+            //   不拉起 pi → 也避免空会话 session_start 注入被清掉/错位
+            if (!pi.isStarted()) {
+                deps.clearCurrent();
+                chatState.reset();
+                chatState.clearNotices();
+                deps.postChat("noticesCleared", true);
+                deps.postChat("snapshot", chatState.snapshot());
+                void deps.pushTitle("");
+                log.info("新建会话完成(pi 未启动, 保持懒启动)");
+                return true;
+            }
+
+            const r = (await pi.send({ type: "new_session" })) as {
+                success?: boolean;
+                error?: string;
+                data?: { cancelled?: boolean };
+            };
+            log.info(
+                `新建会话:success=${r.success} cancelled=${r.data?.cancelled}` +
+                    (r.error ? ` error=${r.error}` : ""),
+            );
+            if (!r.success || r.data?.cancelled) {
+                void vscode.window.showErrorMessage(`新建会话未成功:${r.error ?? "已取消"}`);
+                return false;
+            }
+
+            // 新会话 = 界面不再对应旧文件, 之前点开但未生效的会话参数也作废
+            deps.clearCurrent();
+            // 清空旧界面 + 从 pi 当前上下文重放(新会话可能已有扩展在
+            //   session_start 注入的 custom_message → 不能直接清空丢掉)
+            chatState.reset();
+            chatState.clearNotices();
+            await deps.replay();
+            deps.postChat("noticesCleared", true);
+            deps.postChat("snapshot", chatState.snapshot());
+            // 标题更新:新会话还没名字
+            void deps.pushTitle("");
+            log.info("新建会话完成(文件将在首条消息时创建 )");
+            return true;
+        } catch (err) {
+            log.error(`新建会话失败: ${toErrorMessage(err)}`);
+            void vscode.window.showErrorMessage(`新建会话失败:${toErrorMessage(err)}`);
+            return false;
+        }
+    };
+
     const newSession = async (): Promise<void> => {
         await deps.runtime.guard("newSession", async () => {
             // B35:绘画面板「点了就关」
             deps.closePanelAfterAction();
-            try {
-                // pi 没启动: 新建 = 清空预览/归属即可(启动时本来就是新会话)
-                //   不拉起 pi → 也避免空会话 session_start 注入被清掉/错位
-                if (!pi.isStarted()) {
-                    deps.clearCurrent();
-                    chatState.reset();
-                    chatState.clearNotices();
-                    deps.postChat("noticesCleared", true);
-                    deps.postChat("snapshot", chatState.snapshot());
-                    void deps.pushTitle("");
-                    log.info("新建会话完成(pi 未启动, 保持懒启动)");
-                    return;
-                }
-
-                const r = (await pi.send({ type: "new_session" })) as {
-                    success?: boolean;
-                    error?: string;
-                    data?: { cancelled?: boolean };
-                };
-                log.info(
-                    `新建会话:success=${r.success} cancelled=${r.data?.cancelled}` +
-                    (r.error ? ` error=${r.error}` : ""),
-                );
-                if (!r.success || r.data?.cancelled) {
-                    void vscode.window.showErrorMessage(`新建会话未成功:${r.error ?? "已取消"}`);
-                    return;
-                }
-
-                // 新会话 = 界面不再对应旧文件, 之前点开但未生效的会话参数也作废
-                deps.clearCurrent();
-                // 清空旧界面 + 从 pi 当前上下文重放(新会话可能已有扩展在
-                //   session_start 注入的 custom_message → 不能直接清空丢掉)
-                chatState.reset();
-                chatState.clearNotices();
-                await deps.replay();
-                deps.postChat("noticesCleared", true);
-                deps.postChat("snapshot", chatState.snapshot());
-                // 标题更新:新会话还没名字
-                void deps.pushTitle("");
-                log.info("新建会话完成(文件将在首条消息时创建 )");
-            } catch (err) {
-                log.error(`新建会话失败: ${toErrorMessage(err)}`);
-                void vscode.window.showErrorMessage(`新建会话失败:${toErrorMessage(err)}`);
-            }
+            await enterEmptyCore();
         });
+    };
+
+    /** 删除当前会话前用的“先进入空会话”；返回是否成功（失败则不要继续删） */
+    const enterEmptySession = async (): Promise<boolean> => {
+        const outcome = await deps.runtime.guard("newSession", enterEmptyCore);
+        return outcome.status === "done" && outcome.value === true;
     };
 
     /** 给[当前会话]改名(点按钮行中间的标题区 )*/
@@ -381,8 +398,26 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
         });
     };
 
-    const remove = createSessionRemove({ pi, list });
-    const { exportOne, importOne } = createSessionTransfer({ pi, list });
+    const { removeOne: remove, removeMany } = createSessionRemove({
+        pi,
+        list,
+        getCurrentSession: async () => {
+            const shown = sessionStore.getRenderedFile();
+            if (shown) return shown;
+            if (!pi.isStarted()) return null;
+            try {
+                const st = (await pi.send({ type: "get_state" })) as {
+                    data?: { sessionFile?: unknown };
+                };
+                const cur = st?.data?.sessionFile;
+                return typeof cur === "string" && cur ? cur : null;
+            } catch {
+                return null;
+            }
+        },
+        enterEmptySession,
+    });
+    const { exportOne, exportMany, importOne } = createSessionTransfer({ pi, list });
 
     return {
         open,
@@ -393,7 +428,9 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
         switchTo,
         branch,
         remove,
+        removeMany,
         exportOne,
+        exportMany,
         importOne,
     };
 }

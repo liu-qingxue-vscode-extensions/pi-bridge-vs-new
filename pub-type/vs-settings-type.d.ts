@@ -34,6 +34,9 @@ export interface SettingTypeMap {
   "pi-bridge.debug.enabled": boolean;
   "pi-bridge.debug.collapse": string[];
   "pi-bridge.debug.bufferSize": string;
+  "pi-bridge.status.itemCount": number;
+  "pi-bridge.status.blacklist": string[];
+  "pi-bridge.status.itemWidth": number;
   "pi-bridge.font.main": number;
   "pi-bridge.font.input": number;
   "pi-bridge.font.notice": number;
@@ -107,6 +110,9 @@ export interface SettingDefaultMap {
   "pi-bridge.debug.enabled": true;
   "pi-bridge.debug.collapse": [];
   "pi-bridge.debug.bufferSize": "500";
+  "pi-bridge.status.itemCount": 4;
+  "pi-bridge.status.blacklist": [];
+  "pi-bridge.status.itemWidth": 112;
   "pi-bridge.font.main": 0;
   "pi-bridge.font.input": 1;
   "pi-bridge.font.notice": -1;

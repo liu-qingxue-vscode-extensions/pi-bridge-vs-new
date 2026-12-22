@@ -4,9 +4,9 @@
 
 :root { --pi-font-base: var(--vscode-font-size, 13px); }
 html { font-size: var(--pi-font-base); }
-/* ===== 顶部区域(手机式三层:容器 / 统计栏 / 通知列表)=====
-   收起时只有 #status-bar 露在外面(= 原来的样子 没有按钮 )
-   展开时容器从上方撑开,列表从下方滑出 → 统计栏自然落到第 2 行
+/* ===== 顶部区域(手机式:状态行 / 按钮行 / 通知工具栏 / 通知列表)=====
+   收起时只有状态行 + 按钮行；
+   展开时通知工具栏在按钮行下方展开（状态行、按钮行不移动）
    它是 absolute + 不透明底色 → [盖住]对话区(不推挤 不会跳动 )*/
 #top-area {
   position: absolute;
@@ -25,7 +25,7 @@ html { font-size: var(--pi-font-base); }
   box-shadow: 0 8px 22px rgba(0, 0, 0, .32);
 }
 
-/* 第 1 行:按钮容器(只在展开时存在 → ⚙ 日常碰不到 )*/
+/* 通知工具栏（展开时在按钮行下方出现；收起时高度为 0）*/
 #notice-toolbar {
   height: var(--pi-topbar-height);
   display: flex;

@@ -355,6 +355,16 @@ export function toChatPatch(piEvent: PiAllEvent, post: (msg: BackendMessage) => 
          * (需要[回复]的 select / confirm / input / editor 走交互面板, 不进 ChatPatch)
          */
         case "extension_ui_request": {
+            if (piEvent.method === "setStatus") {
+                const keyRaw = Object.getOwnPropertyDescriptor(piEvent, "statusKey")?.value;
+                const key = typeof keyRaw === "string" ? keyRaw.trim() : "";
+                if (!key) return;
+                const textRaw = Object.getOwnPropertyDescriptor(piEvent, "statusText")?.value;
+                // undefined / null / 空串（ST 也会走这里）= 清空该状态
+                const text = typeof textRaw === "string" && textRaw.length > 0 ? textRaw : null;
+                patchPost({ kind: "extStatus", key, text });
+                return;
+            }
             if (piEvent.method !== "notify") return;
             const text = piEvent.message.trim();
             if (!text) return;

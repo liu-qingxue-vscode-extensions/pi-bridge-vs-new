@@ -27,7 +27,7 @@ import { currentAgentDir } from "./paths.js";
  *   → 所以我们[多试几个候选]:trash → gio trash → unlink
  *
  * [注意]
- *   · 调用方必须先做[当前会话保护]和[二次确认](本函数不做 )
+ *   · 调用方必须先做二次确认；当前会话要先进入空会话再删(本函数不做 )
  *   · 返回 method 让调用方能[如实告知]到底发生了什么
  */
 export async function deleteSessionFile(

@@ -118,6 +118,7 @@ export function activate(context: vscode.ExtensionContext) {
     });
     const settingsActions = createSettingsActions({
         postSettings,
+        postPanel: (kind, payload) => settingsPanel.post(kind, payload),
         showPanel: () => panelSwitch.show("settings", true),
         onSessionDirChanged: () => sessions.refreshRoot(),
     });
@@ -322,7 +323,12 @@ export function activate(context: vscode.ExtensionContext) {
             if (e.affectsConfiguration("pi-bridge.skills") && skillsPanel.isOpen()) {
                 void skillsActions.refresh();
             }
-            if ((e.affectsConfiguration("pi-bridge.style") || e.affectsConfiguration("pi-bridge.font")) && settingsPanel.isOpen()) {
+            if (
+                (e.affectsConfiguration("pi-bridge.style") ||
+                    e.affectsConfiguration("pi-bridge.font") ||
+                    e.affectsConfiguration("pi-bridge.status")) &&
+                settingsPanel.isOpen()
+            ) {
                 settingsPanel.refreshStyle();
             }
             // 历史渲染模式开关变了 → 按新模式重画当前会话
@@ -336,6 +342,9 @@ export function activate(context: vscode.ExtensionContext) {
         //   (DOM / 输入框草稿 / 滚动位置 / 折叠状态 全部保留在后台)
         vscode.window.registerWebviewViewProvider(chat.chatViewId, chat, {
             webviewOptions: { retainContextWhenHidden: true },
+        }),
+        vscode.commands.registerCommand("pi-bridge.focusInput", () => {
+            chat.focusInput();
         }),
         vscode.commands.registerCommand("pi-bridge.showDebug", () => {
             // 只打开面板(显示已缓冲的事件)

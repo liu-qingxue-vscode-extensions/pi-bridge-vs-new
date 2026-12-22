@@ -33,6 +33,8 @@ const settingsPath = needEl("settings-path");
 
 /** 内存里的编辑缓冲区(只有[改过]的项才进来 )*/
 const dirty = new Map<string, unknown>();
+/** 分组展开状态（保存/重读重画时保留，默认收起）；key = 从顶层到当前的标题路径 */
+const collapsedState = new Map<string, boolean>();
 /** 原始值快照(用来判断"改回了原样"就不用提交了 )*/
 let original = new Map<string, unknown>();
 let bodyBuilt = false;
@@ -41,6 +43,11 @@ function isEditing(): boolean {
     // B35:独立面板[没有收起状态]开着就是编辑态
     //   (原来靠 settingsPanel 上的 .collapsed 类判断 )
     return true;
+}
+
+function syncSaveButton(): void {
+    settingsSave.disabled = dirty.size === 0;
+    settingsSave.textContent = dirty.size ? `保存 (${dirty.size})` : "保存";
 }
 
 function markDirty(key: string, value: unknown, row: HTMLElement): void {
@@ -53,14 +60,27 @@ function markDirty(key: string, value: unknown, row: HTMLElement): void {
         dirty.set(key, value);
         row.dataset.dirty = "true";
     }
-    settingsSave.disabled = dirty.size === 0;
-    settingsSave.textContent = dirty.size ? `保存 (${dirty.size})` : "保存";
+    syncSaveButton();
+}
+
+/** 只保存了 VS Code 设置时的回执：把对应项标为已保存，不整页重画 */
+function applySavedKeys(keys: string[]): void {
+    for (const key of keys) {
+        if (!dirty.has(key)) continue;
+        original.set(key, dirty.get(key));
+        dirty.delete(key);
+        const rows = Array.from(settingsBody.querySelectorAll<HTMLElement>(".s-item"));
+        const row = rows.find((r) => r.dataset.key === key);
+        if (row) row.dataset.dirty = "false";
+    }
+    syncSaveButton();
 }
 
 /** 建一行「标签 + 控件」*/
 function buildRow(f: FieldView): HTMLElement {
     const row = document.createElement("div");
     row.className = "s-item";
+    row.dataset.key = f.key;
     row.dataset.dirty = "false";
 
     const labelBox = document.createElement("div");
@@ -290,8 +310,7 @@ function buildRow(f: FieldView): HTMLElement {
                 row.dataset.invalid = "true";
                 dirty.delete(f.key);
                 row.dataset.dirty = "false";
-                settingsSave.disabled = dirty.size === 0;
-                settingsSave.textContent = dirty.size ? `保存 (${dirty.size})` : "保存";
+                syncSaveButton();
             }
         });
         ctl.appendChild(ta);
@@ -349,25 +368,29 @@ export function renderSettings(p: {
     path: string;
     groups: SettingGroup[];
 }): void {
+    const prevScroll = settingsBody.scrollTop;
     settingsPath.textContent = p.path;
     settingsPath.title = p.path;
     dirty.clear();
     original = new Map();
-    settingsSave.disabled = true;
-    settingsSave.textContent = "保存";
+    syncSaveButton();
+    settingsSave.title = "保存 (Ctrl+S)";
     settingsBody.textContent = "";
 
     /** 递归建一个分组(组标题 + 组体[字段行 + 子分组]) */
-    const addGroup = (g: SettingGroup, depth: number, parent: HTMLElement): void => {
+    const addGroup = (g: SettingGroup, depth: number, parent: HTMLElement, prefix: string): void => {
+        const key = prefix ? `${prefix}/${g.title}` : g.title;
         const t = document.createElement("div");
         t.className = depth === 0 ? "sg-title" : "sg-title sg-nested";
         // 标题和本组字段行使用同一套缩进（每深一层多 14px）
         if (depth > 0) t.style.paddingLeft = `${12 + depth * 14}px`;
         t.textContent = g.title;
-        t.dataset.collapsed = "true"; // 默认收起(含嵌套子分类)
+        // 保存后重推设置会整页重画：保留用户之前的展开/收起状态
+        const collapsed = collapsedState.get(key) ?? true;
+        t.dataset.collapsed = collapsed ? "true" : "false";
 
         const body = document.createElement("div");
-        body.className = "sg-body collapsed";
+        body.className = collapsed ? "sg-body collapsed" : "sg-body";
         parent.appendChild(t);
         parent.appendChild(body);
 
@@ -375,6 +398,7 @@ export function renderSettings(p: {
             const nowCollapsed = t.dataset.collapsed !== "true";
             t.dataset.collapsed = nowCollapsed ? "true" : "false";
             body.classList.toggle("collapsed", nowCollapsed);
+            collapsedState.set(key, nowCollapsed);
         });
 
         for (const f of g.items ?? []) {
@@ -383,10 +407,11 @@ export function renderSettings(p: {
             if (depth > 0) row.style.paddingLeft = `${12 + depth * 14}px`;
             body.appendChild(row);
         }
-        for (const child of g.children ?? []) addGroup(child, depth + 1, body);
+        for (const child of g.children ?? []) addGroup(child, depth + 1, body, key);
     };
 
-    for (const g of p.groups) addGroup(g, 0, settingsBody);
+    for (const g of p.groups) addGroup(g, 0, settingsBody, "");
+    settingsBody.scrollTop = prevScroll;
     bodyBuilt = true;
 }
 
@@ -424,21 +449,32 @@ export function refreshSettings(): void {
  *   面板本身就是个 tab 关它用 VS Code 自己的叉 不需要面板里再放一个
  */
 export function bindSettingsPanel(): void {
+    settingsSave.title = "保存 (Ctrl+S)";
+
+    const submitSave = (): void => {
+        if (!dirty.size) return;
+        const values: Record<string, unknown> = {};
+        for (const [k, v] of dirty) values[k] = v;
+        post({ kind: "saveSettings", values });
+    };
+
     // 重新读取:丢弃本地位改动 + 重新拉一份
     settingsReload.addEventListener("click", () => {
         dirty.clear();
-        settingsSave.disabled = true;
-        settingsSave.textContent = "保存";
+        syncSaveButton();
         refreshSettings();
     });
 
     // 保存:把[改过的]项一次性交给宿主
     //   (宿主自己读-改-写 settings.json 只改我们关心的字段 )
-    settingsSave.addEventListener("click", () => {
-        if (!dirty.size) return;
-        const values: Record<string, unknown> = {};
-        for (const [k, v] of dirty) values[k] = v;
-        post({ kind: "saveSettings", values });
+    settingsSave.addEventListener("click", submitSave);
+
+    // Ctrl+S / Cmd+S 保存（阻止浏览器/VS Code 默认保存网页行为）
+    document.addEventListener("keydown", (e) => {
+        if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "s") return;
+        e.preventDefault();
+        if (e.repeat) return;
+        submitSave();
     });
 
     // B35:告诉宿主“我准备好了”→ 请推数据
@@ -463,6 +499,10 @@ window.addEventListener("message", (e: MessageEvent) => {
     // ① 宿主推来的[设置内容](路径 + 分组 )→ 整页重画
     if (msg?.kind === "settings") {
         renderSettings(msg.payload);
+        return;
+    }
+    if (msg?.kind === "settingsSaved") {
+        applySavedKeys(msg.payload.keys.filter((x): x is string => typeof x === "string"));
         return;
     }
     // ② 宿主推来的[整份样式变量]

@@ -32,7 +32,8 @@ export function createSettingsPoster(deps: {
 
     const piGroups: SettingGroup[] = SETTINGS_GROUPS.map((g) => ({
         title: g.title,
-        items: g.items.map((f) => {
+        // VS Code 设置统一只在下面是「VS Code」分组里展示，避免重复
+        items: g.items.filter((f) => f.scope !== "vscode" && !f.key.startsWith("pi-bridge.")).map((f) => {
             // 动态注入选项(B24 用户要求:这些字段改成“有限字段”下拉 )
             let options = f.options;
             if (f.key === "defaultModel") {

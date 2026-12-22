@@ -6,6 +6,7 @@
  *   (转圈本身就表示"正在跑",点击它天然对应"中断" )
  */
 import { setCodeAutoFit } from "./code-fit.js";
+import { setStatusBlacklist, setStatusItemCount } from "./ext-status.js";
 import { inputEl, sendBtn, messagesEl, inputAreaEl, footCwd, btnReload } from "./dom.js";
 import { ui } from "./state.js";
 import { cssNum, lineHeightOf, shortenPath } from "./format.js";
@@ -264,6 +265,18 @@ export function applyStyleVars(vars: StyleVars): void {
     ui.defaultThinkCollapsed = vars["--pi-think-collapsed"] === "on";
     ui.defaultToolCollapsed = vars["--pi-tool-collapsed"] === "on";
     ui.showTokenSummary = vars["--pi-show-token-summary"] !== "off";
+    const rawStatusItems = Number(vars["--pi-status-items"]);
+    setStatusItemCount(Number.isFinite(rawStatusItems) && rawStatusItems > 0 ? rawStatusItems : 4);
+    let statusBlacklist: string[] = [];
+    try {
+        const parsed: unknown = JSON.parse(vars["--pi-status-blacklist"] ?? "[]");
+        if (Array.isArray(parsed)) {
+            statusBlacklist = parsed.filter((x): x is string => typeof x === "string");
+        }
+    } catch {
+        statusBlacklist = [];
+    }
+    setStatusBlacklist(statusBlacklist);
     ui.noticeAutoOpen = vars["--pi-notice-auto-open"] === "on";
     // B41:代码过宽自动缩放(默认开 只有显式 "0" 才关)
     setCodeAutoFit(vars["--pi-code-autofit"] !== "0");

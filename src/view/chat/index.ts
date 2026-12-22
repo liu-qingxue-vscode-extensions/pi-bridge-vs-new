@@ -29,6 +29,9 @@ const log = createVSLogger("chat");
 export class Chat implements vscode.WebviewViewProvider, vscode.Disposable {
     readonly chatViewId = "pi-bridge.chatView";
     private view: vscode.WebviewView | undefined;
+    /** webview 是否已经握手 ready（没 ready 时 post 会丢，需要 pendingFocus 补发） */
+    private webviewReady = false;
+    private pendingFocus = false;
     private readonly styleSub: vscode.Disposable;
 
     /** 前端消息的出口(由上层注入; 未注入时只记 debug 日志) */
@@ -51,6 +54,7 @@ export class Chat implements vscode.WebviewViewProvider, vscode.Disposable {
 
     resolveWebviewView(webviewView: vscode.WebviewView): void {
         this.view = webviewView;
+        this.webviewReady = false;
         const webview = webviewView.webview;
 
         webview.options = {
@@ -85,6 +89,11 @@ export class Chat implements vscode.WebviewViewProvider, vscode.Disposable {
                     this.post("modelPrices", getModelPricesObject());
                     // 首屏数据的其余部分(快照等)由上层注入的 onReady 决定
                     this.onReady?.();
+                    this.webviewReady = true;
+                    if (this.pendingFocus) {
+                        this.pendingFocus = false;
+                        this.post("focusInput", null);
+                    }
                     return;
 
                 case "getTheme":
@@ -124,10 +133,20 @@ export class Chat implements vscode.WebviewViewProvider, vscode.Disposable {
         return this.view.webview.asWebviewUri(vscode.Uri.file(absPath)).toString();
     }
 
-    /** 焦点回到输入框(交互面板关闭 / 答完问题后) */
+    /** 焦点回到输入框(交互面板关闭 / 答完问题后 / 全局快捷键) */
     focusInput(): void {
-        this.view?.show?.(true);
-        this.post("focusInput", null);
+        if (!this.view) {
+            // 视图还没解析过：先让 VS Code 显示侧栏视图，ready 后补发 focusInput
+            this.pendingFocus = true;
+            void vscode.commands.executeCommand(`${this.chatViewId}.focus`);
+            return;
+        }
+        this.view.show?.(true);
+        if (this.webviewReady) {
+            this.post("focusInput", null);
+        } else {
+            this.pendingFocus = true;
+        }
     }
 
     /** 扩展宿主 → 前端(view 不存在时静默丢弃) */

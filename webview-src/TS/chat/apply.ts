@@ -44,6 +44,7 @@ import { setFoldRules } from "./tool-fold.js";
 import { fitCodeBlocks } from "./code-fit.js";
 import { renderSnapshotBubbles } from "./snapshot-render.js";
 import { createUsageBubble, hasUsageData } from "./usage-bubble.js";
+import { applyExtStatus, setStatusSnapshot } from "./ext-status.js";
 import {
     liveAddInput,
     liveAppendBlock,
@@ -130,6 +131,7 @@ export function replaySnapshot(
 
     messagesEl.innerHTML = "";
     resetLiveEstimates();
+    setStatusSnapshot(snap.statuses ?? []);
     ui.bubble = null;
     ui.pendingEl = null; // 重建后不保留旧占位引用
     ui.lastThinkBubble = null;
@@ -345,6 +347,11 @@ function applyPatch(patch: ApplyPatch): void {
                     commands: cmdCache.get(patch.callId),
                 });
             }
+            return;
+        }
+
+        case "extStatus": {
+            applyExtStatus(patch.key, patch.text);
             return;
         }
 

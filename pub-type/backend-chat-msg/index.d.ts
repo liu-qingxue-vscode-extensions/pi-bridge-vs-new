@@ -14,6 +14,8 @@ export { SystemContextData, SystemToolDecl, SystemBlockFields } from "./system.j
 export { UiNotice, Usage, NoticeLevel } from "./snapshot.js"
 // estimate
 export { EstimateData, ModelPrice } from "./estimate.js"
+// extension setStatus 状态栏
+export { ExtStatusItem } from "./ext-status.js"
 // patch
 export { ChatPatch, PatchOf } from "./patch.js"
 // commands
@@ -25,6 +27,7 @@ import { ProposalItem } from "./proposal.js"
 import { SnapBlock } from "./tool-block.js"
 import { UiNotice, Usage } from "./snapshot.js"
 import { ModelPrice } from "./estimate.js"
+import { ExtStatusItem } from "./ext-status.js"
 import { ChatPatch } from "./patch.js"
 import type { ThinkingLevel } from "../frontend-msg.js"
 import { PiCommand } from "./pi-cmd.js"
@@ -60,7 +63,9 @@ export type ChatMessage =
                 compacted?: boolean;
                 blocks: SnapBlock[];
             }[];
-            notices: UiNotice[]
+            notices: UiNotice[];
+            /** 扩展通过 setStatus 注册的状态项（按注册顺序；text=null 表示已清空但保留位置） */
+            statuses?: ExtStatusItem[];
         }
     }
     //??????????

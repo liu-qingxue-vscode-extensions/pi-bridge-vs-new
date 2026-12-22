@@ -24,6 +24,7 @@ export interface SessionTransferDeps {
 
 export function createSessionTransfer(deps: SessionTransferDeps): {
     exportOne: (sessionPath: string, name?: string) => Promise<void>;
+    exportMany: (paths: string[]) => Promise<void>;
     importOne: () => Promise<void>;
 } {
     const { pi, list } = deps;
@@ -184,5 +185,51 @@ export function createSessionTransfer(deps: SessionTransferDeps): {
         void vscode.window.showInformationMessage(`已导入到当前工作目录的会话列表 `);
     };
 
-    return { exportOne, importOne };
+    /** 批量导出选中会话为 JSONL：选一个目标目录，逐个复制；重名自动加后缀 */
+    const exportMany = async (paths: string[]): Promise<void> => {
+        const unique = [...new Set(paths.filter((p) => typeof p === "string" && p.length > 0))];
+        const existing = unique.filter((p) => existsSync(p));
+        if (existing.length === 0) {
+            void vscode.window.showErrorMessage("找不到要导出的会话文件");
+            await list();
+            return;
+        }
+        const picked = await vscode.window.showOpenDialog({
+            title: `导出选中的 ${existing.length} 个会话（JSONL）`,
+            canSelectFiles: false,
+            canSelectFolders: true,
+            canSelectMany: false,
+            openLabel: "导出到此目录",
+        });
+        const dir = picked?.[0]?.fsPath;
+        if (!dir) return;
+
+        let ok = 0;
+        const failed: string[] = [];
+        for (const src of existing) {
+            const base = path.basename(src);
+            let target = path.join(dir, base);
+            let seq = 1;
+            while (existsSync(target)) {
+                target = path.join(dir, base.replace(/\.jsonl$/i, `-${seq}.jsonl`));
+                seq++;
+            }
+            try {
+                await fs.promises.copyFile(src, target);
+                ok++;
+            } catch (err) {
+                failed.push(`${base}: ${toErrorMessage(err)}`);
+            }
+        }
+        log.info(`批量导出会话(JSONL):成功 ${ok} 个,失败 ${failed.length} 个 → ${dir}`);
+        if (failed.length > 0) {
+            void vscode.window.showErrorMessage(
+                `已导出 ${ok} 个，${failed.length} 个失败: ${failed.slice(0, 3).join("；")}`,
+            );
+        } else {
+            void vscode.window.showInformationMessage(`已导出 ${ok} 个会话到 ${dir}`);
+        }
+    };
+
+    return { exportOne, exportMany, importOne };
 }

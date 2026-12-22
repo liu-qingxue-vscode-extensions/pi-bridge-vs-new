@@ -217,6 +217,11 @@ function segNode(seg: AnsiSegment): Node {
     return span;
 }
 
+/** 把一段带 ANSI 颜色的文本按原样追加到 parent（单行/行内用） */
+export function appendAnsiInline(parent: HTMLElement, input: string): void {
+    for (const seg of parseAnsi(input)) parent.appendChild(segNode(seg));
+}
+
 /** 把若干[行]追加进 parent(行间用 \n 连接) */
 export function appendAnsiLines(parent: HTMLElement, lines: AnsiSegment[][]): void {
     lines.forEach((line, li) => {

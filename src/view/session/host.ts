@@ -69,6 +69,16 @@ export function createSessionHost(
                 return;
             }
 
+            case "deleteSessions": {
+                const p = payload as { paths?: unknown } | undefined;
+                if (!Array.isArray(p?.paths) || !p.paths.every((x) => typeof x === "string")) {
+                    log.warn("会话面板:批量删除请求缺 paths 已忽略");
+                    return;
+                }
+                void deps.actions.removeMany(p.paths);
+                return;
+            }
+
             case "exportSession": {
                 const p = payload as { path?: string; name?: string } | undefined;
                 if (typeof p?.path !== "string") {
@@ -79,6 +89,16 @@ export function createSessionHost(
                     p.path,
                     typeof p.name === "string" ? p.name : undefined,
                 );
+                return;
+            }
+
+            case "exportSessions": {
+                const p = payload as { paths?: unknown } | undefined;
+                if (!Array.isArray(p?.paths) || !p.paths.every((x) => typeof x === "string")) {
+                    log.warn("会话面板:批量导出请求缺 paths 已忽略");
+                    return;
+                }
+                void deps.actions.exportMany(p.paths);
                 return;
             }
 

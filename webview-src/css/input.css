@@ -358,3 +358,66 @@ html { font-size: var(--pi-font-base); }
   opacity: .55;
   cursor: not-allowed;
 }
+
+
+/* ===== 输入区状态栏（扩展 setStatus 注册项） =====
+   结构：#input-bar 左侧二级容器 = 固定宽度的状态项槽位 + 末尾固定「更多」按钮
+   每个槽位宽度固定；文本太长省略、悬停 title 看全文 */
+#ext-status-bar {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow: hidden;
+    height: 26px;
+}
+#ext-status-slots {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow: hidden;
+}
+.ext-status-slot {
+    flex: 0 0 var(--pi-status-item-w, 112px);
+    width: var(--pi-status-item-w, 112px);
+    height: 22px;
+    line-height: 22px;
+    padding: 0 6px;
+    border-radius: 4px;
+    border: 1px solid transparent;
+    font-size: 0.846rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--vscode-descriptionForeground);
+    user-select: text;
+}
+.ext-status-slot.has-status {
+    background: color-mix(in srgb, var(--vscode-sideBar-background, #1e1e1e) 86%, #ffffff 14%);
+    border-color: var(--vscode-panel-border, rgba(128, 128, 128, .35));
+}
+.ext-status-slot.has-status:hover {
+    color: var(--vscode-foreground);
+    border-color: var(--vscode-focusBorder, var(--vscode-panel-border, rgba(128, 128, 128, .5)));
+}
+#ext-status-more {
+    flex: 0 0 auto;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 4px;
+    border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, .35));
+    background: transparent;
+    color: var(--vscode-descriptionForeground);
+    font-family: inherit;
+    font-size: 0.846rem;
+    line-height: 20px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+#ext-status-more:hover {
+    background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, .2));
+    color: var(--vscode-foreground);
+}

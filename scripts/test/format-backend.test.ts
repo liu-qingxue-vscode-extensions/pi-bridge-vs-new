@@ -289,3 +289,25 @@ test("并行工具调用：toolcall_delta/end 按 contentIndex 对上各自 call
         ["c1", "c2"],
     );
 });
+
+test("extension_ui_request(setStatus) → extStatus patch；缺失/空 statusText = 清空", () => {
+    const set = patchesOf(
+        run({
+            type: "extension_ui_request",
+            id: "st1",
+            method: "setStatus",
+            statusKey: "mcp",
+            statusText: "\u001b[38;2;240;160;64m🔌 MCP: 1 server enabled\u001b[39m",
+        }),
+    );
+    assert.deepEqual(set, [{ kind: "extStatus", key: "mcp", text: "\u001b[38;2;240;160;64m🔌 MCP: 1 server enabled\u001b[39m" }]);
+    assert.deepEqual(
+        patchesOf(run({ type: "extension_ui_request", id: "st2", method: "setStatus", statusKey: "mcp" })),
+        [{ kind: "extStatus", key: "mcp", text: null }],
+    );
+    assert.deepEqual(
+        patchesOf(run({ type: "extension_ui_request", id: "st3", method: "setStatus", statusKey: "mcp", statusText: "" })),
+        [{ kind: "extStatus", key: "mcp", text: null }],
+    );
+    assert.deepEqual(patchesOf(run({ type: "extension_ui_request", id: "st4", method: "setStatus", statusKey: "  " })), []);
+});

@@ -142,8 +142,10 @@ export type FrontendMessage =
     | { kind: "switchSession"; path: string; cwd: string }
     | { kind: "openFullHistory"; path: string; name: string | undefined }
     | { kind: "exportSession"; path: string; name: string | undefined }
+    | { kind: "exportSessions"; paths: string[] }
     | { kind: "importSession" }
     | { kind: "deleteSession"; path: string; name: string | undefined }
+    | { kind: "deleteSessions"; paths: string[] }
     | { kind: "refreshSessions" }
     | { kind: "sessionReady" }
     // cmd

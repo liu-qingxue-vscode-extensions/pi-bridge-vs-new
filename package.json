@@ -39,6 +39,11 @@
         "category": "pi-bridge"
       },
       {
+        "command": "pi-bridge.focusInput",
+        "title": "聚焦输入框",
+        "category": "pi-bridge"
+      },
+      {
         "command": "pi-bridge.showSessions",
         "title": "打开会话面板",
         "category": "pi-bridge"
@@ -361,6 +366,33 @@
         }
       },
       {
+        "title": "pi-bridge:状态栏",
+        "properties": {
+          "pi-bridge.status.itemCount": {
+            "type": "number",
+            "default": 4,
+            "minimum": 1,
+            "maximum": 10,
+            "markdownDescription": "输入区状态栏项目数（包含末尾固定的「更多」按钮）。每项宽度固定；内容过长省略、悬停显示全文；未注册到的后续项目不显示。"
+          },
+          "pi-bridge.status.blacklist": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "markdownDescription": "状态栏黑名单：按扩展的 statusKey 精确匹配（区分大小写）。匹配到的状态项不显示，也不占用槽位。"
+          },
+          "pi-bridge.status.itemWidth": {
+            "type": "number",
+            "default": 112,
+            "minimum": 40,
+            "maximum": 400,
+            "markdownDescription": "单个状态项目的固定宽度（px）。内容超过宽度会省略，悬停显示完整内容。"
+          }
+        }
+      },
+      {
         "title": "pi-bridge:字号",
         "properties": {
           "pi-bridge.font.main": {
@@ -641,6 +673,13 @@
             "markdownDescription": "接受或拒绝提案后，把决定注入上下文；开启时立刻发起模型请求，关闭则只注入上下文、等下一次用户消息再继续。可在设置面板或 VS Code 设置中修改。"
           }
         }
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "pi-bridge.focusInput",
+        "key": "ctrl+alt+i",
+        "mac": "cmd+alt+i"
       }
     ],
     "menus": {

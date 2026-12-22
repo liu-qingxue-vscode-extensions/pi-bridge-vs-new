@@ -40,6 +40,9 @@ export class ChatState {
     private readonly bubbles: Bubble[] = [];
     /** 通知环形缓冲(不进 bubbles → 独立存) */
     private readonly notices: UiNotice[] = [];
+    /** 扩展 setStatus 状态：注册顺序固定 + 当前文本（null = 已清空） */
+    private readonly statusOrder: string[] = [];
+    private readonly statusTexts = new Map<string, string | null>();
     /** 通知环形缓冲上限(由配置 pi-bridge.notice.bufferSize 决定) */
     private noticeLimit = 50;
     /** 压缩块 id 序号 */
@@ -56,9 +59,19 @@ export class ChatState {
         return () => { this.listeners.delete(listener); };
     }
 
-    /** 全量快照(webview 重建时重放用); 通知一起带出去 */
+    /** 全量快照(webview 重建时重放用); 通知 + 状态栏一起带出去 */
     snapshot(): SnapshotPayload {
-        return { bubbles: this.bubbles, notices: this.notices };
+        return {
+            bubbles: this.bubbles,
+            notices: this.notices,
+            statuses: this.statusOrder.map((key) => ({ key, text: this.statusTexts.get(key) ?? null })),
+        };
+    }
+
+    /** pi 进程重载后旧扩展状态失效（切会话不清，因为还是同一个 pi 进程） */
+    clearStatuses(): void {
+        this.statusOrder.length = 0;
+        this.statusTexts.clear();
     }
 
     /** 清空全部气泡(pi 重启 / 切会话后调用) */
@@ -321,6 +334,18 @@ export class ChatState {
                     done: true,
                     ...(this.compacted ? { compacted: true } : {}),
                 });
+                break;
+            }
+
+            // 扩展 setStatus：有内容才注册（空文本不占位）；已注册项清空保留顺序位置
+            case "extStatus": {
+                const known = this.statusOrder.includes(patch.key);
+                if (patch.text === null || patch.text === "") {
+                    if (known) this.statusTexts.set(patch.key, null);
+                    break;
+                }
+                if (!known) this.statusOrder.push(patch.key);
+                this.statusTexts.set(patch.key, patch.text);
                 break;
             }
 

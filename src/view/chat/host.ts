@@ -318,6 +318,7 @@ export class ChatHost {
         // ③ 新进程 → 旧对话不再属于它, 清干净
         this.deps.chatState.reset();
         this.deps.chatState.clearNotices();
+        this.deps.chatState.clearStatuses();
         this.deps.post("noticesCleared", undefined);
 
         // ④ 切回原会话 + 重放历史
@@ -391,6 +392,7 @@ export class ChatHost {
                     this.deps.status.syncFromPi(true);
                     this.deps.chatState.reset();
                     this.deps.chatState.clearNotices();
+                    this.deps.chatState.clearStatuses();
                     const cwd = this.deps.pi.getCwd();
                     this.deps.post("cwd", { path: cwd, short: compactHome(cwd) });
                     this.deps.post("modelLimits", getModelContextWindowsObject());

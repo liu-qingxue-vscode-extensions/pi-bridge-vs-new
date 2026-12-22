@@ -83,6 +83,9 @@ export type PiSettingMessage =
             path: string;
             groups: { title: string; items: PiSettingFieldView[] }[];
         }
+    } | {
+        /** 只改了 VS Code 设置时的轻量回执（不整页重载） */
+        kind: "settingsSaved"; payload: { keys: string[] };
     }//共用了chat的 [styleVars]!
 /**------------技能面板----------- */
 export type SkillMessage = {

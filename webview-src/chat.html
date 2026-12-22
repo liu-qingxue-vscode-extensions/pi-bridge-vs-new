@@ -25,18 +25,11 @@
 <body>
     <!--
     顶部区域(手机式):三层结构
-      [收起]只有 #status-bar 露在外面(= 现在的样子 没按钮)
-      [展开]容器从上方“撑开”,面板从下方滑出 → 统计栏自然落到第 2 行
+      [收起]只有状态行 + 按钮行
+      [展开]通知工具栏和通知列表在按钮行下方展开；状态行/按钮行位置不动
     整个 #status-bar 就是展开/收起的点击热区 (也可按住下拉 / 用快捷键)
   -->
     <div id="top-area">
-        <!-- 第 1 行:按钮容器(只在展开时存在 → ⚙ 日常碰不到 )-->
-        <div id="notice-toolbar" class="top-row collapsed">
-            <span id="notice-title">通知</span>
-            <span class="spacer"></span>
-            <button id="notice-clear" title="清空全部通知">清空</button>
-        </div>
-
         <!-- 第 2 行:常驻顶栏(点它展开/收起 ;🔔 放这里 → 收起时就看得见未读 )-->
         <div id="status-bar" title="点击展开通知(也可按住下拉 / Ctrl+Alt+N)">
             <span class="sb-item" id="notice-badge" title="通知">
@@ -122,7 +115,14 @@
          ⇒ 全部移到 media/settings.html
          侧栏只留「⚙ 设置」那个入口按钮 -->
 
-        <!-- 第 3 行起:通知列表(展开时滑出 )-->
+        <!-- 通知工具栏：展开时在按钮行下方出现（状态行/按钮行不下移） -->
+        <div id="notice-toolbar" class="top-row collapsed">
+            <span id="notice-title">通知</span>
+            <span class="spacer"></span>
+            <button id="notice-clear" title="清空全部通知">清空</button>
+        </div>
+
+        <!-- 通知列表(展开时滑出 )-->
         <div id="notice-panel" class="collapsed">
             <div id="notice-list"></div>
             <div id="notice-empty">暂无通知</div>
@@ -170,6 +170,11 @@
             <div id="slash-menu" data-empty="true"></div>
             <textarea id="input" rows="1" placeholder="给 pi 发送消息(Enter 发送,Shift+Enter 换行)"></textarea>
             <div id="input-bar">
+                <!-- 输入区状态栏：左=扩展 setStatus 注册的状态项（固定宽度），最后固定「更多」按钮 -->
+                <div id="ext-status-bar">
+                    <div id="ext-status-slots"></div>
+                    <button id="ext-status-more" type="button" title="更多状态（预留）">更多</button>
+                </div>
                 <!-- B25:模型 / 思考 / 重载[已搬到按钮栏](用户要求 )
              这里只留[发送]→ 输入区宽敞
              而“发送”才是输入区的原生功能 (其余都是状态/控制 )-->

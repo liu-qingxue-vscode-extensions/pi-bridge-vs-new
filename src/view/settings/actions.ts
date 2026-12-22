@@ -33,6 +33,8 @@ const log = createVSLogger("settings-actions")
 export interface SettingsActionsDeps {
     /** 重读磁盘 + 重推(= createSettingsPoster 的产物 )*/
     postSettings: () => void;
+    /** 只给设置面板回轻量消息（不重读磁盘，例如保存 VS Code 设置后的清理回执） */
+    postPanel?: (kind: string, payload: unknown) => void;
     /** 打开 / 切到设置面板(走三面板互斥协调器 )*/
     showPanel: () => void;
     /**
@@ -68,6 +70,8 @@ export function createSettingsActions(deps: SettingsActionsDeps): SettingsAction
     const save = async (values: Record<string, unknown>): Promise<void> => {
         try {
             const patch: Record<string, unknown> = {};
+            const vscodeKeys: string[] = [];
+            let hasPiKeys = false;
             for (const [k, v] of Object.entries(values)) {
                 // 分流(B31 ):`pi-bridge.*` 是[我们扩展自己的 VS Code 配置]
                 //   不能写进 pi 的 settings.json
@@ -75,8 +79,10 @@ export function createSettingsActions(deps: SettingsActionsDeps): SettingsAction
                 //   例如 pi-bridge.skills.clickAction(技能单击行为 )
                 if (k.startsWith("pi-bridge.")) {
                     await writeVscodeSetting(k, v);
+                    vscodeKeys.push(k);
                     continue;
                 }
+                hasPiKeys = true;
                 // defaultModel 是[合成字段](界面上的值是 "provider/id" )
                 //   要拆回 pi 认的[两个]字段 (B24 合并决定 )
                 //
@@ -108,14 +114,24 @@ export function createSettingsActions(deps: SettingsActionsDeps): SettingsAction
                 //   (而不是写一个空值进去 那样 pi 会当成"显式设为空")
                 setByPath(patch, k, v === "" || v === undefined ? undefined : v);
             }
-            patchSettings(patch);
+            // 只有 VS Code 设置时：不写 pi settings.json、不重读重画设置面板；
+            // 回执让前端把已保存项标干净即可。
+            if (!hasPiKeys) {
+                deps.postPanel?.("settingsSaved", { keys: vscodeKeys });
+                void vscode.window.showInformationMessage(
+                    "设置已保存 " + (needsRestartHint(values) ? "(部分项需重启 pi 生效 点输入区的 ⟳)" : ""),
+                );
+                return;
+            }
+
+            if (Object.keys(patch).length > 0) patchSettings(patch);
 
             // 改了 sessionDir → 会话扫描根目录要跟着换
             if ("sessionDir" in values) {
                 await deps.onSessionDirChanged();
             }
 
-            // 重新读一遍回给前端(确认真的写进去了 )
+            // 含 pi 设置：重新读一遍回给前端(确认真的写进去了 )
             deps.postSettings();
             void vscode.window.showInformationMessage(
                 "设置已保存 " +

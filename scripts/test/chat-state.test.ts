@@ -140,3 +140,21 @@ test("自定义消息进 bubbles(customBubble)", () => {
     assert.equal(b.blocks[0].text, "当前 full 模式");
     assert.equal(b.blocks[0].time, "T");
 });
+
+test("extStatus: 注册顺序固定，空文本不注册，清空保留位置，snapshot 恢复", () => {
+    const s = new ChatState();
+    s.apply({ kind: "extStatus", key: "ghost", text: null });
+    s.apply({ kind: "extStatus", key: "a", text: "A1" });
+    s.apply({ kind: "extStatus", key: "b", text: "B1" });
+    s.apply({ kind: "extStatus", key: "a", text: "A2" });
+    s.apply({ kind: "extStatus", key: "b", text: null });
+    s.apply({ kind: "extStatus", key: "c", text: "C1" });
+    const snap = s.snapshot();
+    assert.deepEqual(snap.statuses, [
+        { key: "a", text: "A2" },
+        { key: "b", text: null },
+        { key: "c", text: "C1" },
+    ]);
+    s.clearStatuses();
+    assert.deepEqual(s.snapshot().statuses, []);
+});

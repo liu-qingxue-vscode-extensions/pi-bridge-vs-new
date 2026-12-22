@@ -53,6 +53,26 @@ export function readStyleVars(): Record<string, string> {
     vars["--pi-settings-font"] = addPx("var(--pi-font-base)", delta("settings", -1));
     vars["--pi-tool-font-size"] = addPx("var(--pi-font-base)", delta("tool", 0));
 
+    // 输入区状态栏项目数（包含末尾「更多」按钮）
+    const statusCfg = vscode.workspace.getConfiguration("pi-bridge.status");
+    const rawStatusItems = statusCfg.get<number>("itemCount", 4);
+    const statusItems =
+        typeof rawStatusItems === "number" && Number.isFinite(rawStatusItems)
+            ? Math.max(1, Math.min(20, Math.floor(rawStatusItems)))
+            : 4;
+    vars["--pi-status-items"] = String(statusItems);
+    const rawBlacklist = statusCfg.get<unknown>("blacklist", []);
+    const blacklist = Array.isArray(rawBlacklist)
+        ? rawBlacklist.filter((x): x is string => typeof x === "string" && x.trim().length > 0).map((x) => x.trim())
+        : [];
+    vars["--pi-status-blacklist"] = JSON.stringify(blacklist);
+    const rawStatusWidth = statusCfg.get<number>("itemWidth", 112);
+    const statusWidth =
+        typeof rawStatusWidth === "number" && Number.isFinite(rawStatusWidth)
+            ? Math.max(40, Math.min(400, Math.round(rawStatusWidth)))
+            : 112;
+    vars["--pi-status-item-w"] = `${statusWidth}px`;
+
     // 外观
     num("bubbleWidth", "--pi-bubble-width", "%");
     num("bubbleRadius", "--pi-bubble-radius");
@@ -229,7 +249,11 @@ export function styleVarsToCss(vars: Record<string, string>): string {
 /** 监听设置变化(返回取消订阅函数) */
 export function onStyleChange(handler: () => void): vscode.Disposable {
     return vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration("pi-bridge.style") || e.affectsConfiguration("pi-bridge.font")) {
+        if (
+            e.affectsConfiguration("pi-bridge.style") ||
+            e.affectsConfiguration("pi-bridge.font") ||
+            e.affectsConfiguration("pi-bridge.status")
+        ) {
             handler();
         }
     });

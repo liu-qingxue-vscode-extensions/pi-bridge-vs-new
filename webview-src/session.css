@@ -56,6 +56,15 @@ body {
 #toolbar button:hover {
   background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, .24));
 }
+#toolbar button[data-active="true"] {
+  background: var(--vscode-button-background, #0e639c);
+  color: var(--vscode-button-foreground, #fff);
+  border-color: var(--vscode-button-background, #0e639c);
+}
+#toolbar button:disabled {
+  opacity: .45;
+  cursor: default;
+}
 /* 只转图标本身, 不转整个按钮(按钮是矩形, 整块转会连字带框一起歪) */
 #refresh .ref-icon { display: inline-block; }
 #refresh.spinning .ref-icon { animation: pi-spin .8s linear infinite; }
@@ -162,6 +171,18 @@ body {
 .session-item:hover {
   background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, .2));
 }
+.session-item.selected {
+  background: var(--vscode-list-activeSelectionBackground, rgba(128, 128, 128, .28));
+  color: var(--vscode-list-activeSelectionForeground, inherit);
+}
+.si-check {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  cursor: pointer;
+}
+.session-item.broken .si-check { cursor: not-allowed; }
 /* 会话名(主标题):占满左侧,过长截断 */
 .si-name {
   flex: 1;

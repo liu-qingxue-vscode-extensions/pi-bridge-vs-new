@@ -163,6 +163,16 @@ test("postSettings: 现读磁盘 + defaultModel 合成 provider/id + 选项/分�
     assert.equal(prov.kind, "providers");
     assert.deepEqual(prov.value, []);
     assert.equal(prov.exists, true);
+
+    // VS Code 设置只能在 VS Code 分组里出现，上面的 pi 分组不能重复
+    const nonVscode = payload.groups.filter((g) => g.title !== "VS Code");
+    for (const g of nonVscode) {
+        assert.equal(
+            g.items.some((it) => it.key.startsWith("pi-bridge.")),
+            false,
+            `pi 分组 ${g.title} 不应含 VS Code 设置`,
+        );
+    }
 });
 
 test("save:拆 defaultModel / 空串删字段 / vscode 分流 / sessionDir 回调", async () => {
@@ -202,6 +212,27 @@ test("save:拆 defaultModel / 空串删字段 / vscode 分流 / sessionDir 回�
 
     // 回读的 defaultModel 已是新值
     assert.equal(fieldOf("defaultModel").value, "local-model/deepseek/v4");
+});
+
+test("save: 只有 VS Code 设置时不写 pi settings、不重推设置，只回 settingsSaved", async () => {
+    const before = fs.readFileSync(settingsPath(), "utf8");
+    let reloaded = 0;
+    const acks: Array<{ kind: string; payload: unknown }> = [];
+    const actions = createSettingsActions({
+        postSettings: () => {
+            reloaded += 1;
+        },
+        postPanel: (kind, payload) => acks.push({ kind, payload }),
+        showPanel: () => {},
+        onSessionDirChanged: async () => {},
+    });
+    await actions.save({ "pi-bridge.status.itemWidth": 140 });
+    assert.equal(fs.readFileSync(settingsPath(), "utf8"), before, "不应改 pi settings.json");
+    assert.equal(reloaded, 0, "只改 VS Code 设置不应重读重推设置");
+    assert.equal(getConfig("pi-bridge", "status.itemWidth"), 140);
+    assert.deepEqual(acks, [
+        { kind: "settingsSaved", payload: { keys: ["pi-bridge.status.itemWidth"] } },
+    ]);
 });
 
 test("save:目录里查不到的 defaultModel 不写入(保留旧值)", async () => {
