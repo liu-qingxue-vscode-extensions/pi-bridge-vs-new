@@ -1,16 +1,23 @@
 /**
- * in-pi 单提案工具测试：模型直接调用 vs_propose → appendEntry + terminate:true
+ * in-pi 工具测试：
+ *   · vs_propose 是普通工具：appendEntry 但不 terminate（继续本轮）
+ *   · vs_pause 包装目标工具：成功后 terminate:true 暂停；失败不暂停
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import registerInPi from "../../src/in-pi/index.js";
-import { PROPOSAL_ENTRY_CUSTOM_TYPE, parseProposalPayload } from "../../src/bridge/proposal.js";
+import registerInPi, { PAUSE_TOOL_NAME } from "../../src/in-pi/index.js";
+import {
+    PROPOSAL_DECISION_CUSTOM_TYPE,
+    PROPOSAL_DECISION_INTERNAL_PREFIX,
+    PROPOSAL_ENTRY_CUSTOM_TYPE,
+    parseProposalPayload,
+} from "../../src/bridge/proposal.js";
 
 interface ToolResult {
-    content: { type: string; text: string }[];
+    content: { type: string; text?: string }[];
     details: unknown;
     isError?: boolean;
     terminate?: boolean;
@@ -30,11 +37,16 @@ interface RegisteredTool {
 function setup(): {
     tools: Map<string, RegisteredTool>;
     entries: Array<{ customType: string; data: unknown }>;
+    handlers: Map<string, (event: unknown, ctx: unknown) => unknown>;
+    sent: Array<{ message: Record<string, unknown>; options?: Record<string, unknown> }>;
 } {
     const tools = new Map<string, RegisteredTool>();
     const entries: Array<{ customType: string; data: unknown }> = [];
+    const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
+    const sent: Array<{ message: Record<string, unknown>; options?: Record<string, unknown> }> = [];
     const pi = {
-        on() {
+        on(event: string, handler: (event: unknown, ctx: unknown) => unknown) {
+            handlers.set(event, handler);
             return () => {};
         },
         registerTool(tool: RegisteredTool) {
@@ -43,12 +55,15 @@ function setup(): {
         appendEntry(customType: string, data: unknown) {
             entries.push({ customType, data });
         },
+        sendMessage(message: Record<string, unknown>, options?: Record<string, unknown>) {
+            sent.push({ message, options });
+        },
     };
     registerInPi(pi as never);
-    return { tools, entries };
+    return { tools, entries, handlers, sent };
 }
 
-test("vs_propose 直接注册给模型：成功生成提案条目, 且结果带 terminate:true 精确停下", async () => {
+test("vs_propose 直接注册给模型：成功生成提案条目, 但不带 terminate（不暂停）", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pi-inpi-test-"));
     fs.writeFileSync(path.join(tmp, "a.ts"), "line1\nline2\nline3\n", "utf8");
     const oldCwd = process.cwd();
@@ -66,7 +81,7 @@ test("vs_propose 直接注册给模型：成功生成提案条目, 且结果带 
             {},
         );
         assert.notEqual(res.isError, true);
-        assert.equal(res.terminate, true, "成功结果必须带 terminate:true 让本批次停止");
+        assert.notEqual(res.terminate, true, "直接调用提案工具不应暂停本轮");
         assert.equal(entries.length, 1);
         assert.equal(entries[0].customType, PROPOSAL_ENTRY_CUSTOM_TYPE);
         const p = parseProposalPayload(entries[0].data);
@@ -116,4 +131,165 @@ test("vs_propose 参数错误: 返回错误, 不创建提案, 不带 terminate",
         process.chdir(oldCwd);
         fs.rmSync(tmp, { recursive: true, force: true });
     }
+});
+
+test("vs_pause 包装 vs_propose：执行提案成功并带 terminate:true 暂停", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pi-inpi-test3-"));
+    fs.writeFileSync(path.join(tmp, "a.ts"), "line1\nline2\nline3\n", "utf8");
+    const oldCwd = process.cwd();
+    process.chdir(tmp);
+    try {
+        const { tools, entries } = setup();
+        const pause = tools.get(PAUSE_TOOL_NAME);
+        assert.ok(pause, "应注册 vs_pause");
+        const ctx = {
+            executeTool: async (name: string, args: unknown) => {
+                const target = tools.get(name);
+                if (!target) {
+                    return {
+                        toolCall: { type: "toolCall", id: "nested", name, arguments: args },
+                        result: { content: [{ type: "text", text: `Tool ${name} not found` }], details: {} },
+                        isError: true,
+                    };
+                }
+                const result = await target.execute("nested-1", args, undefined, undefined, ctx);
+                return {
+                    toolCall: { type: "toolCall", id: "nested", name, arguments: args },
+                    result,
+                    isError: result.isError === true,
+                };
+            },
+        };
+
+        const res = await pause.execute(
+            "outer-1",
+            {
+                tool: "vs_propose",
+                args: { file: "a.ts", startLine: 2, endLine: 2, newText: "LINE2", explanation: "包一下再停" },
+            },
+            undefined,
+            undefined,
+            ctx,
+        );
+        assert.notEqual(res.isError, true);
+        assert.equal(res.terminate, true, "包装调用成功后必须 terminate:true");
+        assert.equal(entries.length, 1, "嵌套提案应生成条目");
+        assert.ok(res.content.some((c) => (c.text ?? "").includes("提案")));
+    } finally {
+        process.chdir(oldCwd);
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
+});
+
+test("vs_pause 目标失败/参数错误：返回错误且不 terminate", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pi-inpi-test4-"));
+    fs.writeFileSync(path.join(tmp, "a.ts"), "a\nb\n", "utf8");
+    const oldCwd = process.cwd();
+    process.chdir(tmp);
+    try {
+        const { tools, entries } = setup();
+        const pause = tools.get(PAUSE_TOOL_NAME);
+        assert.ok(pause);
+        const ctx = {
+            executeTool: async (name: string, args: unknown) => {
+                const target = tools.get(name);
+                if (!target) {
+                    return {
+                        toolCall: { type: "toolCall", id: "nested", name, arguments: args },
+                        result: { content: [{ type: "text", text: `Tool ${name} not found` }], details: {} },
+                        isError: true,
+                    };
+                }
+                const result = await target.execute("nested-1", args, undefined, undefined, ctx);
+                return {
+                    toolCall: { type: "toolCall", id: "nested", name, arguments: args },
+                    result,
+                    isError: result.isError === true,
+                };
+            },
+        };
+
+        const badProposal = await pause.execute(
+            "o1",
+            { tool: "vs_propose", args: { file: "a.ts", startLine: 99, newText: "x", explanation: "why" } },
+            undefined,
+            undefined,
+            ctx,
+        );
+        assert.equal(badProposal.isError, true);
+        assert.notEqual(badProposal.terminate, true, "目标失败不应暂停");
+        assert.equal(entries.length, 0);
+
+        const unknownTool = await pause.execute("o2", { tool: "no_such_tool", args: {} }, undefined, undefined, ctx);
+        assert.equal(unknownTool.isError, true);
+        assert.notEqual(unknownTool.terminate, true);
+
+        const selfWrap = await pause.execute("o3", { tool: PAUSE_TOOL_NAME, args: {} }, undefined, undefined, ctx);
+        assert.equal(selfWrap.isError, true);
+        assert.notEqual(selfWrap.terminate, true);
+
+        const noTool = await pause.execute("o4", { tool: "" }, undefined, undefined, ctx);
+        assert.equal(noTool.isError, true);
+        assert.notEqual(noTool.terminate, true);
+    } finally {
+        process.chdir(oldCwd);
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
+});
+
+test("提案决定 internal input：requestModel=true 空闲触发模型请求，忙时 followUp", () => {
+    const { handlers, sent } = setup();
+    const handler = handlers.get("input");
+    assert.ok(handler, "应注册 input 拦截");
+    const decision = {
+        proposalId: "p-1",
+        decision: "accepted",
+        file: "a.ts",
+        startLine: 2,
+        endLine: 2,
+        explanation: "改第二行",
+        at: 1000,
+    };
+    const text = PROPOSAL_DECISION_INTERNAL_PREFIX + JSON.stringify({ decision, requestModel: true });
+
+    const idleResult = handler({ type: "input", text, source: "rpc" }, { isIdle: () => true });
+    assert.deepEqual(idleResult, { action: "handled" });
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].message.customType, PROPOSAL_DECISION_CUSTOM_TYPE);
+    assert.equal(sent[0].message.display, true);
+    assert.match(String(sent[0].message.content), /已接受提案/);
+    assert.deepEqual(sent[0].options, { triggerTurn: true });
+
+    handler({ type: "input", text, source: "rpc" }, { isIdle: () => false });
+    assert.equal(sent.length, 2);
+    assert.deepEqual(sent[1].options, { triggerTurn: true, deliverAs: "followUp" });
+});
+
+test("提案决定 internal input：requestModel=false 只进上下文不触发请求", () => {
+    const { handlers, sent } = setup();
+    const handler = handlers.get("input");
+    assert.ok(handler);
+    const decision = {
+        proposalId: "p-2",
+        decision: "rejected",
+        file: "a.ts",
+        startLine: 1,
+        endLine: 1,
+        explanation: "不改",
+        at: 1000,
+    };
+    const text = PROPOSAL_DECISION_INTERNAL_PREFIX + JSON.stringify({ decision, requestModel: false });
+    const res = handler({ type: "input", text, source: "rpc" }, { isIdle: () => true });
+    assert.deepEqual(res, { action: "handled" });
+    assert.equal(sent.length, 1);
+    assert.match(String(sent[0].message.content), /已拒绝提案/);
+    assert.deepEqual(sent[0].options, { triggerTurn: false });
+
+    // 非内部消息不拦截
+    assert.equal(handler({ type: "input", text: "普通用户消息", source: "rpc" }, { isIdle: () => true }), undefined);
+    // 坏 payload 也要拦截，不能漏给模型
+    assert.deepEqual(
+        handler({ type: "input", text: PROPOSAL_DECISION_INTERNAL_PREFIX + "{bad", source: "rpc" }, { isIdle: () => true }),
+        { action: "handled" },
+    );
 });

@@ -16,6 +16,7 @@ import {
     applyProposal,
     buildDiff,
     hashText,
+    type ProposalDecision,
     type ProposalPayload,
 } from "../bridge/proposal.js";
 
@@ -32,6 +33,8 @@ export interface ProposalCommentsDeps {
     root: string;
     /** 用户在评论里提问 → 按普通 prompt 发给 pi */
     onDiscuss: (text: string) => void | Promise<void>;
+    /** 用户接受/拒绝 → 把决定注入 pi 上下文（是否触发模型请求由设置决定） */
+    onDecision: (decision: ProposalDecision) => void | Promise<void>;
 }
 
 function errText(err: unknown): string {
@@ -72,6 +75,11 @@ export class ProposalComments implements vscode.Disposable {
         return path.resolve(this.deps.root, file);
     }
 
+    /** 当前提案 id（标题栏命令没有参数时用它兜底） */
+    getCurrentProposalId(): string | undefined {
+        return this.current?.proposalId;
+    }
+
     /** 新提案到达：替换旧提案并展示评论线程 */
     async show(p: ProposalPayload): Promise<void> {
         const seq = ++this.showSeq;
@@ -103,7 +111,6 @@ export class ProposalComments implements vscode.Disposable {
         const thread = this.controller.createCommentThread(uri, range, []);
         thread.canReply = true;
         thread.collapsibleState = vscode.CommentThreadCollapsibleState.Expanded;
-        thread.contextValue = "pi-proposal";
         this.thread = thread;
         this.refreshThread();
 
@@ -205,6 +212,7 @@ export class ProposalComments implements vscode.Disposable {
                 void vscode.window.showWarningMessage(`已修改但保存失败: ${errText(err)}`);
             }
             log.info(`提案 ${p.proposalId} 已接受并写入 ${p.file}`);
+            this.emitDecision(p, "accepted");
             this.finish();
         } catch (err) {
             log.error(`接受提案异常: ${errText(err)}`);
@@ -217,6 +225,7 @@ export class ProposalComments implements vscode.Disposable {
         const p = this.current;
         if (!p || p.proposalId !== proposalId) return;
         log.info(`提案 ${p.proposalId} 已拒绝`);
+        this.emitDecision(p, "rejected");
         this.finish();
     }
 
@@ -230,6 +239,26 @@ export class ProposalComments implements vscode.Disposable {
     }
 
     // ── 内部 ──
+
+    private emitDecision(p: ProposalPayload, decision: "accepted" | "rejected"): void {
+        const d: ProposalDecision = {
+            proposalId: p.proposalId,
+            decision,
+            file: p.file,
+            startLine: p.startLine,
+            endLine: p.endLine,
+            explanation: p.explanation,
+            at: Date.now(),
+        };
+        try {
+            const r = this.deps.onDecision(d);
+            if (r instanceof Promise) {
+                void r.catch((err: unknown) => log.error(`发送提案决定失败: ${errText(err)}`));
+            }
+        } catch (err) {
+            log.error(`发送提案决定失败: ${errText(err)}`);
+        }
+    }
 
     private finish(): void {
         this.disposeThread();
@@ -249,6 +278,7 @@ export class ProposalComments implements vscode.Disposable {
     private refreshThread(): void {
         if (!this.thread || !this.current) return;
         this.thread.label = `${this.current.file}:${this.current.startLine}-${this.current.endLine}`;
+        this.thread.contextValue = `pi-bridge-proposal-${this.invalid ? "invalid" : "ready"}`;
         this.thread.comments = this.buildComments();
     }
 
@@ -277,9 +307,6 @@ export class ProposalComments implements vscode.Disposable {
         const p = this.current;
         const md = new vscode.MarkdownString();
         md.supportThemeIcons = true;
-        md.isTrusted = {
-            enabledCommands: ["pi-bridge.proposalAccept", "pi-bridge.proposalReject"],
-        };
         if (!p) return md;
 
         md.appendMarkdown(`**${p.explanation || "(没有说明)"}**\n\n`);
@@ -289,22 +316,14 @@ export class ProposalComments implements vscode.Disposable {
         if (this.invalid) {
             md.appendMarkdown(`$(error) ${this.invalid}\n\n`);
         }
+        // 接受/拒绝/自动请求开关都在评论线程标题栏（comments/commentThread/title），
+        // 与正文滚动区剥离；正文只放说明 + 文件位置 + diff。
         const diff = buildDiff(p.oldText, p.newText);
         const diffLines = [
             ...diff.removed.map((l) => `- ${l}`),
             ...diff.added.map((l) => `+ ${l}`),
         ];
         if (diffLines.length) md.appendCodeblock(diffLines.join("\n"), "diff");
-
-        const arg = encodeURIComponent(JSON.stringify({ id: p.proposalId }));
-        if (this.invalid) {
-            md.appendMarkdown(`\n\n[$(close) 拒绝](command:pi-bridge.proposalReject?${arg})`);
-        } else {
-            md.appendMarkdown(
-                `\n\n[$(check) 接受](command:pi-bridge.proposalAccept?${arg})` +
-                    `  ·  [$(close) 拒绝](command:pi-bridge.proposalReject?${arg})`,
-            );
-        }
         return md;
     }
 

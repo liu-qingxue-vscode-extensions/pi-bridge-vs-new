@@ -67,6 +67,7 @@ export interface SettingTypeMap {
   "pi-bridge.interaction.closeDelay": number;
   "pi-bridge.proposal.autoReveal": "first" | "all" | "off";
   "pi-bridge.proposal.revealNext": boolean;
+  "pi-bridge.proposal.requestOnDecision": boolean;
 }
 
 /** 每个配置项默认值的字面量类型 */
@@ -137,6 +138,7 @@ export interface SettingDefaultMap {
   "pi-bridge.interaction.closeDelay": 600;
   "pi-bridge.proposal.autoReveal": "first";
   "pi-bridge.proposal.revealNext": true;
+  "pi-bridge.proposal.requestOnDecision": true;
 }
 
 export type SettingName = keyof SettingTypeMap;

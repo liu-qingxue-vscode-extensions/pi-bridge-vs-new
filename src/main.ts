@@ -195,6 +195,11 @@ export function activate(context: vscode.ExtensionContext) {
     const proposal = new ProposalComments({
         root: cwd,
         onDiscuss: (text) => chatHost.sendPrompt(text),
+        onDecision: (decision) =>
+            chatHost.sendProposalDecision(
+                decision,
+                vsSettings.get("pi-bridge.proposal.requestOnDecision") === true,
+            ),
     });
 
     // ── 第二块板子:调试板(显示 pi 的原始事件) ──
@@ -301,11 +306,11 @@ export function activate(context: vscode.ExtensionContext) {
         runtime,
         proposal,
         vscode.commands.registerCommand("pi-bridge.proposalAccept", (arg: unknown) => {
-            const id = commandProposalId(arg);
+            const id = commandProposalId(arg) ?? proposal.getCurrentProposalId();
             if (id) void proposal.accept(id);
         }),
         vscode.commands.registerCommand("pi-bridge.proposalReject", (arg: unknown) => {
-            const id = commandProposalId(arg);
+            const id = commandProposalId(arg) ?? proposal.getCurrentProposalId();
             if (id) proposal.reject(id);
         }),
         vscode.commands.registerCommand("pi-bridge.proposalReply", (reply: vscode.CommentReply) => {

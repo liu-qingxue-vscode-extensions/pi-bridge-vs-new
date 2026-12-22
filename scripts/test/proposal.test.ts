@@ -10,6 +10,10 @@ import {
     makeProposalDraft,
     parseProposalPayload,
     PROPOSE_TOOL_NAME,
+    PROPOSAL_DECISION_CUSTOM_TYPE,
+    PROPOSAL_DECISION_INTERNAL_PREFIX,
+    formatProposalDecision,
+    parseProposalDecisionRequest,
     type ProposalPayload,
 } from "../../src/bridge/proposal.js";
 
@@ -118,4 +122,36 @@ test("buildDiff 与提案工具名常量", () => {
     assert.deepEqual(buildDiff("old1\nold2", "new1\n"), { removed: ["old1", "old2"], added: ["new1"] });
     assert.deepEqual(buildDiff("", ""), { removed: [], added: [] });
     assert.equal(PROPOSE_TOOL_NAME, "vs_propose");
+    assert.equal(PROPOSAL_DECISION_CUSTOM_TYPE, "vs-proposal-decision");
+    assert.ok(PROPOSAL_DECISION_INTERNAL_PREFIX.length > 0);
+});
+
+test("提案决定请求：解析/格式化与非法输入校验", () => {
+    const decision = {
+        proposalId: "p-1",
+        decision: "accepted" as const,
+        file: "a.ts",
+        startLine: 2,
+        endLine: 3,
+        explanation: "改两行",
+        at: 123456,
+    };
+    const req = { decision, requestModel: true };
+    assert.deepEqual(parseProposalDecisionRequest(req), req);
+    assert.deepEqual(parseProposalDecisionRequest(JSON.stringify(req)), req);
+    assert.equal(parseProposalDecisionRequest("not json"), null);
+    assert.equal(parseProposalDecisionRequest({ ...req, requestModel: "yes" }), null);
+    assert.equal(parseProposalDecisionRequest({ ...req, decision: { ...decision, decision: "maybe" } }), null);
+    assert.equal(parseProposalDecisionRequest({ ...req, decision: { ...decision, endLine: 1 } }), null);
+
+    const accepted = formatProposalDecision(decision);
+    assert.match(accepted, /ID: p-1/);
+    assert.match(accepted, /用户已接受提案（a\.ts:2-3）/);
+    assert.match(accepted, /已按提案修改并保存/);
+    assert.doesNotMatch(accepted, /改两行/, "决策消息不应重复说明内容");
+    const rejected = formatProposalDecision({ ...decision, decision: "rejected", startLine: 2, endLine: 2 });
+    assert.match(rejected, /ID: p-1/);
+    assert.match(rejected, /用户已拒绝提案（a\.ts:2）/);
+    assert.match(rejected, /文件未修改/);
+    assert.doesNotMatch(rejected, /改两行/);
 });

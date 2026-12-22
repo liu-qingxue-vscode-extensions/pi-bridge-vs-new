@@ -173,6 +173,69 @@ export function applyProposal(raw: string, p: ProposalPayload): ApplyResult {
     return { ok: true, text: out.join(eol) };
 }
 
+/** 接受/拒绝决定注入上下文的 custom message 类型 */
+export const PROPOSAL_DECISION_CUSTOM_TYPE = "vs-proposal-decision";
+/** 宿主 → in-pi 的内部 prompt 前缀（input 事件拦截，不产生用户消息） */
+export const PROPOSAL_DECISION_INTERNAL_PREFIX = "pi-bridge-internal:proposal-decision ";
+
+/** 用户对提案的最终决定（进入 LLM 上下文的结构化数据） */
+export interface ProposalDecision {
+    proposalId: string;
+    decision: "accepted" | "rejected";
+    file: string;
+    startLine: number;
+    endLine: number;
+    explanation: string;
+    at: number;
+}
+
+/** 宿主发给 in-pi 的完整请求：决定 + 是否立刻触发模型请求 */
+export interface ProposalDecisionRequest {
+    decision: ProposalDecision;
+    requestModel: boolean;
+}
+
+/** 解析宿主内部消息（JSON 对象或 JSON 字符串）；不合法返回 null */
+export function parseProposalDecisionRequest(value: unknown): ProposalDecisionRequest | null {
+    let obj: unknown = value;
+    if (typeof value === "string") {
+        try {
+            obj = JSON.parse(value);
+        } catch {
+            return null;
+        }
+    }
+    const requestModel = field(obj, "requestModel");
+    const rawDecision = field(obj, "decision");
+    if (typeof requestModel !== "boolean") return null;
+    const proposalId = field(rawDecision, "proposalId");
+    const decision = field(rawDecision, "decision");
+    const file = field(rawDecision, "file");
+    const startLine = field(rawDecision, "startLine");
+    const endLine = field(rawDecision, "endLine");
+    const explanation = field(rawDecision, "explanation");
+    const at = field(rawDecision, "at");
+    if (typeof proposalId !== "string" || !proposalId) return null;
+    if (decision !== "accepted" && decision !== "rejected") return null;
+    if (typeof file !== "string" || !file) return null;
+    if (typeof startLine !== "number" || !Number.isInteger(startLine) || startLine < 1) return null;
+    if (typeof endLine !== "number" || !Number.isInteger(endLine) || endLine < startLine) return null;
+    if (typeof explanation !== "string") return null;
+    if (typeof at !== "number" || !Number.isFinite(at)) return null;
+    return {
+        decision: { proposalId, decision, file, startLine, endLine, explanation, at },
+        requestModel,
+    };
+}
+
+/** 生成给模型看的决策说明（简洁、不塞整段文件内容） */
+export function formatProposalDecision(d: ProposalDecision): string {
+    const range = d.startLine === d.endLine ? `${d.startLine}` : `${d.startLine}-${d.endLine}`;
+    const action = d.decision === "accepted" ? "已接受" : "已拒绝";
+    const result = d.decision === "accepted" ? "文件已按提案修改并保存。" : "文件未修改。";
+    return `[提案决策]\nID: ${d.proposalId}\n用户${action}提案（${d.file}:${range}）。${result}`;
+}
+
 /** 评论卡片里展示的简易 diff（渲染层自己加 - / + 前缀） */
 export function buildDiff(oldText: string, newText: string): {
     removed: string[];

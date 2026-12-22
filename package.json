@@ -55,7 +55,7 @@
       },
       {
         "command": "pi-bridge.proposalAccept",
-        "title": "接受提案并写入"
+        "title": "接受提案"
       },
       {
         "command": "pi-bridge.proposalReject",
@@ -63,7 +63,7 @@
       },
       {
         "command": "pi-bridge.proposalReply",
-        "title": "回复提案讨论"
+        "title": "发送评论"
       }
     ],
     "viewsContainers": {
@@ -612,6 +612,11 @@
             "type": "boolean",
             "default": true,
             "markdownDescription": "处理完当前提案后，若有待处理提案自动跳到下一个。"
+          },
+          "pi-bridge.proposal.requestOnDecision": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "接受或拒绝提案后，把决定注入上下文；开启时立刻发起模型请求，关闭则只注入上下文、等下一次用户消息再继续。可在设置面板或 VS Code 设置中修改。"
           }
         }
       }
@@ -621,7 +626,17 @@
         {
           "command": "pi-bridge.proposalReply",
           "when": "commentController == pi-bridge-proposal",
-          "group": "inline"
+          "group": "inline@1"
+        },
+        {
+          "command": "pi-bridge.proposalReject",
+          "when": "commentController == pi-bridge-proposal",
+          "group": "inline@2"
+        },
+        {
+          "command": "pi-bridge.proposalAccept",
+          "when": "commentController == pi-bridge-proposal && commentThread == pi-bridge-proposal-ready",
+          "group": "inline@3"
         }
       ]
     }

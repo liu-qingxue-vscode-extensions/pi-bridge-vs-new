@@ -26,6 +26,11 @@ import { compactHome, expandHome } from "../../utils/paths.js";
 import { getModelContextWindowsObject } from "../../pi/model-limits.js";
 import { createVSLogger } from "../../logger.js";
 import type { AgentRuntime } from "../../runtime/agent-runtime.js";
+import {
+    PROPOSAL_DECISION_INTERNAL_PREFIX,
+    type ProposalDecision,
+    type ProposalDecisionRequest,
+} from "../../bridge/proposal.js";
 
 const log = createVSLogger("chat-host");
 
@@ -172,6 +177,22 @@ export class ChatHost {
                 log.error(`发送消息失败: ${errText(err)}`);
             }
         });
+    }
+
+    /** 接受/拒绝提案：通过内部 prompt 交给 in-pi 注入 custom message（不产生用户消息） */
+    async sendProposalDecision(decision: ProposalDecision, requestModel: boolean): Promise<void> {
+        if (!this.deps.pi.isStarted()) {
+            log.warn("提案决定未发送: pi 未运行");
+            return;
+        }
+        try {
+            const req: ProposalDecisionRequest = { decision, requestModel };
+            const message = PROPOSAL_DECISION_INTERNAL_PREFIX + JSON.stringify(req);
+            const r = await this.deps.pi.send({ type: "prompt", message });
+            if (!r.success) log.warn(`提案决定注入失败: ${r.error}`);
+        } catch (err) {
+            log.error(`提案决定注入异常: ${errText(err)}`);
+        }
     }
 
     private async abort(): Promise<void> {

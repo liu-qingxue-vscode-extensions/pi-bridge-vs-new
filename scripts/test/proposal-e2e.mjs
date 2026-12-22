@@ -3,8 +3,8 @@
  * 提案端到端脚本（真实 pi + 本地模型，可复用）
  *
  * 流程：临时工作区 a.ts → 启动 pi --mode rpc --no-session 挂 dist/in-pi/index.mjs
- *      → 让模型直接调用 vs_propose → 断言 entry_appended(vs-proposal) 字段正确、
- *        terminate 精确停止（无下一轮模型请求）、文件没有被自动写入。
+ *      → 让模型用 vs_pause 包装 vs_propose → 断言 entry_appended(vs-proposal) 字段正确、
+ *        包装工具 terminate 精确停止（无下一轮模型请求）、文件没有被自动写入。
  *
  * 用法：
  *   node scripts/test/proposal-e2e.mjs
@@ -126,8 +126,10 @@ async function main() {
                     id: "prompt-1",
                     type: "prompt",
                     message:
-                        "请调用 vs_propose 工具提交一个提案：把 a.ts 的第 2 行（line2）" +
-                        "替换成 LINE_TWO，explanation 写“测试提案”。只提交这一个提案，不要改文件。",
+                        "请用 vs_pause 包装调用 vs_propose 提交一个提案：参数 tool 为 \"vs_propose\"，" +
+                        "args 为 {\"file\":\"a.ts\",\"startLine\":2,\"endLine\":2," +
+                        "\"newText\":\"LINE_TWO\",\"explanation\":\"测试提案\"}。" +
+                        "只调用 vs_pause 一次，本轮不要调用其他工具，不要改文件。",
                 });
             }
             if (ev.type === "agent_settled" && !settled) {
@@ -164,11 +166,13 @@ async function main() {
         assert(typeof payload.baseHash === "string" && payload.baseHash.length === 64, "baseHash 缺失/长度不对");
     }
     const innerEnd = events.find((e) => e.type === "tool_execution_end" && e.toolName === "vs_propose");
-    assert(!!innerEnd && innerEnd.isError === false, "vs_propose 未成功执行");
+    assert(!!innerEnd && innerEnd.isError === false, "嵌套 vs_propose 未成功执行");
+    const pauseEnd = events.find((e) => e.type === "tool_execution_end" && e.toolName === "vs_pause");
+    assert(!!pauseEnd && pauseEnd.isError === false, "外层 vs_pause 未成功执行");
     const settledEvent = events.find((e) => e.type === "agent_settled");
     assert(settledEvent?.aborted !== true, `terminate 应自然结束而不是 abort: ${settledEvent?.aborted}`);
     const assistantStarts = events.filter((e) => e.type === "message_start" && e.message?.role === "assistant");
-    assert(assistantStarts.length === 1, `提案后不应再开下一轮 assistant 消息: ${assistantStarts.length}`);
+    assert(assistantStarts.length === 1, `vs_pause 后不应再开下一轮 assistant 消息: ${assistantStarts.length}`);
     assert(fs.readFileSync(file, "utf8") === original, "提案未接受前不应修改文件");
 
     const messageStarts = events
