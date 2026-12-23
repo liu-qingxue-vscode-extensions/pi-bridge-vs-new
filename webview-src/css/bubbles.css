@@ -598,21 +598,20 @@ body.vscode-light {
     background: var(--vscode-panel-border, rgba(128, 128, 128, .35));
     opacity: .85;
 }
-/* 默认收起；悬停模式由统一 hover-expand 控制 data-hover-open，点击模式由 data-open="true" 展开 */
+/* 默认收起；悬停由统一 hover-expand 控制 data-hover-open，点击由 data-open="true" 展开 */
 .bubble.usage .usage-body { display: none; }
-.bubble-wrap.usage[data-hover-open="true"] .bubble.usage .usage-body { display: grid; }
-.bubble-wrap.usage[data-hover-open="true"] .bubble.usage .head-caret { transform: none; }
-:root.usage-click .bubble.usage[data-open="true"] .usage-body { display: grid; }
-:root.usage-click .bubble.usage[data-open="true"] .head-caret { transform: none; }
+.bubble-wrap.usage[data-hover-open="true"] .bubble.usage .usage-body,
+.bubble.usage[data-open="true"] .usage-body { display: grid; }
+.bubble-wrap.usage[data-hover-open="true"] .bubble.usage .head-caret,
+.bubble.usage[data-open="true"] .head-caret { transform: none; }
 /* 统一悬停展开（延迟触发，不依赖 CSS :hover，避免太灵敏） */
 .bubble-wrap[data-hover-open="true"] .bubble .head-caret { transform: none; }
 .bubble-wrap.thinking[data-hover-open="true"] .bubble.thinking .think-body { display: block; }
 .bubble-wrap.compaction[data-hover-open="true"] .bubble.compaction .comp-body { display: block; }
-/* 悬停模式头部不可点；点击模式由 toggle 控制 */
-.bubble.usage .head-toggle { cursor: default; }
-.bubble.usage .head-toggle:hover { color: inherit; }
-:root.usage-click .bubble.usage .head-toggle { cursor: pointer; }
-:root.usage-click .bubble.usage { cursor: pointer; }
+/* 点击可手动展开/收起（悬停模式同样生效；收起时压制悬停直到鼠标离开） */
+.bubble.usage .head-toggle { cursor: pointer; }
+.bubble.usage .head-toggle:hover { color: var(--vscode-foreground); }
+.bubble.usage { cursor: pointer; }
 .usage-body {
     display: grid;
     grid-auto-flow: column;

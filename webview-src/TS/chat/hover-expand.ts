@@ -6,8 +6,8 @@
  *
  * 行为：
  *   · 悬停需停留 OPEN_DELAY_MS 才展开（鼠标只是掠过不会触发）
- *   · 移开后延迟 CLOSE_DELAY_MS 才收起；期间移回则取消
- *   · 选中块内文字时不收起
+ *   · 移开后立即收起（不做关闭延迟；选区内文字保护除外）
+ *   · 点击可手动展开/收起：点击收起时清掉悬停展开并压制到鼠标离开，避免被悬停再次顶开
  *   · 只写 wrapper 的 data-hover-open（临时展开），不改变点击产生的 data-open
  *   · 块内元素通过 pi-hover-expand 事件同步自身折叠状态（如工具块 refold）
  *
@@ -17,14 +17,14 @@ import { messagesEl } from "./dom.js";
 
 export type HoverExpandKind = "thinking" | "tool" | "compaction" | "tokenSummary";
 
-/** 悬停多久才展开 / 移开多久才收起（毫秒） */
+/** 悬停多久才展开（毫秒）；移开立即收起 */
 const OPEN_DELAY_MS = 320;
-const CLOSE_DELAY_MS = 450;
 
 interface HoverState {
     openTimer: ReturnType<typeof setTimeout> | null;
-    closeTimer: ReturnType<typeof setTimeout> | null;
     hoverOpen: boolean;
+    /** 用户刚点击收起：鼠标还停在块内时不再被悬停顶开，离开后复位 */
+    suppressUntilLeave: boolean;
 }
 
 const enabled = new Set<HoverExpandKind>(["tokenSummary"]);
@@ -49,7 +49,7 @@ function wrapperOf(target: EventTarget | null): HTMLElement | null {
 function stateOf(wrap: HTMLElement): HoverState {
     let st = states.get(wrap);
     if (!st) {
-        st = { openTimer: null, closeTimer: null, hoverOpen: false };
+        st = { openTimer: null, hoverOpen: false, suppressUntilLeave: false };
         states.set(wrap, st);
     }
     return st;
@@ -80,6 +80,35 @@ function clearTimer(timer: ReturnType<typeof setTimeout> | null): null {
     return null;
 }
 
+function wrapperOfBubble(bubble: HTMLElement): HTMLElement | null {
+    return bubble.closest<HTMLElement>(
+        ".bubble-wrap.thinking, .bubble-wrap.tool, .bubble-wrap.compaction, .bubble-wrap.usage",
+    );
+}
+
+/**
+ * 各类可折叠块统一的点击切换入口。
+ *   视觉上已展开（悬停展开或手动展开）→ 点击收起，并压制悬停直到鼠标离开；
+ *   视觉上收起 → 点击手动展开（取消悬停定时器）。
+ */
+export function toggleBlockOpen(bubble: HTMLElement): boolean {
+    const wrap = wrapperOfBubble(bubble);
+    const st = wrap ? stateOf(wrap) : null;
+    const hoverOpen = st?.hoverOpen === true;
+    const open = bubble.dataset.open === "true" || hoverOpen;
+    const next = !open;
+    if (st && wrap) {
+        st.openTimer = clearTimer(st.openTimer);
+        if (st.hoverOpen) {
+            st.hoverOpen = false;
+            dispatchHover(wrap, false);
+        }
+        st.suppressUntilLeave = !next;
+    }
+    bubble.dataset.open = next ? "true" : "false";
+    return next;
+}
+
 /** 设置允许悬停展开的类型（styleVars 更新时调用） */
 export function setHoverExpandTargets(kinds: readonly string[]): void {
     enabled.clear();
@@ -95,8 +124,8 @@ export function setHoverExpandTargets(kinds: readonly string[]): void {
         const st = states.get(wrap);
         if (st) {
             st.openTimer = clearTimer(st.openTimer);
-            st.closeTimer = clearTimer(st.closeTimer);
             st.hoverOpen = false;
+            st.suppressUntilLeave = false;
         }
         dispatchHover(wrap, false);
     }
@@ -117,11 +146,14 @@ export function setupHoverExpand(): void {
         const kind = kindOf(wrap);
         if (!kind || !enabled.has(kind)) return;
         const st = stateOf(wrap);
-        st.closeTimer = clearTimer(st.closeTimer);
-        if (st.hoverOpen || st.openTimer !== null) return;
+        if (st.hoverOpen || st.openTimer !== null || st.suppressUntilLeave) return;
+        const bubble = wrap.querySelector<HTMLElement>(".bubble");
+        if (bubble?.dataset.open === "true") return; // 手动已展开，不需要悬停展开
         st.openTimer = setTimeout(() => {
             st.openTimer = null;
             if (!wrap.isConnected || !enabled.has(kind) || !wrap.matches(":hover")) return;
+            const inner = wrap.querySelector<HTMLElement>(".bubble");
+            if (inner?.dataset.open === "true") return;
             setHoverOpen(wrap, st, true);
         }, OPEN_DELAY_MS);
     });
@@ -135,18 +167,10 @@ export function setupHoverExpand(): void {
         if (!st) return;
         // 还没展开就离开 → 直接取消（短暂掠过不展开）
         st.openTimer = clearTimer(st.openTimer);
-        if (!st.hoverOpen || st.closeTimer !== null) return;
-        const kind = kindOf(wrap);
-        st.closeTimer = setTimeout(() => {
-            st.closeTimer = null;
-            if (!wrap.isConnected) return;
-            if (!kind || !enabled.has(kind)) {
-                setHoverOpen(wrap, st, false);
-                return;
-            }
-            if (wrap.matches(":hover")) return; // 又移回来了
-            if (hasSelectionInside(wrap)) return; // 正在块内选文字，不收起
-            setHoverOpen(wrap, st, false);
-        }, CLOSE_DELAY_MS);
+        st.suppressUntilLeave = false;
+        if (!st.hoverOpen) return;
+        if (hasSelectionInside(wrap)) return; // 正在块内选文字，不收起
+        // 移开立即收起（无关闭延迟）
+        setHoverOpen(wrap, st, false);
     });
 }

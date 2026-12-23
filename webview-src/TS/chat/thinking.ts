@@ -9,6 +9,7 @@ import { messagesEl } from "./dom.js";
 import { ui } from "./state.js";
 import { createHead, enableBlockToggle, makeActions, scrollToBottom } from "./bubbles.js";
 import { finishMarkdown } from "./markdown.js";
+import { toggleBlockOpen } from "./hover-expand.js";
 
 /** 建思考气泡(可折叠:点头部切展开/收起) */
 export function createThinkingBubble(label?: string): HTMLElement {
@@ -21,7 +22,7 @@ export function createThinkingBubble(label?: string): HTMLElement {
     div.dataset.open = ui.defaultThinkCollapsed ? "false" : "true";
 
     const toggle = (): void => {
-        div.dataset.open = div.dataset.open === "true" ? "false" : "true";
+        toggleBlockOpen(div);
     };
     // 整块点击 = 折叠/展开(和工具块同一套)
     enableBlockToggle(div, toggle);

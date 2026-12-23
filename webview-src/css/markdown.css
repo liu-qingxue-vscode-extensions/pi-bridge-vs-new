@@ -122,6 +122,11 @@ html { font-size: var(--pi-font-base); }
   line-height: 1.5;
   white-space: pre;
 }
+/* 正文 Markdown 代码块字号：相对主字号（pi-bridge.font.code）；仍与自动缩放 --code-scale 叠加 */
+.bubble.text .code-block pre {
+  font-size: calc(var(--pi-md-code-font-size, 0.9em) * var(--code-scale, 1));
+}
+.bubble.text .code-block pre code { font-size: 1em; }
 
 /* ══════════ 表格(B29 修正 )══════════
    旧做法的坑:在 table 上写 display:block + overflow

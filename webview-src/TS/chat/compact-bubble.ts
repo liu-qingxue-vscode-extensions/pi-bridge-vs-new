@@ -23,6 +23,7 @@ import { createHead, makeActions, scrollToBottom } from "./bubbles.js";
 import { appendMarkdown, finishMarkdown } from "./markdown.js";
 import { showContextMenu } from "./context-menu.js";
 import { post } from "../post.js";
+import { toggleBlockOpen } from "./hover-expand.js";
 import { createLogger } from "../log.js";
 const log = createLogger("chat/compact-bubble")
 /** 填给压缩气泡的数据 */
@@ -60,7 +61,7 @@ export function createCompactionBubble(compId: string, label?: string): HTMLElem
     div.dataset.open = "false";
 
     const toggle = (): void => {
-        div.dataset.open = div.dataset.open === "true" ? "false" : "true";
+        toggleBlockOpen(div);
     };
     const head = createHead(label || "🗜 已压缩", toggle);
     head.querySelector(".head-label")?.classList.add("comp-label");

@@ -1,3 +1,4 @@
+import os from "node:os";
 import { vscode } from "./vscode.js"
 import { createVSLogger, initLogger } from "./logger.js"
 import { Chat } from "./view/chat/index.js";
@@ -34,8 +35,8 @@ export function activate(context: vscode.ExtensionContext) {
     context.subscriptions.push(initLogger());
     log.info("pi启动")
 
-    /** pi 的工作目录 = 当前工作区根目录 */
-    const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? "";
+    /** pi 的工作目录 = 当前工作区根目录；没有打开工作区时用家目录兜底（显示为 ~） */
+    const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || os.homedir();
 
     // ── pi 客户端(唯一一层) ──
     const pi = new PiClient(cwd, {
@@ -123,7 +124,7 @@ export function activate(context: vscode.ExtensionContext) {
 
     // ── 设置领域(面板 + 消息路由 + 动作 + 推数据) ──
     // 面板消息处理器要等 actions 建好才能确定 → 先委托给可变引用
-    let handleSettingsMessage: (kind: string, payload?: unknown) => void = () => {};
+    let handleSettingsMessage: (kind: string, payload?: unknown) => void = () => { };
     const settingsPanel = new SettingsPanel(context.extensionUri, (kind, payload) => {
         handleSettingsMessage(kind, payload);
     });
@@ -145,7 +146,7 @@ export function activate(context: vscode.ExtensionContext) {
     });
 
     // ── 技能领域(面板 + 消息路由 + 动作) ──
-    let handleSkillsMessage: (kind: string, payload?: unknown) => void = () => {};
+    let handleSkillsMessage: (kind: string, payload?: unknown) => void = () => { };
     const skillsPanel = new SkillsPanel(context.extensionUri, (kind, payload) => {
         handleSkillsMessage(kind, payload);
     });

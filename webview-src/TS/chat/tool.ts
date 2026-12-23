@@ -23,6 +23,7 @@ import { fitCodeBlocks } from "./code-fit.js";
 import { showContextMenu } from "./context-menu.js";
 import { createLogger } from "../log.js";
 import { post } from "../post.js";
+import { toggleBlockOpen } from "./hover-expand.js";
 const log = createLogger("chat/tool")
 /** B41:把工具块送去编辑器的按钮文字(用户定的:不用图标 - 图标的语义说不清)*/
 const TEXT_OPEN = "编辑器";
@@ -171,7 +172,7 @@ export function showToolArgsRaw(bubble: HTMLElement, raw: string, note = "参数
  * 折叠 / 展开(顶栏按钮 + 整块点击共用)
  */
 function toggleTool(bubble: HTMLElement): void {
-    bubble.dataset.open = bubble.dataset.open === "true" ? "false" : "true";
+    toggleBlockOpen(bubble);
     refold(bubble);
 }
 

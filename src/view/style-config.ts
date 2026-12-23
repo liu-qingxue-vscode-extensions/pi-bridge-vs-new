@@ -52,6 +52,7 @@ export function readStyleVars(): Record<string, string> {
     vars["--pi-notice-font-size"] = addPx("var(--pi-font-base)", delta("notice", -1));
     vars["--pi-settings-font"] = addPx("var(--pi-font-base)", delta("settings", -1));
     vars["--pi-tool-font-size"] = addPx("var(--pi-font-base)", delta("tool", 0));
+    vars["--pi-md-code-font-size"] = addPx("var(--pi-font-base)", delta("code", -1));
 
     // 输入区状态栏项目数（包含末尾「更多」按钮）
     const statusCfg = vscode.workspace.getConfiguration("pi-bridge.status");

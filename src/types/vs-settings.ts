@@ -48,6 +48,7 @@ export const settingDefaults: SettingTypeMap = {
   "pi-bridge.font.notice": -1,
   "pi-bridge.font.settings": -1,
   "pi-bridge.font.tool": 0,
+  "pi-bridge.font.code": -1,
   "pi-bridge.style.bashBg": "#000000",
   "pi-bridge.style.codeAutoFit": true,
   "pi-bridge.style.railColorTool": "",

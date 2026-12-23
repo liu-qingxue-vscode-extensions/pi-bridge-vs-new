@@ -45,6 +45,7 @@ export interface SettingTypeMap {
   "pi-bridge.font.notice": number;
   "pi-bridge.font.settings": number;
   "pi-bridge.font.tool": number;
+  "pi-bridge.font.code": number;
   "pi-bridge.style.bashBg": string;
   "pi-bridge.style.codeAutoFit": boolean;
   "pi-bridge.style.railColorTool": string;
@@ -126,6 +127,7 @@ export interface SettingDefaultMap {
   "pi-bridge.font.notice": -1;
   "pi-bridge.font.settings": -1;
   "pi-bridge.font.tool": 0;
+  "pi-bridge.font.code": -1;
   "pi-bridge.style.bashBg": "#000000";
   "pi-bridge.style.codeAutoFit": true;
   "pi-bridge.style.railColorTool": "";

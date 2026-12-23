@@ -9,6 +9,7 @@ import { createHead, enableBlockToggle, makeActions, scrollToBottom } from "./bu
 import { fmtCost, fmtNum } from "./format.js";
 import { ui } from "./state.js";
 import type { Usage } from "../back-type.js";
+import { toggleBlockOpen } from "./hover-expand.js";
 
 function fmtCount(n: unknown): string {
     const v = Number(n);
@@ -185,9 +186,7 @@ export function createUsageBubble(usage: Usage, model?: string | null, durationM
     usageInfo.set(div, { usage, model: normalizedModel });
 
     const toggle = (): void => {
-        // 悬停模式下点击不改变折叠状态，展开/收起完全交给 CSS :hover
-        if (ui.tokenSummaryHoverExpand) return;
-        div.dataset.open = div.dataset.open === "true" ? "false" : "true";
+        toggleBlockOpen(div);
     };
 
     const head = createHead("", toggle);

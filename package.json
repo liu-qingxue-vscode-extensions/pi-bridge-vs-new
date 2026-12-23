@@ -455,6 +455,13 @@
             "minimum": -20,
             "maximum": 40,
             "markdownDescription": "工具块字号：相对主字号的增减（px）。0 = 与主字号相同。"
+          },
+          "pi-bridge.font.code": {
+            "type": "number",
+            "default": -1,
+            "minimum": -20,
+            "maximum": 40,
+            "markdownDescription": "正文 Markdown 代码块字号：相对主字号的增减（px）。0 = 与主字号相同；负数更小；默认 -1（比主字号小 1px）。"
           }
         }
       },
