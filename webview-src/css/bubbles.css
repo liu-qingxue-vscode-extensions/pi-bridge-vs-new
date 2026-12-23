@@ -598,12 +598,16 @@ body.vscode-light {
     background: var(--vscode-panel-border, rgba(128, 128, 128, .35));
     opacity: .85;
 }
-/* 默认收起；悬停模式由 :hover 展开，点击模式由 data-open="true" 展开 */
+/* 默认收起；悬停模式由统一 hover-expand 控制 data-hover-open，点击模式由 data-open="true" 展开 */
 .bubble.usage .usage-body { display: none; }
-:root:not(.usage-click) .bubble-wrap.usage:hover .bubble.usage .usage-body { display: grid; }
-:root:not(.usage-click) .bubble-wrap.usage:hover .bubble.usage .head-caret { transform: none; }
+.bubble-wrap.usage[data-hover-open="true"] .bubble.usage .usage-body { display: grid; }
+.bubble-wrap.usage[data-hover-open="true"] .bubble.usage .head-caret { transform: none; }
 :root.usage-click .bubble.usage[data-open="true"] .usage-body { display: grid; }
 :root.usage-click .bubble.usage[data-open="true"] .head-caret { transform: none; }
+/* 统一悬停展开（延迟触发，不依赖 CSS :hover，避免太灵敏） */
+.bubble-wrap[data-hover-open="true"] .bubble .head-caret { transform: none; }
+.bubble-wrap.thinking[data-hover-open="true"] .bubble.thinking .think-body { display: block; }
+.bubble-wrap.compaction[data-hover-open="true"] .bubble.compaction .comp-body { display: block; }
 /* 悬停模式头部不可点；点击模式由 toggle 控制 */
 .bubble.usage .head-toggle { cursor: default; }
 .bubble.usage .head-toggle:hover { color: inherit; }

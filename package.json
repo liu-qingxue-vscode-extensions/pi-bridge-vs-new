@@ -466,20 +466,6 @@
             "default": "#000000",
             "markdownDescription": "bash 工具块的终端底色（颜色值）；默认 `#000000`。"
           },
-          "pi-bridge.style.toolFold": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "default": [
-              "bash:1:0",
-              "edit:0:0",
-              "read:0:0",
-              "write:0:0",
-              "*:2:1"
-            ],
-            "markdownDescription": "工具块收起规则：`工具名:头行数:尾行数` 或 `工具名:all`，`*` 兜底。例：`bash:1:0`、`*:2:1`。"
-          },
           "pi-bridge.style.codeAutoFit": {
             "type": "boolean",
             "default": true,
@@ -494,11 +480,6 @@
             "type": "string",
             "default": "",
             "markdownDescription": "工具气泡边框颜色；留空跟随主题。"
-          },
-          "pi-bridge.style.toolCollapsed": {
-            "type": "boolean",
-            "default": false,
-            "markdownDescription": "工具气泡默认收起。"
           },
           "pi-bridge.style.compactedBg": {
             "type": "string",
@@ -524,11 +505,6 @@
             "type": "string",
             "default": "",
             "markdownDescription": "思考气泡左侧竖线颜色；留空跟随主题。"
-          },
-          "pi-bridge.style.thinkCollapsed": {
-            "type": "boolean",
-            "default": false,
-            "markdownDescription": "思考气泡默认收起。"
           }
         }
       },
@@ -645,17 +621,58 @@
         }
       },
       {
+        "title": "pi-bridge:收缩与悬停",
+        "properties": {
+          "pi-bridge.style.thinkCollapsed": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "思考气泡默认收起（未收起时保持展开，可点击折叠）。"
+          },
+          "pi-bridge.style.toolCollapsed": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "工具气泡默认收起（未收起时保持展开，可点击折叠）。"
+          },
+          "pi-bridge.style.toolFold": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [
+              "bash:1:0",
+              "edit:0:0",
+              "read:0:0",
+              "write:0:0",
+              "*:2:1"
+            ],
+            "markdownDescription": "工具块收起规则：`工具名:头行数:尾行数` 或 `工具名:all`，`*` 兜底。例：`bash:1:0`、`*:2:1`。"
+          },
+          "pi-bridge.style.hoverExpand": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "thinking",
+                "tool",
+                "compaction",
+                "tokenSummary"
+              ]
+            },
+            "uniqueItems": true,
+            "default": [
+              "tokenSummary"
+            ],
+            "markdownDescription": "允许鼠标悬停自动展开的块类型：`thinking`（思考过程）、`tool`（工具块）、`compaction`（压缩摘要）、`tokenSummary`（Token 总结）。默认只开启 `tokenSummary`；未列出的块仍可点击展开。悬停需停留片刻才展开，移开延迟收起。"
+          }
+        }
+      },
+      {
         "title": "pi-bridge:Token 总结",
         "properties": {
           "pi-bridge.style.showTokenSummary": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "在每次模型回答末尾显示真实的 Token 总结（可折叠；一行一项）。关闭后只保留各块上的估算。"
-          },
-          "pi-bridge.style.tokenSummaryHoverExpand": {
-            "type": "boolean",
-            "default": true,
-            "markdownDescription": "Token 总结悬停展开：开启时鼠标悬停自动展开、移开收起；关闭时点击展开/收起。"
           },
           "pi-bridge.style.tokenSummaryShareWarnPct": {
             "type": "number",

@@ -104,6 +104,8 @@ export function createToolBubble(callId: string, toolName?: string): HTMLElement
     div.appendChild(meta);
     div.appendChild(body);
     wrap.appendChild(div);
+    // 悬停展开统一逻辑触发时重算折叠状态
+    wrap.addEventListener("pi-hover-expand", () => refold(div));
     // 动作区(用户实测报的:工具气泡也要有克隆/分叉 )
     //   是不是“组尾”由 refreshForkButtons 事后判
     wrap.appendChild(makeActions(div));
@@ -507,7 +509,9 @@ export function renderDiffDetails(bubble: HTMLElement, details: unknown): void {
  * .fold-unit = 固定单元(命令行 / 参数行).part-text 自己管行级裁剪
  */
 function refold(bubble: HTMLElement): void {
-    const collapsed = bubble.dataset.open !== "true";
+    const wrap = bubble.closest(".bubble-wrap");
+    const hoverOpen = wrap instanceof HTMLElement && wrap.dataset.hoverOpen === "true";
+    const collapsed = bubble.dataset.open !== "true" && !hoverOpen;
     const body = (bubble.querySelector(".tool-body") as HTMLElement | null) ?? bubble;
     body.classList.toggle("fold-collapsed", collapsed);
     const tool = bubble.dataset.tool ?? "";

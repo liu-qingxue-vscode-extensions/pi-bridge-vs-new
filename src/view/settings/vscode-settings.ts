@@ -21,7 +21,7 @@ interface RawProp {
     type?: string;
     enum?: unknown[];
     enumDescriptions?: string[];
-    items?: { type?: string };
+    items?: { type?: string; enum?: unknown[] };
     default?: unknown;
     markdownDescription?: string;
     description?: string;
@@ -113,12 +113,15 @@ function toFieldView(key: string, prop: RawProp): FieldView {
     }
     if (type === "array") {
         if (prop.items?.type === "string") {
+            const itemEnum = Array.isArray(prop.items.enum)
+                ? prop.items.enum.map((v) => ({ value: String(v), label: String(v) }))
+                : null;
             return {
                 key,
                 label: key.replace(/^pi-bridge\./, ""),
                 desc,
                 kind: "list",
-                options: null,
+                options: itemEnum,
                 min: null,
                 max: null,
                 needsRestart: false,

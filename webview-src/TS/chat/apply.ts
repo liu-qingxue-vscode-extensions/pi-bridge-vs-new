@@ -105,7 +105,7 @@ function replayStyleKey(vars: Record<string, string>): string {
         "--pi-status-blacklist",
         "--pi-status-priority",
         "--pi-status-item-w",
-        "--pi-token-summary-hover",
+        "--pi-hover-expand",
     ]);
     return JSON.stringify(
         Object.entries(vars)

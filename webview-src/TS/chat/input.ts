@@ -8,6 +8,7 @@
 import { setCodeAutoFit } from "./code-fit.js";
 import { setStatusBlacklist, setStatusItemCount, setStatusPriority } from "./ext-status.js";
 import { refreshUsageRatios } from "./usage-bubble.js";
+import { setHoverExpandTargets } from "./hover-expand.js";
 import { inputEl, sendBtn, messagesEl, inputAreaEl, footCwd, btnReload } from "./dom.js";
 import { ui } from "./state.js";
 import { cssNum, lineHeightOf, shortenPath } from "./format.js";
@@ -266,8 +267,18 @@ export function applyStyleVars(vars: StyleVars): void {
     ui.defaultThinkCollapsed = vars["--pi-think-collapsed"] === "on";
     ui.defaultToolCollapsed = vars["--pi-tool-collapsed"] === "on";
     ui.showTokenSummary = vars["--pi-show-token-summary"] !== "off";
+    let hoverTargets: string[] = ["tokenSummary"];
+    try {
+        const parsed: unknown = JSON.parse(vars["--pi-hover-expand"] ?? '["tokenSummary"]');
+        if (Array.isArray(parsed)) {
+            hoverTargets = parsed.filter((x): x is string => typeof x === "string");
+        }
+    } catch {
+        hoverTargets = ["tokenSummary"];
+    }
+    setHoverExpandTargets(hoverTargets);
     const prevHoverExpand = ui.tokenSummaryHoverExpand;
-    ui.tokenSummaryHoverExpand = vars["--pi-token-summary-hover"] !== "off";
+    ui.tokenSummaryHoverExpand = hoverTargets.includes("tokenSummary");
     root.classList.toggle("usage-click", !ui.tokenSummaryHoverExpand);
     // 展开方式切换 → 把所有 Token 总结重置为收起，避免点击模式遗留的展开状态带进悬停模式
     if (prevHoverExpand !== ui.tokenSummaryHoverExpand) {

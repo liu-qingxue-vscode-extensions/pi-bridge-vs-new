@@ -117,8 +117,13 @@ export function readStyleVars(): Record<string, string> {
     vars["--pi-tool-collapsed"] = cfg.get<boolean>("toolCollapsed", false) ? "on" : "off";
     // 模型回答末尾的真实 usage Token 总结开关（默认开）
     vars["--pi-show-token-summary"] = cfg.get<boolean>("showTokenSummary", true) ? "on" : "off";
-    // Token 总结展开方式：默认悬停展开；关闭后改为点击展开/收起
-    vars["--pi-token-summary-hover"] = cfg.get<boolean>("tokenSummaryHoverExpand", true) ? "on" : "off";
+    // 统一悬停展开对象列表（默认只有 Token 总结）
+    const HOVER_EXPAND_VALUES = new Set(["thinking", "tool", "compaction", "tokenSummary"]);
+    const rawHoverExpand = cfg.get<unknown>("hoverExpand", ["tokenSummary"]);
+    const hoverExpand = Array.isArray(rawHoverExpand)
+        ? [...new Set(rawHoverExpand.filter((x): x is string => typeof x === "string" && HOVER_EXPAND_VALUES.has(x)))]
+        : ["tokenSummary"];
+    vars["--pi-hover-expand"] = JSON.stringify(hoverExpand);
     // Token 总结上下文占比超过该百分比标红（默认 1%）
     const rawShareWarn = cfg.get<number>("tokenSummaryShareWarnPct", 1);
     const shareWarn =
@@ -248,8 +253,15 @@ export function classNamesFromVars(vars: Record<string, string>): string[] {
     const has = (k: string, v: string): boolean => vars[k] === v;
 
     if (has("--pi-centered-mode", "on")) out.push("centered");
-    // Token 总结：关闭悬停展开时切换成点击展开/收起模式
-    if (has("--pi-token-summary-hover", "off")) out.push("usage-click");
+    // Token 总结：未在统一悬停列表里时切换成点击展开/收起模式
+    let tokenHover = true;
+    try {
+        const parsed: unknown = JSON.parse(vars["--pi-hover-expand"] ?? '["tokenSummary"]');
+        if (Array.isArray(parsed)) tokenHover = parsed.includes("tokenSummary");
+    } catch {
+        tokenHover = true;
+    }
+    if (!tokenHover) out.push("usage-click");
     // B38:no-arg-scroll / no-result-scroll 已删(没有内滚动了)
     return out;
 }

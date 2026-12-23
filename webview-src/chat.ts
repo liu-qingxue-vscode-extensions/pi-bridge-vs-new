@@ -28,6 +28,7 @@ import { setupMarkdown } from "./TS/chat/markdown.js";
 import { setupSlashMenu } from "./TS/chat/slash-menu.js";
 import { setupUiRequest } from "./TS/chat/ui-request.js";
 import { setupInPiLock } from "./TS/chat/inpi-lock.js";
+import { setupHoverExpand } from "./TS/chat/hover-expand.js";
 // B32:自由按钮容器
 import { setupCmdRail } from "./TS/chat/cmdrail.js";
 import { setupHostBridge } from "./TS/chat/apply.js";
@@ -77,6 +78,7 @@ safe("markdown", setupMarkdown);
 
 // ② 宿主消息监听(最关键:无论前面谁崩,它必须挂上 )
 safe("inPiLock", setupInPiLock);
+safe("hoverExpand", setupHoverExpand);
 safe("hostBridge", setupHostBridge);
 // 自定义滚动条(整页进度条: 点击跳转/拖动/左边界高亮)
 safe("scrollbar", setupScrollbar);

@@ -49,7 +49,7 @@ export const ui = {
     defaultToolCollapsed: false,
     /** 是否显示模型回答末尾的 Token 总结（设置里的 showTokenSummary） */
     showTokenSummary: true,
-    /** Token 总结是否悬停展开（false = 点击展开/收起） */
+    /** Token 总结是否悬停展开（由统一 hoverExpand 列表派生；false = 点击展开/收起） */
     tokenSummaryHoverExpand: true,
     /** Token 总结上下文占比超过该百分比时标红（默认 1%） */
     tokenSummaryShareWarnPct: 1,
