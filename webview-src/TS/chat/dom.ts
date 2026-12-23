@@ -71,6 +71,7 @@ export const sbBatteryPct = needEl("sb-battery-pct");
 // ── 通知板(B8)──
 export const topArea = needEl("top-area");
 export const noticeToolbar = needEl("notice-toolbar");
+export const noticeTabs = needEl("notice-tabs");
 export const noticePanel = needEl("notice-panel");
 export const noticeList = needEl("notice-list");
 export const noticeEmpty = needEl("notice-empty");
@@ -90,3 +91,6 @@ export const btnNewSession = needEl("btn-new-session");
 export const sessionTitle = needEl("session-title");
 export const noticeCollapse = needEl("notice-collapse");
 export const noticeClear = needEl("notice-clear");
+export const statusBoard = needEl("status-board");
+export const statusBoardList = needEl("status-board-list");
+export const statusBoardEmpty = needEl("status-board-empty");

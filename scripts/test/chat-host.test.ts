@@ -23,9 +23,23 @@ function setup() {
         },
         async send(cmd: { type: string; message?: string }) {
             commands.push(cmd);
+            if (cmd.type === "clear_queue") {
+                return {
+                    type: "response",
+                    command: "clear_queue",
+                    success: true,
+                    data: { steering: [], followUp: [] },
+                };
+            }
             return { type: "response", command: cmd.type, success: true };
         },
         getCwd: () => "/tmp",
+        isStarted: () => true,
+    };
+    const interaction = {
+        hasPending: () => false,
+        appendInsertion: () => {},
+        interrupt: () => "",
     };
     const emit = (ev: unknown): void => {
         for (const h of [...listeners]) h(ev as PiAllEvent);
@@ -39,7 +53,7 @@ function setup() {
         pi: pi as never,
         post: (kind, payload) => posted.push({ kind, payload }),
         status: {} as never,
-        interaction: {} as never,
+        interaction: interaction as never,
         chatState: new ChatState(),
         sessions: { applyPendingSession: async () => {} } as never,
         openSettings: () => {},
@@ -57,13 +71,9 @@ test("空闲发消息 → prompt, 不推 inserting", async () => {
     assert.equal(posted.some((p) => p.kind === "inserting"), false);
 });
 
-test("agent 工作中发消息 → 先推 inserting 再发 steer", async () => {
-    const { host, emit, commands, posted } = setup();
+test("agent 工作中发消息 → 用户输入走 steer（队列由 queue_update 驱动渲染）", async () => {
+    const { host, emit, commands } = setup();
     emit({ type: "agent_start" });
     await host.handle({ kind: "prompt", text: "顺便问一句" } as never);
     assert.deepEqual(commands, [{ type: "steer", message: "顺便问一句" }]);
-    assert.deepEqual(posted.find((p) => p.kind === "inserting"), {
-        kind: "inserting",
-        payload: { text: "顺便问一句" },
-    });
 });

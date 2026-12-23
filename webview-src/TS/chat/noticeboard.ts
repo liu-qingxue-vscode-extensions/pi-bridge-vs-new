@@ -14,6 +14,7 @@
 import {
     topArea,
     noticeToolbar,
+    noticeTabs,
     noticePanel,
     noticeList,
     noticeEmpty,
@@ -23,10 +24,16 @@ import {
     noticeCollapse,
     noticeClear,
     statusBarEl,
+    extStatusMore,
+    statusBoard,
+    statusBoardList,
+    statusBoardEmpty,
 } from "./dom.js";
 import { ui } from "./state.js";
 import { activatePanel, deactivatePanel, registerPanel } from "./panels.js";
 import { post } from "../post.js";
+import { appendAnsiInline, stripAnsi } from "./ansi.js";
+import { getStatusItems, isStatusBlacklisted, onStatusChange } from "./ext-status.js";
 import { UiNotice } from "../../../pub-type/backend-chat-msg/index.js"
 const NOTICE_ICON: Record<string, string> = {
     info: "ⓘ",
@@ -99,7 +106,7 @@ function syncBadge(): void {
     noticeBell.textContent = hasUnread ? "🔔" : "🔕";
     noticeBadge.classList.toggle("has-unread", hasUnread);
     noticeCount.textContent = String(ui.notices.length);
-    noticeEmpty.style.display = ui.notices.length ? "none" : "";
+    noticeEmpty.hidden = activeNoticeTab !== "notices" || ui.notices.length > 0;
     noticeBadge.title = ui.notices.length ? `通知(${ui.notices.length} 条)` : "通知";
 }
 
@@ -143,6 +150,69 @@ export function clearNotices(): void {
     renderNotices();
 }
 
+/** 当前激活的标签（通知 / 状态） */
+let activeNoticeTab = "notices";
+
+/** 渲染状态标签页（完整状态：全部已注册 key，含黑名单/被条数截断/已清空项） */
+function renderStatusBoard(): void {
+    const items = getStatusItems();
+    statusBoardList.textContent = "";
+    for (const item of items) {
+        const row = document.createElement("div");
+        row.className = "status-board-item";
+        row.dataset.key = item.key;
+        const key = document.createElement("span");
+        key.className = "sb-item-key";
+        key.textContent = `${item.key}: `;
+        const text = document.createElement("span");
+        text.className = "sb-item-text";
+        const raw = item.text ?? "";
+        const plain = stripAnsi(raw).replace(/\s+/g, " ").trim();
+        if (plain) {
+            appendAnsiInline(text, raw);
+            row.title = `${item.key}: ${plain}`;
+        } else {
+            text.textContent = "（空）";
+            text.classList.add("empty");
+            row.title = `${item.key}: （空）`;
+        }
+        // 右侧勾选：勾上 = 进入输入区状态栏；取消 = 加入黑名单（仍留在状态板显示）
+        const check = document.createElement("input");
+        check.type = "checkbox";
+        check.className = "status-board-check";
+        check.checked = !isStatusBlacklisted(item.key);
+        check.title = "勾选：进入输入区状态栏；取消：加入黑名单（状态板仍显示）";
+        check.addEventListener("change", () => {
+            post({ kind: "setStatusBlacklisted", key: item.key, blacklisted: !check.checked });
+        });
+        row.append(key, text, check);
+        statusBoardList.appendChild(row);
+    }
+    statusBoardEmpty.hidden = items.length > 0;
+}
+
+/** 切换标签内容（不改展开/收起状态） */
+export function setNoticeTab(tab: string): void {
+    activeNoticeTab = tab === "status" ? "status" : "notices";
+    for (const btn of noticeTabs.querySelectorAll<HTMLElement>(".notice-tab")) {
+        const active = btn.dataset.tab === activeNoticeTab;
+        btn.setAttribute("aria-selected", active ? "true" : "false");
+        btn.dataset.active = active ? "true" : "false";
+    }
+    const isNotices = activeNoticeTab === "notices";
+    noticeList.hidden = !isNotices;
+    noticeEmpty.hidden = !isNotices || ui.notices.length > 0;
+    statusBoard.hidden = isNotices;
+    noticeClear.hidden = !isNotices;
+    if (!isNotices) renderStatusBoard();
+}
+
+/** 打开面板并切到指定标签（输入区状态栏「更多」入口） */
+export function openNoticeTab(tab: string): void {
+    setNoticeTab(tab);
+    if (!ui.panelExpanded) setExpanded(true);
+}
+
 /** 设置展开 / 收起(next 可强制指定) */
 export function setExpanded(next?: boolean): void {
     ui.panelExpanded = typeof next === "boolean" ? next : !ui.panelExpanded;
@@ -169,14 +239,29 @@ export function setupNoticeBoard(): void {
     // ① 面板底部热区 → 收起
     noticeCollapse.addEventListener("click", () => setExpanded(false));
 
-    /**
-     * 点[面板内空白]→ 收起 (保留这个习惯 )
-     *   只排除交互元素(条目 / 按钮)
-     */
-    noticePanel.addEventListener("click", (e) => {
+    // 标签栏：点标签切换（仅切换标签，不收起面板）
+    noticeTabs.addEventListener("click", (e) => {
         const t = e.target as HTMLElement | null;
-        if (t?.closest("button, .notice-item")) return;
-        setExpanded(false);
+        const tab = t?.closest<HTMLElement>(".notice-tab");
+        if (!tab) return;
+        e.stopPropagation();
+        setNoticeTab(tab.dataset.tab ?? "notices");
+    });
+    setNoticeTab(activeNoticeTab);
+
+    // 输入区状态栏「更多」→ 打开状态标签页；已在状态页时再次点击收起
+    extStatusMore.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (ui.panelExpanded && activeNoticeTab === "status") {
+            setExpanded(false);
+        } else {
+            openNoticeTab("status");
+        }
+    });
+
+    // 扩展状态变化时，若正在看状态标签页则实时重画
+    onStatusChange(() => {
+        if (activeNoticeTab === "status") renderStatusBoard();
     });
 
     /**
@@ -191,7 +276,8 @@ export function setupNoticeBoard(): void {
     document.addEventListener("click", (e) => {
         const t = e.target as Node | null;
         if (!ui.panelExpanded || !t) return;
-        if (noticePanel.contains(t)) return; // 面板内
+        if (noticePanel.contains(t)) return; // 面板内：点内部不再收起
+        if (noticeToolbar.contains(t)) return; // 工具栏/标签/清空按钮不触发外部收起
         if (statusBarEl.contains(t)) return; // 顶栏(触发区)
         setExpanded(false);
     });

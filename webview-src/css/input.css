@@ -143,15 +143,18 @@ html { font-size: var(--pi-font-base); }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ===== 「待插话」条(B20)=====
-   挂在[输入框正上方]不进消息流 (用户实测报的问题 )
-   它只是[临时状态]不是一条历史消息
-   被投递后立即删除 → 接着走正常对话流程 */
+   挂在[输入框正上方]不进消息流；横向排列：
+   · 用户插话：每条一个独立项目（独立虚线框）
+   · 命令：所有命令一个项目，项目内部用竖线分格 */
 #queue-bar {
     display: flex;
-    flex-direction: column;
-    gap: 3px;
-    margin-bottom: 6px;   /* 与输入框留一点缝 (padding 由 input-area 统一给 )*/
-    pointer-events: auto; /* 同 #ui-request:必须恢复 (否则它也在 none 里 )*/
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 5px;
+    margin-bottom: 6px;
+    pointer-events: auto;
+    overflow-x: auto;
+    max-width: 100%;
 }
 #queue-bar[data-empty="true"], #queue-bar:empty { display: none; }
 
@@ -162,12 +165,16 @@ html { font-size: var(--pi-font-base); }
     padding: 3px 8px;
     border-radius: 4px;
     font-size: 0.846rem;
-    opacity: .75;
+    opacity: .8;
     border: 1px dashed var(--vscode-charts-yellow, #d7a12c);
     background: color-mix(in srgb, var(--vscode-charts-yellow, #d7a12c) 8%, transparent);
+    min-width: 0;
+    max-width: 280px;
+    flex: 0 1 auto;
 }
 .queue-text {
     flex: 1 1 auto;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -179,6 +186,34 @@ html { font-size: var(--pi-font-base); }
     border-radius: 3px;
     padding: 0 4px;
     font-size: 0.769rem;
+}
+/* 命令组：仍是一个独立项目；内部一格一格用竖线切开 */
+.queue-item.queue-commands {
+    max-width: 60%;
+    gap: 4px;
+    padding: 2px 4px 2px 8px;
+}
+.queue-cmd-cells {
+    display: flex;
+    align-items: stretch;
+    min-width: 0;
+    overflow: hidden;
+}
+.queue-cmd-cell {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 200px;
+    padding: 1px 6px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border-left: 1px solid color-mix(in srgb, var(--vscode-charts-yellow, #d7a12c) 45%, transparent);
+}
+.queue-cmd-cell:first-child {
+    border-left: none;
+}
+.queue-cmd-cell[data-mode="follow_up"] {
+    color: var(--vscode-descriptionForeground);
 }
 
 /* ===== 模型 / 思考深度(B23)=====

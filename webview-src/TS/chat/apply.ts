@@ -17,7 +17,7 @@ import { inputEl, messagesEl } from "./dom.js";
 import { ui } from "./state.js";
 import { createLogger } from "../log.js";
 import { createBubble, refreshForkButtons, removePending, showPending } from "./bubbles.js";
-import { setQueueing, showInserting } from "./inserting.js";
+import { clearQueueing, setQueue } from "./inserting.js";
 import { appendSegment, endSegment } from "./segments.js";
 import { setHighlightTheme } from "./markdown.js";
 import { markThinkDone } from "./thinking.js";
@@ -94,25 +94,33 @@ let agentBusy = false;
  *   重放会重建气泡 → 打断正在流式的输出
  *   所以忙的时候记住“待重放”,等 agent_settled(彻底空闲)再做
  */
+/** 上次应用样式变量时参与“是否需要整页重画”的键（状态栏/展开方式等纯实时项不算） */
+let lastReplayKey = "";
+
+/** 除了这些纯 CSS/状态栏变量外，其他配置变化才需要整页重画 */
+function replayStyleKey(vars: Record<string, string>): string {
+    const liveKeys = new Set([
+        "--pi-status-items",
+        "--pi-status-blacklist",
+        "--pi-status-item-w",
+        "--pi-token-summary-hover",
+    ]);
+    return JSON.stringify(
+        Object.entries(vars)
+            .filter(([k]) => !liveKeys.has(k))
+            .sort(([a], [b]) => a.localeCompare(b)),
+    );
+}
+
 function replayForConfig(): void {
     if (lastSnapshot === null) return;
     if (agentBusy) {
         replayPending = true;
         return;
     }
-    // keepNotices:配置变化不该把通知清掉(那是数据,不是渲染 )
-    const seq = ++snapshotSeq;
-    const loading = replaySnapshot(lastSnapshot, { keepNotices: true });
-    if (loading) {
-        void loading.then(() => {
-            if (seq !== snapshotSeq) return;
-            refreshForkButtons();
-            syncPadding();
-        });
-    } else {
-        refreshForkButtons();
-        syncPadding();
-    }
+    // 向宿主请求最新快照重画：本地 lastSnapshot 是 webview 上次收到的旧快照，
+    // 之后的实时消息/状态不在里面，直接拿它重放会把界面打回旧会话/清空状态。
+    post({ kind: "requestSnapshot" });
 }
 
 /**
@@ -432,14 +440,20 @@ export function setupHostBridge(): void {
                 return;
             }
             // !!!!!!! 这里是前端的 CSS 变量表格，它的键是变量名称，这里对应的是 VS Code 的设置!
-            case "styleVars":
-                applyStyleVars(data.payload);
-                setFoldRules(data.payload["--pi-tool-fold"] ?? "");
+            case "styleVars": {
+                const vars = data.payload;
+                applyStyleVars(vars);
+                setFoldRules(vars["--pi-tool-fold"] ?? "");
                 autoGrow(); // 配置变了(如行数/字号)→ 重新算高度与留白
-                // 再按新配置重画已渲染内容(否则行为类参数改了不起作用 )
-                //   空闲时立即生效;流式中会延后到 agent_settled
-                replayForConfig();
+                // 只有影响 DOM 结构的配置变化才整页重画；状态栏黑白名单/宽度等纯实时更新
+                const key = replayStyleKey(vars);
+                if (lastReplayKey && key !== lastReplayKey) {
+                    // 空闲时立即生效;流式中会延后到 agent_settled
+                    replayForConfig();
+                }
+                lastReplayKey = key;
                 return;
+            }
             // B43:pi 不可用 / 配置读不了 ⇒ 锁住 prompt 口
             case "promptGate":
                 setPromptGate((data.payload));
@@ -510,7 +524,7 @@ export function setupHostBridge(): void {
                     // 重建完后补上“分叉刀”(每条 AI 组的末尾一把 )
                     refreshForkButtons();
                     // 重放时队列必然是空的 → 清掉可能残留的“待插话”气泡
-                    setQueueing([]);
+                    clearQueueing();
                     // 动作区刚加上去 → 底部留白要重算 (否则滚到底时按钮被盖住 )
                     syncPadding();
                     if (ui.autoScroll) messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -576,7 +590,8 @@ export function setupHostBridge(): void {
             case "sendText": {
                 const t = data.payload.text;
                 if (!t) return;
-                post({ kind: "prompt", text: t });
+                // 命令容器/技能面板来的外部发送：逐条排队，不和用户输入单例合并
+                post({ kind: "externalPrompt", text: t });
                 return;
             }
             case "modelList":
@@ -587,14 +602,9 @@ export function setupHostBridge(): void {
                 showThinkingPicker(pl.levels ?? [], pl.current);
                 return;
             }
-            case "queueUpdate": {
-                // 队列变化(B20):steering 里还有我的文本 = 还没被 AI 吃进去
-                setQueueing(data.payload?.steering ?? []);
-                return;
-            }
-            case "inserting": {
-                // 后端说“这条被转成了 steer”→ 先画一个[待插入]气泡
-                showInserting(String(data.payload.text));
+            case "queueState": {
+                // 宿主维护的队列元数据（含来源/方式）→ 队列条渲染
+                setQueue(data.payload?.items ?? []);
                 return;
             }
             case "toggleNotices":

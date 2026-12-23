@@ -173,6 +173,8 @@ export function activate(context: vscode.ExtensionContext) {
         commands.push();
         // webview 重建后顶部累计用量要重推一次（pi 活着问 stats，否则读会话文件）
         void sessions.refreshUsage();
+        // webview 重建后重推当前排队队列（含来源元数据）
+        chatHost.pushQueueState();
         // webview 重建后前端 cmdCache 是空的 → 已有 bash 块的摘要重推一遍
         void pushCmdSummaries(bashCallsOfBubbles(snap.bubbles), postToChat);
     };
@@ -297,6 +299,9 @@ export function activate(context: vscode.ExtensionContext) {
                     event.entry.type === "branch_summary" ||
                     event.entry.type === "usage"));
         if (usageChanged) void sessions.refreshUsage();
+        if (event.type === "queue_update") {
+            chatHost.onQueueUpdate(event.steering, event.followUp);
+        }
         // 需要回复的 extension_ui_request 走交互面板(返回 true = 已消费)
         if (interaction.handleEvent(event)) return;
         if (suppressChatPatch) return;

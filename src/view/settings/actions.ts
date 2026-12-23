@@ -70,7 +70,7 @@ export function createSettingsActions(deps: SettingsActionsDeps): SettingsAction
     const save = async (values: Record<string, unknown>): Promise<void> => {
         try {
             const patch: Record<string, unknown> = {};
-            const vscodeKeys: string[] = [];
+            const savedKeys: string[] = [];
             let hasPiKeys = false;
             for (const [k, v] of Object.entries(values)) {
                 // 分流(B31 ):`pi-bridge.*` 是[我们扩展自己的 VS Code 配置]
@@ -79,7 +79,7 @@ export function createSettingsActions(deps: SettingsActionsDeps): SettingsAction
                 //   例如 pi-bridge.skills.clickAction(技能单击行为 )
                 if (k.startsWith("pi-bridge.")) {
                     await writeVscodeSetting(k, v);
-                    vscodeKeys.push(k);
+                    savedKeys.push(k);
                     continue;
                 }
                 hasPiKeys = true;
@@ -102,9 +102,11 @@ export function createSettingsActions(deps: SettingsActionsDeps): SettingsAction
                     if (hit) {
                         patch.defaultProvider = hit.provider;
                         patch.defaultModel = hit.id;
+                        savedKeys.push(k);
                     } else if (!v.includes("/")) {
                         // 只给了 id(无 provider)→ 只写模型
                         patch.defaultModel = v;
+                        savedKeys.push(k);
                     } else {
                         log.warn(`默认模型:目录里找不到 "${v}" 本次不写入 `);
                     }
@@ -113,26 +115,18 @@ export function createSettingsActions(deps: SettingsActionsDeps): SettingsAction
                 // 空字符串 → 删除该字段 (pi 会回到默认 )
                 //   (而不是写一个空值进去 那样 pi 会当成"显式设为空")
                 setByPath(patch, k, v === "" || v === undefined ? undefined : v);
+                savedKeys.push(k);
             }
-            // 只有 VS Code 设置时：不写 pi settings.json、不重读重画设置面板；
-            // 回执让前端把已保存项标干净即可。
-            if (!hasPiKeys) {
-                deps.postPanel?.("settingsSaved", { keys: vscodeKeys });
-                void vscode.window.showInformationMessage(
-                    "设置已保存 " + (needsRestartHint(values) ? "(部分项需重启 pi 生效 点输入区的 ⟳)" : ""),
-                );
-                return;
-            }
-
-            if (Object.keys(patch).length > 0) patchSettings(patch);
+            if (hasPiKeys && Object.keys(patch).length > 0) patchSettings(patch);
 
             // 改了 sessionDir → 会话扫描根目录要跟着换
             if ("sessionDir" in values) {
                 await deps.onSessionDirChanged();
             }
 
-            // 含 pi 设置：重新读一遍回给前端(确认真的写进去了 )
-            deps.postSettings();
+            // 设置面板不需要整页重读重画：前端已经持有用户刚填的值，
+            // 只回执已保存的 key 把 dirty 标干净即可（pi 自身也不会热加载配置）
+            deps.postPanel?.("settingsSaved", { keys: savedKeys });
             void vscode.window.showInformationMessage(
                 "设置已保存 " +
                 (needsRestartHint(values)

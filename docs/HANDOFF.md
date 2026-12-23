@@ -3,9 +3,10 @@
 > 项目: `pi-bridge-vs-new`（把 pi 包装成 VS Code 扩展的重写版）
 > 旧仓: `/home/liuqingxue/Projects/pi-bridge-vs`（只当“要做哪些事”的参考，不照抄结构）
 > 功能清单: `docs/PORTING.md`；架构: `docs/ARCHITECTURE.md`
-> 当前提交: `5b1cd22 0.0.26`（状态栏/通知栏布局/设置保存判断/会话多选/快捷键）
-> 前序提交: `e9698d6 0.0.25`（统一字号）、`d2ff3df 0.0.24`（估算+缓存+Token总结块）、`c267c19 0.0.23`、`0cffb38 0.0.22`
-> 工作区干净（161 单测通过 + `npm run pack` 已验证）
+> 当前提交: `3466776 0.0.28`（Token 总结改造 + 模型价格悬停卡 + 顶部状态行改为会话累计）
+> 待提交: `0.0.29`（通知/状态标签板 + 队列/插话/交互整理 + 设置面板不重画 + 占比标红 + followUpMode）
+> 前序提交: `d4c1080 0.0.27`（工具参数占位/markdown折叠）、`5b1cd22 0.0.26`、`e9698d6 0.0.25`、`d2ff3df 0.0.24`
+> 工作区有未提交改动（重点见 3.9；162 单测通过；**不要再自动 pack**，用户自己 F5 测）
 > 用户编辑器是 **codium**；装完必须**完全退出重开**，不能只 reload
 > 外部插件: `/home/liuqingxue/Projects/pi-tool-detail`（包 `pi-tool-detail` 2.0.0，工具名 `tool_detail_get`；提交 `6fafeaa`，已软链到 `~/.pi/agent/extensions/pi-tool-detail`）
 
@@ -19,7 +20,7 @@
 4. 破坏性动作走 `AgentRuntime.guard()`；只读动作不走闸门；事实只有一个写入者。
 5. 单文件尽量 < 400 行；注释简洁中文；长篇决策写文档；**不提交 Git**（只给提交词）。
 6. 改 `package.json` contributes.configuration 后必须 `npm run gen:settings`。
-7. 每块 `npm run compile` + `npm test` 全绿 → `npm run pack` 给用户验收。
+7. 每块 `npm run compile` + `npm test` 全绿即可；**用户已明确说以后不要 npm run pack**（他自己 F5 编译测试），除非他明确要求打包。
 8. **不要用 grep 直接扫 codium 21MB 单行 workbench.desktop.main.js 打印大段匹配**（卡前端）；用 Python 切片小窗口读。
 9. 用户语音转文字常把「会话」转成「绘画」——一律按**会话**理解、文案也写会话。
 10. 用户讨厌：`as`、重复类型、`?` 滥用、静默失败、写死魔数、长注释、重复造轮子（先查 pi 原生能力）、不验证就假设可行。
@@ -123,15 +124,18 @@ scripts/
   - 压缩视图/完整历史共用块缓存：只补缺失块；会话刷新时 `pruneMissing()` 按文件存在性级联删会话行；启动时也清一次。
   - 缓存写失败不影响渲染。
 
-### 3.3 Token 总结块（真实 usage，0.0.24）
+### 3.3 Token 总结（真实 usage，0.0.24→0.0.29）
 
 - 每次模型回答末尾追加 `.bubble-wrap.usage`（`createUsageBubble`）：
-  - 形态像思考块，**默认收起，悬停整块展开**（`.bubble-wrap.usage:hover`），不是点击折叠；
-  - 标题：`Token 总结（合计 N tokens · 费用 ¥X）`；
-  - 每行左对齐、hover 高亮：模型 / 未缓存输入 / 缓存读 / 缓存写（含 1h 细分）/ 输出 / 其中思考 / 其中图片输出 / 合计 / 费用（标“模型真实账单/价目表估算”）/ 耗时 / 输出速度；
-  - 条件显示：输入/缓存/思考/图片 >0 才显示；输出/合计常显；费用有就显示（显示 0）；耗时/速度有才显示。
-- 历史 replay `readUsage` 补齐 `cacheWrite1h/imageOutput/完整 cost/totalFromProvider`；`durationMs` 通过 `endBubble` 可选字段带到快照。
-- 开关：`pi-bridge.style.showTokenSummary`（默认 true；class 通过 styleVars `--pi-show-token-summary`，关闭只保留块估算）。
+  - 设置分类顶层「Token 总结」（`pi-bridge:Token 总结`，不再属于气泡）；样式对齐思考块低存在感（透明底、0.95em、descriptionForeground）；
+  - 默认收起；展开方式 `pi-bridge.style.tokenSummaryHoverExpand`（默认 true 悬停展开；false 点击切换，切换模式自动重置 payload）；
+  - 头部居中（两侧细横线）；标题：`Token 总结（本轮 X tokens · 费用 ¥X · 上下文占比 P%）`；
+  - 明细两列网格（按列填充，10 项左右各 5 项）：模型 / 未缓存输入 / 缓存读 / 缓存写 / 输出 / 其中思考 / 其中图片输出 / 本轮 / 上下文占比 / 费用 / 耗时 / 输出速度；
+  - **本轮 = input + cacheWrite + output**（排除重复 cacheRead）；合计等用 k/M 缩写；
+  - **上下文占比 = 本轮 / modelLimits[model] contextWindow**；modelLimits 晚到自动重算；`pi-bridge.style.tokenSummaryShareWarnPct`（默认 1）超过阈值时标题占比值与明细「上下文占比」行标红；
+  - 费用：真实 usage.cost，标注「模型真实账单 / 价目表估算」。
+- 历史 replay `readUsage` 补齐 `cacheWrite1h/imageOutput/完整 cost/totalFromProvider`；`durationMs` 进快照。
+- 开关：`pi-bridge.style.showTokenSummary`（默认 true）、`tokenSummaryHoverExpand`、`tokenSummaryShareWarnPct`。
 
 ### 3.4 输入区状态栏（0.0.26）
 
@@ -148,10 +152,14 @@ scripts/
   - `pi-bridge.status.blacklist`：字符串数组，按 statusKey 精确匹配，不显示也不占槽位。
   - 三项经 styleVars 实时下发（`--pi-status-items` / `--pi-status-item-w` / `--pi-status-blacklist` JSON 字符串）。
 
-### 3.5 顶部通知栏布局（0.0.26）
+### 3.5 顶部状态板（通知 + 状态标签，0.0.26→0.0.29）
 
-- `#top-area` DOM 顺序改为：`#status-bar`（状态行）→ `#app-toolbar`（按钮行）→ `#notice-toolbar`（通知/清空）→ `#notice-panel`（通知列表）。
-- 展开通知板时，状态行和按钮行位置完全不动；通知工具栏在按钮行下方高度从 0 展开；收起高度 0。之前把 `#notice-toolbar` 放在最上面会把两行顶下去，已修正。
+- `#top-area` 顺序：状态行 → 按钮行 → 通知工具栏（现在左侧是标签栏）→ 面板内容；展开时状态行/按钮行不动。
+- 通知工具栏左侧改成标签：`通知` / `状态`；右侧 `清空` 只在通知页显示。
+- 状态页：`#status-board-list` 完整显示所有已注册扩展状态（按注册顺序，含黑名单/被条数截断/已清空项），保留 ANSI 颜色；每项右端 checkbox 控制是否进入输入区（勾选=非黑名单，取消=加入 `pi-bridge.status.blacklist`，状态板仍显示）；写 `pi-bridge.status.blacklist` 直接走 workspace 配置，不经过设置面板保存。
+- 「更多」按钮：打开面板并切到状态页；已在状态页时再次点击收起。
+- 移除“点面板内部空白收起”；点外部/点状态行/底部热区仍收起。标签栏和清空按钮点击不算外部。
+- 样式变量变化：`styleVars` 不再对 `pi-bridge.status.*` / tokenSummaryHover 这类纯实时项触发整页重画；需要重画的结构类配置改为向前端请求宿主最新 `ChatState.snapshot()`（`requestSnapshot`），不再用前端过期 `lastSnapshot`（旧 bug 会把界面打回空/旧会话并清状态）。
 
 ### 3.6 设置面板（0.0.26 + 0.0.25/24）
 
@@ -159,9 +167,9 @@ scripts/
 - `renderSettings` 保留 `collapsedState`（路径 key）和 `settingsBody.scrollTop`，保存/重读重画后展开状态和滚动位置不丢。
 - **Ctrl+S / Cmd+S** 保存；保存按钮 title `保存 (Ctrl+S)`。
 - 保存分流判断（`src/view/settings/actions.ts`）：
-  - 含 pi 设置（非 `pi-bridge.*`）→ 写 `settings.json`、必要时 `onSessionDirChanged`、`postSettings()` 重读重画；
-  - 仅 VS Code 设置（`pi-bridge.*`）→ 只 `writeVscodeSetting`，不碰 pi settings、不重读重画；通过 `postPanel("settingsSaved",{keys})` 回执，前端只清对应 dirty 和行状态；
-  - 混合修改走 pi 重载路径。
+  - 保存后**不再整页 postSettings() 重读重画**；不管 pi 还是 VS Code 设置，写完后只回 `settingsSaved { keys }`，前端只清 dirty；`defaultModel` 找不到目录项时不写入且不计入 savedKeys；
+  - `addKey` / `removeKey` 仍重推设置（凭据列表变了）；手动重新读取/重开面板才重新拉取；
+  - RPC 模式 pi **不热加载** settings.json / models.json / prompts / extensions（已实测 + 无文件 watcher），需要重启 pi 的项保存提示仍保留。
 - `createSettingsPoster` 过滤 pi 分组里 `scope === "vscode"` 或 `pi-bridge.*` 的字段，保证 VS Code 设置只在「VS Code」分组出现（目前 schema 没有重复项）。
 - `settingsSaved` 已加入 `pub-type/backend-msg.ts`。
 
@@ -194,12 +202,25 @@ scripts/
 - `contributes.keybindings` 默认 `ctrl+alt+i`（mac `cmd+alt+i`）；可在 VS Code 键盘快捷方式改。
 - `Chat.focusInput()`：视图不存在时先执行 `pi-bridge.chatView.focus`，用 `pendingFocus` 等 webview `ready` 后补发 `focusInput`；webview 收到后 `inputEl.focus()`。
 
+
+### 3.9 插话队列 / 交互 / 设置补充（0.0.29）
+
+- **插话配置**：`pi-bridge.input.insertMode`（输入区分类）默认 `steer`，可选 `follow_up`；steer=当前回复/工具轮次结束后立刻插（快），follow_up=整个任务结束后再插（慢）。右键排队项只临时切换该项方式，不改配置。
+- **pi 设置面板「行为」**：恢复 `steeringMode` 并新增 `followUpMode`，两项标签明确区分 steer 队列 / follow_up 队列投递模式（all / one-at-a-time）。
+- **队列状态**：宿主维护 `queueItems: QueueItemView[]`（id/text/mode/source: user|external），`queue_update` 对账（并发发送用 `queueMutationDepth` 计数抑制内部中间态）；用户插话每次立刻发 pi，单条独立；命令逐条发 pi 但前端合并成一个「命令」项目内部竖线分格；用户插话项目之间独立虚线框。
+- **队列交互**：无左键撤回；右键命令格=方式切换+清空队列，右键项目空白=清空队列；清空队列 `clear_queue` 后把所有未完成的**用户插话**按换行拼回输入区，命令丢弃；中断也清队列并把用户插话放回输入区，同时取消未答交互；每条被 pi 消费时由 `queue_update` 从宿主记录与前端删除。
+- **交互**：不再做交互页插话缓冲/禁止命令；用户输入/命令在交互等待期间也照常立刻发给 pi 排队；交互面板与队列条互不干扰；`InteractionPanel.pendingIds()`/`InteractionHost.interrupt()` 供 abort 取消待答。
+- **模型价格悬停**（0.0.28）：模型按钮自定义 HTML 小表格，顺序 输入/输出/缓存输入/缓存输出，数值右对齐，分隔线后当前模型；悬停惰性 `get_state` 取 pi 当前 cost，否则回退 models.json/models-store.json；`ModelPrice` 含 cacheRead/cacheWrite。
+- **顶部状态行**（0.0.28）：cost/out/cache 命中率显示本会话累计（pi 活着 `get_session_stats`；否则读会话文件活跃路径累计，含 assistant/toolResult/compaction/branch_summary/usage 条目）；电池仍用最近一次回答上下文；空会话归零。
+- **工具参数渲染**（0.0.27）：toolArgs 不显示裸 JSON 只缓存并显示占位（正在写入…等）；toolEnd 成功结构化渲染，失败/缺参数回退原始内容；工具 markdown 按源行折叠。
+
 ---
 
 ## 4. 当前配置要点（用户环境）
 
 - 用户 codium 设置里可能含旧 `pi-bridge.style.*FontSize`（已不识别，可删）；新字号设置 `pi-bridge.font.*`。
-- `pi-bridge.style.showTokenSummary` 默认 true（Token 总结开关）；`pi-bridge.style.tokenSummaryHoverExpand` 默认 true（false = 点击展开/收起）。
+- `pi-bridge.style.showTokenSummary` 默认 true；`tokenSummaryHoverExpand` 默认 true（false = 点击展开/收起）；`tokenSummaryShareWarnPct` 默认 1（占比 > 阈值标红）。
+- `pi-bridge.input.insertMode` 默认 `steer`（可选 `follow_up`）。
 - 状态栏 `pi-bridge.status.{itemCount=4,itemWidth=112,blacklist=[]}`。
 - 之前已有：`pi-bridge.notice.onAgentDone:"vscode"`、`sessions.scope:"current"`、`sessions.showFullHistory:true`、`style.inputWidth:80`、`inputMinRows:3`、`centerColumn:true`、`toolCollapsed:true`、`toolFold`、`debug.bufferSize:"3000"`、`inputBottomGap:50`、`debug.collapse` 等。
 - 用户 pi 设置 `~/.pi/agent/settings.json` 已更新：`defaultTools:["+tool_detail_get"]`、`toolDetail.alwaysEnabled:[md_inspect,ask_user_question,md_edit,sudo_run,vs_propose,vs_pause]`；旧 `toolSearch` 键兼容但已迁移。
@@ -210,8 +231,8 @@ scripts/
 ## 5. 测试 / 验证
 
 - `npm run compile`（10 步，**mermaid 入口在 `scripts/f5/build-webview-ts.mjs` 中必须启用**，产出 `dist/webview/mermaid.js`）
-- `npm test`（161 通过；node:sqlite 会打 ExperimentalWarning，正常）
-- `npm run pack`（改变后必须执行并让用户完全退出 codium 重开）
+- `npm test`（162 通过；node:sqlite 会打 ExperimentalWarning，正常）
+- **不自动 `npm run pack`**：用户自己 F5 编译测试；只有他明确要求时才 pack（pack 后需完全退出 codium 重开）
 - `npm run test:e2e:proposal`（真实 pi，vs_pause 包装 vs_propose）
 - `npm run test:e2e:tool-cache`
 - 诊断脚本：`/home/liuqingxue/workspace/diag-tool-detail-prompts.mjs --with-plugin`、`diag-proposal-decision.mjs [--trigger]`
@@ -225,4 +246,5 @@ scripts/
 - 会话面板多选暂只选择 + 右键批量导出/删除/复制路径；没有面板工具栏批量动作按钮，用户说“先只做选择/右键批量”。
 - 设置面板 `renderSettings` 每次全量重建（保留 collapsedState/scroll）；如需更细粒度可改增量更新。
 - 旧的 `pi-bridge.debug.bufferSize` 是 string 还是 number、`compact` 30s 超时等旧待办仍存在。
+- RPC pi 不热加载配置/模型/prompt/扩展：改 pi settings 后需要 `⟳` 重启或 reload；设置面板保存只清 dirty，不重画。
 - `docs/HANDOFF.md` 即本文件，后续改动记得更新。

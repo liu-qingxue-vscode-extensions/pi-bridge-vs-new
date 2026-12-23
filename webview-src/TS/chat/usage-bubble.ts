@@ -52,7 +52,10 @@ interface UsageInfo {
 const usageInfo = new WeakMap<HTMLElement, UsageInfo>();
 
 /** 本轮 token 占模型上下文窗口的百分比；拿不到窗口大小返回 null */
-function contextShare(usage: Usage, model: string | null): { pctText: string; detail: string } | null {
+function contextShare(
+    usage: Usage,
+    model: string | null,
+): { pct: number; pctText: string; detail: string } | null {
     const limit = model ? ui.modelLimits[model] : undefined;
     if (typeof limit !== "number" || !(limit > 0)) return null;
     const total = turnTokensOf(usage);
@@ -61,26 +64,46 @@ function contextShare(usage: Usage, model: string | null): { pctText: string; de
     const digits = pct >= 10 ? 1 : 2;
     const pctText = pct.toFixed(digits).replace(/\.?0+$/, "") + "%";
     return {
+        pct,
         pctText,
         detail: `${pctText}（${fmtNum(total)} / ${fmtNum(limit)}）`,
     };
 }
 
-function summaryText(usage: Usage, model: string | null): string {
+/** 上下文占比是否超过配置阈值（超过才标红） */
+function overShare(share: { pct: number } | null): boolean {
+    if (!share) return false;
+    const warn = ui.tokenSummaryShareWarnPct;
+    return Number.isFinite(warn) && warn >= 0 && share.pct > warn;
+}
+
+/** 渲染 Token 总结标题（上下文占比单独包一层，超阈值标红） */
+function renderHeadLabel(label: HTMLElement, usage: Usage, model: string | null): void {
     const turn = turnTokensOf(usage);
     const costTotal = usage.cost?.total;
     const share = contextShare(usage, model);
-    return (
-        `Token 总结（本轮 ${fmtNum(turn)} tokens` +
-        (typeof costTotal === "number" && Number.isFinite(costTotal) ? ` · 费用 ¥${fmtCost(costTotal)}` : "") +
-        ` · 上下文占比 ${share ? share.pctText : "?"}）`
-    );
+    label.textContent = "";
+    label.appendChild(document.createTextNode(`Token 总结（本轮 ${fmtNum(turn)} tokens`));
+    if (typeof costTotal === "number" && Number.isFinite(costTotal)) {
+        label.appendChild(document.createTextNode(` · 费用 ¥${fmtCost(costTotal)}`));
+    }
+    label.appendChild(document.createTextNode(" · 上下文占比 "));
+    const shareEl = document.createElement("span");
+    shareEl.className = "usage-share-over";
+    shareEl.textContent = share ? share.pctText : "?";
+    if (overShare(share)) {
+        // 保持同一元素便于 refreshUsageRatios 更新
+    } else {
+        shareEl.classList.remove("usage-share-over");
+    }
+    label.appendChild(shareEl);
+    label.appendChild(document.createTextNode("）"));
 }
 
 function buildRows(usage: Usage, model: string | null, durationMs: number | null | undefined): HTMLElement[] {
-    const rows: Array<{ key: string; val: string; valClass?: string }> = [];
-    const add = (key: string, val: string, valClass?: string): void => {
-        rows.push({ key, val, valClass });
+    const rows: Array<{ key: string; val: string; valClass?: string; over?: boolean }> = [];
+    const add = (key: string, val: string, valClass?: string, over?: boolean): void => {
+        rows.push({ key, val, valClass, over });
     };
 
     if (typeof model === "string" && model) add("模型", model);
@@ -103,7 +126,7 @@ function buildRows(usage: Usage, model: string | null, durationMs: number | null
     if (typeof imageOutput === "number" && imageOutput > 0) add("其中图片输出", fmtCount(imageOutput));
     add("本轮", `${fmtNum(turnTokensOf(usage))} tokens`);
     const share = contextShare(usage, model);
-    add("上下文占比", share ? share.detail : "?", "usage-share-val");
+    add("上下文占比", share ? share.detail : "?", "usage-share-val", overShare(share));
 
     const costTotal = usage.cost?.total;
     if (typeof costTotal === "number" && Number.isFinite(costTotal)) {
@@ -117,9 +140,9 @@ function buildRows(usage: Usage, model: string | null, durationMs: number | null
         if (output > 0) add("输出速度", `${Math.round(output / (duration / 1000))} tokens/秒`);
     }
 
-    return rows.map(({ key, val, valClass }) => {
+    return rows.map(({ key, val, valClass, over }) => {
         const row = document.createElement("div");
-        row.className = "usage-row";
+        row.className = over ? "usage-row usage-share-over" : "usage-row";
         const k = document.createElement("span");
         k.className = "usage-key";
         k.textContent = key;
@@ -138,10 +161,13 @@ export function refreshUsageRatios(): void {
         const info = usageInfo.get(div);
         if (!info) continue;
         const label = div.querySelector<HTMLElement>(".usage-label");
-        if (label) label.textContent = summaryText(info.usage, info.model);
+        if (label) renderHeadLabel(label, info.usage, info.model);
         const shareVal = div.querySelector<HTMLElement>(".usage-share-val");
         const share = contextShare(info.usage, info.model);
-        if (shareVal) shareVal.textContent = share ? share.detail : "?";
+        if (shareVal) {
+            shareVal.textContent = share ? share.detail : "?";
+            shareVal.closest<HTMLElement>(".usage-row")?.classList.toggle("usage-share-over", overShare(share));
+        }
     }
 }
 
@@ -164,9 +190,13 @@ export function createUsageBubble(usage: Usage, model?: string | null, durationM
         div.dataset.open = div.dataset.open === "true" ? "false" : "true";
     };
 
-    const head = createHead(summaryText(usage, normalizedModel), toggle);
+    const head = createHead("", toggle);
     head.classList.add("usage-head");
-    head.querySelector(".head-label")?.classList.add("usage-label");
+    const usageLabel = head.querySelector<HTMLElement>(".head-label");
+    if (usageLabel) {
+        usageLabel.classList.add("usage-label");
+        renderHeadLabel(usageLabel, usage, normalizedModel);
+    }
 
     const body = document.createElement("div");
     body.className = "usage-body";

@@ -117,15 +117,26 @@
 
         <!-- 通知工具栏：展开时在按钮行下方出现（状态行/按钮行不下移） -->
         <div id="notice-toolbar" class="top-row collapsed">
-            <span id="notice-title">通知</span>
+            <!-- 标签栏：左侧可横向扩展多个标签；当前只有「通知」 -->
+            <div id="notice-tabs" role="tablist">
+                <button id="notice-tab-notices" class="notice-tab" role="tab" data-tab="notices"
+                    aria-selected="true">通知</button>
+                <button id="notice-tab-status" class="notice-tab" role="tab" data-tab="status"
+                    aria-selected="false">状态</button>
+            </div>
             <span class="spacer"></span>
             <button id="notice-clear" title="清空全部通知">清空</button>
         </div>
 
-        <!-- 通知列表(展开时滑出 )-->
+        <!-- 通知/状态列表(展开时滑出 )-->
         <div id="notice-panel" class="collapsed">
             <div id="notice-list"></div>
             <div id="notice-empty">暂无通知</div>
+            <!-- 状态标签页：展示扩展 setStatus 的完整状态列表 -->
+            <div id="status-board" hidden>
+                <div id="status-board-list"></div>
+                <div id="status-board-empty">暂无状态</div>
+            </div>
             <div id="notice-collapse" title="点击收起">⌃</div>
         </div>
     </div>

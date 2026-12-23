@@ -20,6 +20,18 @@ let order: string[] = [];
 const texts = new Map<string, string | null>();
 let itemCount = 4;
 let blacklist = new Set<string>();
+const changeListeners = new Set<() => void>();
+
+/** 注册状态变化回调（状态板重画用） */
+export function onStatusChange(fn: () => void): () => void {
+    changeListeners.add(fn);
+    return () => changeListeners.delete(fn);
+}
+
+/** 所有已注册状态（按注册顺序；含黑名单项与已清空项） */
+export function getStatusItems(): { key: string; text: string | null }[] {
+    return order.map((key) => ({ key, text: texts.get(key) ?? null }));
+}
 
 function capacity(): number {
     return Math.max(0, itemCount - 1);
@@ -50,7 +62,13 @@ function render(): void {
         extStatusSlots.appendChild(slot);
     }
     extStatusMore.textContent = "更多";
-    extStatusMore.title = "更多状态（预留）";
+    extStatusMore.title = "查看全部状态";
+    for (const fn of changeListeners) fn();
+}
+
+/** 某个 statusKey 是否在黑名单里（输入区不显示） */
+export function isStatusBlacklisted(key: string): boolean {
+    return blacklist.has(key);
 }
 
 /** 状态栏黑名单（按 statusKey 精确匹配） */
@@ -83,5 +101,3 @@ export function applyExtStatus(key: string, text: string | null): void {
     render();
 }
 
-// 占位：目前只渲染按钮，未来接更多菜单
-extStatusMore.addEventListener("click", () => {});

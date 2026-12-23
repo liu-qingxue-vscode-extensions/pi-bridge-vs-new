@@ -17,6 +17,7 @@ export interface SettingTypeMap {
   "pi-bridge.style.cmdRailBtnSize": number;
   "pi-bridge.style.cmdRailGap": number;
   "pi-bridge.commands.buttons": unknown[];
+  "pi-bridge.input.insertMode": "steer" | "follow_up";
   "pi-bridge.style.inputRadius": number;
   "pi-bridge.style.inputPadding": string;
   "pi-bridge.style.inputWidth": number;
@@ -69,6 +70,7 @@ export interface SettingTypeMap {
   "pi-bridge.style.railWidth": number;
   "pi-bridge.style.showTokenSummary": boolean;
   "pi-bridge.style.tokenSummaryHoverExpand": boolean;
+  "pi-bridge.style.tokenSummaryShareWarnPct": number;
   "pi-bridge.interaction.autoClose": boolean;
   "pi-bridge.interaction.closeDelay": number;
   "pi-bridge.proposal.autoReveal": "first" | "all" | "off";
@@ -94,6 +96,7 @@ export interface SettingDefaultMap {
   "pi-bridge.style.cmdRailBtnSize": 28;
   "pi-bridge.style.cmdRailGap": 5;
   "pi-bridge.commands.buttons": [];
+  "pi-bridge.input.insertMode": "steer";
   "pi-bridge.style.inputRadius": 14;
   "pi-bridge.style.inputPadding": "12px 14px 10px";
   "pi-bridge.style.inputWidth": 100;
@@ -146,6 +149,7 @@ export interface SettingDefaultMap {
   "pi-bridge.style.railWidth": 2;
   "pi-bridge.style.showTokenSummary": true;
   "pi-bridge.style.tokenSummaryHoverExpand": true;
+  "pi-bridge.style.tokenSummaryShareWarnPct": 1;
   "pi-bridge.interaction.autoClose": true;
   "pi-bridge.interaction.closeDelay": 600;
   "pi-bridge.proposal.autoReveal": "first";

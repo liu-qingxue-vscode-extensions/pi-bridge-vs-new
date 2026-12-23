@@ -7,6 +7,7 @@
  */
 import { setCodeAutoFit } from "./code-fit.js";
 import { setStatusBlacklist, setStatusItemCount } from "./ext-status.js";
+import { refreshUsageRatios } from "./usage-bubble.js";
 import { inputEl, sendBtn, messagesEl, inputAreaEl, footCwd, btnReload } from "./dom.js";
 import { ui } from "./state.js";
 import { cssNum, lineHeightOf, shortenPath } from "./format.js";
@@ -273,6 +274,17 @@ export function applyStyleVars(vars: StyleVars): void {
         for (const el of messagesEl.querySelectorAll<HTMLElement>(".bubble.usage")) {
             el.dataset.open = "false";
         }
+    }
+    const rawShareWarn = Number(vars["--pi-token-summary-share-warn"]);
+    const shareWarn =
+        vars["--pi-token-summary-share-warn"] !== undefined &&
+        Number.isFinite(rawShareWarn) &&
+        rawShareWarn >= 0
+            ? rawShareWarn
+            : 1;
+    if (ui.tokenSummaryShareWarnPct !== shareWarn) {
+        ui.tokenSummaryShareWarnPct = shareWarn;
+        refreshUsageRatios();
     }
     const rawStatusItems = Number(vars["--pi-status-items"]);
     setStatusItemCount(Number.isFinite(rawStatusItems) && rawStatusItems > 0 ? rawStatusItems : 4);

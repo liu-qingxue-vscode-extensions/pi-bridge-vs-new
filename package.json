@@ -222,6 +222,19 @@
       {
         "title": "pi-bridge:输入区",
         "properties": {
+          "pi-bridge.input.insertMode": {
+            "type": "string",
+            "enum": [
+              "steer",
+              "follow_up"
+            ],
+            "enumDescriptions": [
+              "立即插话：当前回复/工具轮次结束后、下一次 LLM 调用前插入（快）",
+              "排队跟话：等当前任务彻底结束后再插入（慢）"
+            ],
+            "default": "steer",
+            "markdownDescription": "插话默认方式：`steer` = 立即插话（当前轮次结束后尽快插入，快）；`follow_up` = 排队跟话（等整个任务结束后再插入，慢）。排队条上右键可切换当前插话的方式。"
+          },
           "pi-bridge.style.inputRadius": {
             "type": "number",
             "default": 14,
@@ -630,6 +643,13 @@
             "type": "boolean",
             "default": true,
             "markdownDescription": "Token 总结悬停展开：开启时鼠标悬停自动展开、移开收起；关闭时点击展开/收起。"
+          },
+          "pi-bridge.style.tokenSummaryShareWarnPct": {
+            "type": "number",
+            "default": 1,
+            "minimum": 0,
+            "maximum": 100,
+            "markdownDescription": "Token 总结的上下文占比超过该百分比时标红（默认 1%）。"
           }
         }
       },

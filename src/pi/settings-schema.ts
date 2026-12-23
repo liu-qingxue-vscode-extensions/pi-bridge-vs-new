@@ -141,12 +141,22 @@ export const SETTINGS_GROUPS: GroupDef[] = [
             },
             {
                 key: "steeringMode",
-                label: "插话投递模式",
-                desc: "排了多条插话时:all = 一次全给 / one-at-a-time = 一条条来",
+                label: "steeringMode（steer 队列投递模式）",
+                desc: "steer 队列里排了多条时：all = 一次全给 / one-at-a-time = 一条条来",
                 kind: "select",
                 options: [
-                    { value: "all", label: "all(一次全给)" },
-                    { value: "one-at-a-time", label: "one-at-a-time(一条条来)" },
+                    { value: "all", label: "all（一次全给）" },
+                    { value: "one-at-a-time", label: "one-at-a-time（一条条来）" },
+                ],
+            },
+            {
+                key: "followUpMode",
+                label: "followUpMode（follow_up 队列投递模式）",
+                desc: "follow_up 队列里排了多条时：all = 一次全给 / one-at-a-time = 一条条来",
+                kind: "select",
+                options: [
+                    { value: "all", label: "all（一次全给）" },
+                    { value: "one-at-a-time", label: "one-at-a-time（一条条来）" },
                 ],
             },
             {

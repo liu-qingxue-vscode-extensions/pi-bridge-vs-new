@@ -114,6 +114,13 @@ export function readStyleVars(): Record<string, string> {
     vars["--pi-show-token-summary"] = cfg.get<boolean>("showTokenSummary", true) ? "on" : "off";
     // Token 总结展开方式：默认悬停展开；关闭后改为点击展开/收起
     vars["--pi-token-summary-hover"] = cfg.get<boolean>("tokenSummaryHoverExpand", true) ? "on" : "off";
+    // Token 总结上下文占比超过该百分比标红（默认 1%）
+    const rawShareWarn = cfg.get<number>("tokenSummaryShareWarnPct", 1);
+    const shareWarn =
+        typeof rawShareWarn === "number" && Number.isFinite(rawShareWarn)
+            ? Math.max(0, Math.min(100, rawShareWarn))
+            : 1;
+    vars["--pi-token-summary-share-warn"] = String(shareWarn);
 
     // B45:已压缩区段的颜色(留空 ⇒ 用 CSS 里的内置默认值 )
     const compactedBg = cfg.get<string>("compactedBg", "").trim();

@@ -48,6 +48,12 @@ export class InteractionHost {
         );
     }
 
+    /** 点聊天中断时取消所有未答交互请求（不等扩展继续阻塞） */
+    interrupt(): void {
+        const ids = this.panel.pendingIds();
+        for (const id of ids) this.reply(id, { cancelled: true }, "panel");
+    }
+
     /**
      * pi 事件流入口: 需要回复的问答 → 推交互面板
      * @returns true = 已消费(调用方不要再交给 format 层)

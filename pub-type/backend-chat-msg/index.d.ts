@@ -29,7 +29,14 @@ import { UiNotice, Usage, SessionUsage } from "./snapshot.js"
 import { ModelPrice } from "./estimate.js"
 import { ExtStatusItem } from "./ext-status.js"
 import { ChatPatch } from "./patch.js"
-import type { ThinkingLevel } from "../frontend-msg.js"
+import type { ThinkingLevel, InsertMode } from "../frontend-msg.js"
+export type { InsertMode } from "../frontend-msg.js"
+export interface QueueItemView {
+    id: number;
+    text: string;
+    mode: InsertMode;
+    source: "user" | "external";
+}
 import { PiCommand } from "./pi-cmd.js"
 export type ChatMessage =
     { kind: "railCommands"; payload: CmdItem[] }
@@ -128,7 +135,7 @@ export type ChatMessage =
             followUp: string[]
         }
     }
-    | { kind: "inserting"; payload: { text: string } }
+    | { kind: "queueState"; payload: { items: QueueItemView[] } }
     | { kind: "toggleNotices" }
     | { kind: "sessionTitle"; payload: string }
     | { kind: "noticesCleared" }

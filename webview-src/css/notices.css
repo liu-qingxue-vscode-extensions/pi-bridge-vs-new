@@ -30,11 +30,59 @@ html { font-size: var(--pi-font-base); }
   min-height: 0;
   overflow-y: auto;
 }
-#notice-empty {
+#notice-empty,
+#status-board-empty {
   padding: 10px;
   text-align: center;
   font-size: 0.923rem;
   color: var(--vscode-descriptionForeground);
+}
+#notice-list[hidden],
+#notice-empty[hidden],
+#status-board[hidden],
+#status-board-list[hidden],
+#status-board-empty[hidden],
+#notice-clear[hidden] {
+  display: none !important;
+}
+/* 状态标签页：完整状态列表 */
+#status-board {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.status-board-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--vscode-panel-border, transparent);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: var(--pi-tool-font-size, var(--pi-font-base));
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.status-board-item .sb-item-key {
+  flex-shrink: 0;
+  color: var(--vscode-descriptionForeground);
+}
+.status-board-item .sb-item-text {
+  min-width: 0;
+  flex: 1;
+}
+.status-board-item .sb-item-text.empty {
+  opacity: .55;
+  font-style: italic;
+}
+.status-board-item .status-board-check {
+  flex-shrink: 0;
+  align-self: center;
+  margin: 0 0 0 8px;
+  cursor: pointer;
+  accent-color: var(--vscode-focusBorder, #007acc);
 }
 
 .notice-item {

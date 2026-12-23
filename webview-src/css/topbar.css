@@ -46,6 +46,37 @@ html { font-size: var(--pi-font-base); }
   pointer-events: none;
 }
 #notice-toolbar .spacer { flex: 1; }
+/* 标签栏（左侧）：标签横向排列，底边高亮当前标签 */
+#notice-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 100%;
+}
+#notice-toolbar .notice-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 10px;
+  border: none;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+#notice-toolbar .notice-tab:hover {
+  background: transparent;
+  color: var(--vscode-foreground);
+}
+#notice-toolbar .notice-tab[aria-selected="true"],
+#notice-toolbar .notice-tab[data-active="true"] {
+  color: var(--vscode-foreground);
+  border-bottom-color: var(--vscode-focusBorder, #007acc);
+}
 #notice-toolbar button {
   border: none;
   background: transparent;

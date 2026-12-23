@@ -154,6 +154,7 @@ let localHandler: ((id: string, res: { value?: string; confirmed?: boolean; canc
 const queueLog: string[] = [];
 
 const fakeInteraction = {
+    hasPending: () => false,
     pushMany(reqs: Array<{ id: string; method: string; [k: string]: unknown }>) {
         pushedReqs.push(reqs);
         queueLog.push(`pushMany:${reqs.length}`);

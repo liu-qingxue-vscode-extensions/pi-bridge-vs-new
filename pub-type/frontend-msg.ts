@@ -1,5 +1,8 @@
 import type { RpcCommand } from "./pi-event.js";
 
+/** 插话方式（pi steer / follow_up） */
+export type InsertMode = "steer" | "follow_up";
+
 /** pi 的思考等级(从官方 RPC 契约派生, 不手写副本) */
 export type ThinkingLevel = Extract<RpcCommand, { type: "set_thinking_level" }>["level"];
 
@@ -56,6 +59,15 @@ export type FrontendMessage =
     | { kind: "listThinkingLevels" }
     //  惰性获取当前模型价格：pi 活着就问 pi，否则回退本地模型文件
     | { kind: "requestModelPrice" }
+    //  状态板复选：切换某个 statusKey 是否进入输入区状态栏（维护 pi-bridge.status.blacklist）
+    | { kind: "setStatusBlacklisted"; key: string; blacklisted: boolean }
+    //  配置变化需要重画时，向宿主请求一份最新快照（不能用前端过期的 lastSnapshot 重放）
+    | { kind: "requestSnapshot" }
+    //  排队插话：右键切换某一条的方式（steer/follow_up）/ 清空整个队列
+    | { kind: "switchQueueMode"; id: number; mode: InsertMode }
+    | { kind: "clearQueue" }
+    //  外部发送（命令容器 / 技能面板）：不参与用户输入的单例合并，逐条排队
+    | { kind: "externalPrompt"; text: string }
     //  设置面板(B24)- 全在本地处理(读/写 pi 的 settings.json )
     //
     // [为什么没有走 RPC?]实测:RPC [完全没有]settings 接口

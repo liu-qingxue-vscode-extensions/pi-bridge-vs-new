@@ -644,3 +644,12 @@ body.vscode-light {
     min-width: 0;
     font-variant-numeric: tabular-nums;
 }
+/* 上下文占比超阈值标红（标题里的占比值 + 明细里的上下文占比行） */
+.usage-share-over,
+.usage-row.usage-share-over .usage-key,
+.usage-row.usage-share-over .usage-val {
+    color: var(--vscode-errorForeground, #f14c4c);
+}
+.usage-row.usage-share-over .usage-key {
+    opacity: .9;
+}

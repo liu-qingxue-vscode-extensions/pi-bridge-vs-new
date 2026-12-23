@@ -14,7 +14,8 @@
 import * as vscode from "vscode";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import type { FrontendMessage, ThinkingLevel } from "../../../pub-type/frontend-msg.js";
+import type { FrontendMessage, InsertMode, ThinkingLevel } from "../../../pub-type/frontend-msg.js";
+import type { QueueItemView } from "../../../pub-type/backend-chat-msg/index.js";
 import type { PiClient } from "../../pi/client.js";
 import type { ChatStatus } from "./status.js";
 import type { ChatState } from "./state.js";
@@ -24,6 +25,7 @@ import type { CommandController } from "../command/controller.js";
 import { getEnabledModels, readModelCatalog, sortCatalog } from "../../pi/model-catalog.js";
 import { compactHome, expandHome } from "../../utils/paths.js";
 import { getModelContextWindowsObject, getModelPricesObject, readModelPrice } from "../../pi/model-limits.js";
+import { readVscodeSetting, writeVscodeSetting } from "../settings/vscode-settings.js";
 import { createVSLogger } from "../../logger.js";
 import type { AgentRuntime } from "../../runtime/agent-runtime.js";
 import {
@@ -57,6 +59,12 @@ export interface ChatHostDeps {
 }
 
 export class ChatHost {
+    /** 队列元数据（pi 只存文本数组；这里维护每条来源/方式，供渲染与清空回填用户插话） */
+    private queueItems: QueueItemView[] = [];
+    private nextQueueId = 0;
+    /** 自己改队列（clear_queue + 重发）期间忽略中间 queue_update（计数支持并发发送） */
+    private queueMutationDepth = 0;
+
     constructor(private readonly deps: ChatHostDeps) {}
 
     async handle(msg: FrontendMessage): Promise<void> {
@@ -64,7 +72,9 @@ export class ChatHost {
             case "listCommands":
                 return this.listCommands();
             case "prompt":
-                return this.prompt(msg.text);
+                return this.submitText(msg.text, "user");
+            case "externalPrompt":
+                return this.submitText(msg.text, "external");
             case "abort":
                 return this.abort();
             case "compact":
@@ -79,6 +89,15 @@ export class ChatHost {
                 return this.listThinkingLevels();
             case "requestModelPrice":
                 return this.requestModelPrice();
+            case "setStatusBlacklisted":
+                return this.setStatusBlacklisted(msg.key, msg.blacklisted);
+            case "requestSnapshot":
+                this.deps.post("snapshot", this.deps.chatState.snapshot());
+                return;
+            case "switchQueueMode":
+                return this.switchQueueMode(msg.id, msg.mode);
+            case "clearQueue":
+                return this.clearQueue();
             case "uiResponse":
                 this.deps.interaction.replyFromSidebar(msg);
                 return;
@@ -131,6 +150,123 @@ export class ChatHost {
         }
     }
 
+    /** 配置里的插话默认方式（steer 快 / follow_up 慢） */
+    private defaultInsertMode(): InsertMode {
+        const raw = readVscodeSetting("pi-bridge.input.insertMode", "steer");
+        return raw === "follow_up" ? "follow_up" : "steer";
+    }
+
+    /** 发送排队消息：steer = 当前轮次后立刻插话；follow_up = 整个任务结束后再插 */
+    private async sendQueued(mode: InsertMode, message: string): Promise<boolean> {
+        try {
+            const r =
+                mode === "steer"
+                    ? await this.deps.pi.send({ type: "steer", message })
+                    : await this.deps.pi.send({ type: "follow_up", message });
+            if (!r.success) log.warn(`${mode} 未成功: ${r.error}`);
+            return r.success;
+        } catch (err) {
+            log.warn(`${mode} 异常: ${errText(err)}`);
+            return false;
+        }
+    }
+
+    /** 把当前队列元数据推给前端（队列条渲染以此为准） */
+    pushQueueState(): void {
+        this.deps.post("queueState", { items: this.queueItems.map((x) => ({ ...x })) });
+    }
+
+    /** pi 的队列变化事件：按 pi 的数组同步（保留已有条目的来源/方式/id） */
+    onQueueUpdate(steering: readonly string[], followUp: readonly string[]): void {
+        if (this.queueMutationDepth > 0) return;
+        const old = this.queueItems.map((item) => ({ item, used: false }));
+        const take = (mode: InsertMode, text: string): QueueItemView => {
+            const hit = old.find((x) => !x.used && x.item.mode === mode && x.item.text === text);
+            if (hit) {
+                hit.used = true;
+                return { ...hit.item };
+            }
+            return { id: ++this.nextQueueId, text, mode, source: "external" };
+        };
+        this.queueItems = [
+            ...steering.map((t) => take("steer", t)),
+            ...followUp.map((t) => take("follow_up", t)),
+        ];
+        this.pushQueueState();
+    }
+
+    /** 排队一条消息（用户插话每条独立；命令也各自排队，前端再把命令合并成一个项目渲染） */
+    private async enqueueText(text: string, source: "user" | "external"): Promise<void> {
+        const mode = this.defaultInsertMode();
+        this.queueMutationDepth++;
+        let ok = false;
+        try {
+            ok = await this.sendQueued(mode, text);
+        } finally {
+            this.queueMutationDepth--;
+        }
+        if (!ok) {
+            if (source === "user") this.deps.post("insertToInput", { text });
+            else log.warn(`外部命令排队失败: ${text.slice(0, 60)}`);
+            return;
+        }
+        this.queueItems.push({ id: ++this.nextQueueId, text, mode, source });
+        this.pushQueueState();
+    }
+
+    /** 队列项右键：把指定 id 的那一条切换到另一种插话方式（clear_queue 后按新方式重发全部） */
+    private async switchQueueMode(rawId: unknown, rawMode: unknown): Promise<void> {
+        const id = typeof rawId === "number" && Number.isFinite(rawId) ? rawId : -1;
+        const target: InsertMode = rawMode === "follow_up" ? "follow_up" : "steer";
+        const item = this.queueItems.find((x) => x.id === id);
+        if (!item || item.mode === target || !this.deps.pi.isStarted()) return;
+        this.queueMutationDepth++;
+        try {
+            const cleared = await this.deps.pi.send({ type: "clear_queue" });
+            if (!cleared.success || cleared.command !== "clear_queue") return;
+            item.mode = target;
+            for (const e of this.queueItems) await this.sendQueued(e.mode, e.text);
+        } catch (err) {
+            log.warn(`切换插话方式异常: ${errText(err)}`);
+        } finally {
+            this.queueMutationDepth--;
+            this.pushQueueState();
+        }
+    }
+
+    /**
+     * 清空整个队列：
+     *   · returnUser=true（右键清空 / 中断）→ 把所有未完成的用户插话按换行拼起来放回输入区；
+     *   · 命令内容不返回输入区。
+     */
+    private async clearQueueWithReturn(returnUser: boolean): Promise<void> {
+        try {
+            const userText = returnUser
+                ? this.queueItems
+                      .filter((x) => x.source === "user")
+                      .map((x) => x.text)
+                      .join("\n")
+                : "";
+            if (this.deps.pi.isStarted()) {
+                this.queueMutationDepth++;
+                try {
+                    const r = await this.deps.pi.send({ type: "clear_queue" });
+                    if (!r.success || r.command !== "clear_queue") {
+                        if (!r.success) log.warn(`清空队列失败: ${r.error}`);
+                        return;
+                    }
+                } finally {
+                    this.queueMutationDepth--;
+                }
+            }
+            this.queueItems = [];
+            this.pushQueueState();
+            if (userText) this.deps.post("insertToInput", { text: userText });
+        } catch (err) {
+            log.warn(`清空队列异常: ${errText(err)}`);
+        }
+    }
+
     /** 拉斜杠命令列表(这一步会触发 pi 启动) */
     private async listCommands(): Promise<void> {
         try {
@@ -154,10 +290,16 @@ export class ChatHost {
 
     /** 供提案讨论复用普通 prompt 路径（宿主内部调用；不经过 webview 表单） */
     sendPrompt(text: string): Promise<void> {
-        return this.prompt(text);
+        return this.submitText(text, "user");
     }
 
-    private async prompt(raw: string): Promise<void> {
+    /**
+     * 统一发送入口：
+     *   · agent 空闲 → prompt
+     *   · 运行中 → 用户输入单例合并 / 命令逐条排队（都立刻交给 pi 队列）
+     *   · 交互等待期间也照常发给 pi，让 pi 自己排队，不阻塞
+     */
+    private async submitText(raw: string, source: "user" | "external"): Promise<void> {
         const text = raw.trim();
         if (!text) return;
         await this.deps.runtime.guard("prompt", async () => {
@@ -166,11 +308,7 @@ export class ChatHost {
                 await this.deps.sessions.applyPendingSession();
                 const running = this.deps.runtime.getFacts().agent === "running";
                 if (running) {
-                    // 告诉前端:这条是"插话" → 先在输入框上方画「待插话」小条
-                    // (queue_update 里 steering 消失 = 真被吃进去了)
-                    this.deps.post("inserting", { text });
-                    const r = await this.deps.pi.send({ type: "steer", message: text });
-                    if (!r.success) log.warn(`steer 未成功: ${r.error}`);
+                    await this.enqueueText(text, source);
                 } else {
                     const r = await this.deps.pi.send({ type: "prompt", message: text });
                     if (!r.success) log.warn(`prompt 未成功: ${r.error}`);
@@ -199,10 +337,19 @@ export class ChatHost {
 
     private async abort(): Promise<void> {
         try {
+            await this.clearQueueWithReturn(true);
             await this.deps.pi.send({ type: "abort" });
         } catch (err) {
             log.error(`中断失败: ${errText(err)}`);
+        } finally {
+            // 交互期间主动中断：取消所有待答交互
+            this.deps.interaction.interrupt();
         }
+    }
+
+    /** 右键「清空队列」：清空 pi 队列，未完成的用户插话回填输入区 */
+    private async clearQueue(): Promise<void> {
+        await this.clearQueueWithReturn(true);
     }
 
     private async compact(): Promise<void> {
@@ -276,6 +423,26 @@ export class ChatHost {
             this.deps.post("modelList", out);
         } catch (err) {
             log.error(`拉模型列表失败: ${errText(err)}`);
+        }
+    }
+
+    /**
+     * 状态板复选：维护 pi-bridge.status.blacklist
+     *   取消勾选 = 加入黑名单（输入区不显示），状态板仍显示该项
+     */
+    private async setStatusBlacklisted(key: string, blacklisted: boolean): Promise<void> {
+        if (!key) return;
+        try {
+            const raw = readVscodeSetting("pi-bridge.status.blacklist", []);
+            const current = Array.isArray(raw)
+                ? raw.filter((x): x is string => typeof x === "string" && x.length > 0)
+                : [];
+            const next = blacklisted
+                ? [...new Set([...current, key])]
+                : current.filter((k) => k !== key);
+            await writeVscodeSetting("pi-bridge.status.blacklist", next);
+        } catch (err) {
+            log.error(`更新状态栏黑名单失败: ${errText(err)}`);
         }
     }
 

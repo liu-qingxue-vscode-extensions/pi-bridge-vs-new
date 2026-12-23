@@ -186,8 +186,17 @@ test("save:拆 defaultModel / 空串删字段 / vscode 分流 / sessionDir 回�
     });
 
     const postedBefore = posted.length;
+    const acks: Array<{ kind: string; payload: unknown }> = [];
+    const actionsWithAck = createSettingsActions({
+        postSettings,
+        postPanel: (kind, payload) => acks.push({ kind, payload }),
+        showPanel: () => {},
+        onSessionDirChanged: async () => {
+            dirChanged += 1;
+        },
+    });
     clearMessages();
-    await actions.save({
+    await actionsWithAck.save({
         defaultModel: "local-model/deepseek/v4",
         defaultThinkingLevel: "high",
         compaction: "",
@@ -205,13 +214,24 @@ test("save:拆 defaultModel / 空串删字段 / vscode 分流 / sessionDir 回�
     assert.equal("pi-bridge.skills.clickAction" in onDisk, false, "vscode 配置不能写进 pi 的 settings.json");
     assert.equal(getConfig("pi-bridge", "skills.clickAction"), "send");
     assert.equal(dirChanged, 1);
-    assert.equal(posted.length, postedBefore + 1, "保存后要重推一次");
+    assert.equal(posted.length, postedBefore, "保存后不整页重推设置");
+    assert.deepEqual(acks, [
+        {
+            kind: "settingsSaved",
+            payload: {
+                keys: [
+                    "defaultModel",
+                    "defaultThinkingLevel",
+                    "compaction",
+                    "sessionDir",
+                    "pi-bridge.skills.clickAction",
+                ],
+            },
+        },
+    ]);
     const infos = getInfoMessages();
     assert.ok(infos.some((x) => x.includes("设置已保存")));
     assert.ok(infos.some((x) => x.includes("重启")), "含 needsRestart 项要提示重启");
-
-    // 回读的 defaultModel 已是新值
-    assert.equal(fieldOf("defaultModel").value, "local-model/deepseek/v4");
 });
 
 test("save: 只有 VS Code 设置时不写 pi settings、不重推设置，只回 settingsSaved", async () => {

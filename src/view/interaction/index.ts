@@ -52,6 +52,11 @@ export class InteractionPanel {
     hasPending(): boolean {
         return this.pending.length > 0;
     }
+
+    /** 当前待答请求 id 列表（外部中断时逐个取消） */
+    pendingIds(): string[] {
+        return this.pending.map((r) => r.id);
+    }
     /** 当前请求(侧栏提示条要用 )*/
     current(): UiReq | undefined {
         return this.pending[0];
