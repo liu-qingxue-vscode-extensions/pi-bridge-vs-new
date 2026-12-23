@@ -380,14 +380,15 @@ export class ChatHost {
     }
 
     private async abort(): Promise<void> {
+        // 先取消所有待答交互：交互请求可能正阻塞 pi 的工具/agent，
+        // 若等 clear_queue/abort 回执再取消，abort 会卡住、用户点转圈没反应。
+        // 先回 extension_ui_response(cancelled) 解开交互，再清队列并中断 agent。
+        this.deps.interaction.interrupt();
         try {
             await this.clearQueueWithReturn(true);
             await this.deps.pi.send({ type: "abort" });
         } catch (err) {
             log.error(`中断失败: ${errText(err)}`);
-        } finally {
-            // 交互期间主动中断：取消所有待答交互
-            this.deps.interaction.interrupt();
         }
     }
 

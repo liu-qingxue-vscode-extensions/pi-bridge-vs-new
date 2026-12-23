@@ -13,11 +13,13 @@ import {
     sbBattery,
     sbBatteryFill,
     sbBatteryPct,
+    sbPiState,
     statusBarEl,
 } from "./dom.js";
 import { ui } from "./state.js";
 import { fmtCost, fmtNum } from "./format.js";
-import { Usage, SessionUsage } from "../back-type.js";
+import { Usage, SessionUsage, PiStateFacts } from "../back-type.js";
+import { derivePiStateBadges } from "../../../src/bridge/pi-state.js";
 
 /** 最近一次的 usage / model(分母表更新后要重画电池) */
 let lastUsage: Usage | null = null;
@@ -98,8 +100,28 @@ function renderStatusBar(): void {
         sbBattery.classList.toggle("low", remain <= 25);
         sbBattery.classList.toggle("empty", remain <= 5);
     } else {
-        // 拿不到分母 → 整个电池区变成一个问号
+        // 没有会话 / 拿不到分母：电池保留占位，内部显示问号、填充清零
         statusBarEl.classList.add("no-limit");
+        sbBatteryFill.style.width = "0%";
+        sbBattery.classList.remove("low", "empty");
         sbBatteryPct.textContent = "?";
     }
+}
+
+
+/** 更新顶栏右侧的 pi 状态文本项（依据宿主推来的事实快照） */
+export function updatePiState(facts: PiStateFacts): void {
+    const badges = derivePiStateBadges(facts);
+    sbPiState.textContent = "";
+    const titles: string[] = [];
+    for (const b of badges) {
+        const span = document.createElement("span");
+        span.className = "sb-pi-badge";
+        span.dataset.key = b.key;
+        span.dataset.tone = b.tone;
+        span.textContent = b.label;
+        sbPiState.appendChild(span);
+        titles.push(b.title || b.label);
+    }
+    sbPiState.title = titles.join("\n");
 }

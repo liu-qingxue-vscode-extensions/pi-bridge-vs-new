@@ -75,6 +75,7 @@ export const sbCache = needEl("sb-cache");
 export const sbBattery = needEl("sb-battery");
 export const sbBatteryFill = needEl("sb-battery-fill");
 export const sbBatteryPct = needEl("sb-battery-pct");
+export const sbPiState = needEl("sb-pi-state");
 
 
 

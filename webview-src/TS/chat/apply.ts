@@ -34,7 +34,7 @@ import { showCompactionEnd, showCompactionStart } from "./compact.js";
 import { refreshModelPriceTitle, setModelInfo, showModelPicker, showThinkingPicker } from "./model-picker.js";
 import { showInteractionHint } from "./ui-request.js";
 import { setCommands } from "./slash-menu.js";
-import { refreshStatusBar, updateSessionUsage, updateStatusBar } from "./topbar.js";
+import { refreshStatusBar, updatePiState, updateSessionUsage, updateStatusBar } from "./topbar.js";
 import { appendNotice, clearNotices, removeNotice, renderNotices, resetNotices, setExpanded, setNoticePanelHeights } from "./noticeboard.js";
 import { applyStyleVars, autoGrow, setAgentState, setPromptGate, showCwd, syncPadding } from "./input.js";
 import { setSessionTitle } from "./sessions.js";
@@ -630,6 +630,9 @@ export function setupHostBridge(): void {
                 return;
             case "noticePanelHeights":
                 setNoticePanelHeights(data.payload.heights);
+                return;
+            case "piState":
+                updatePiState(data.payload);
                 return;
         }
     });

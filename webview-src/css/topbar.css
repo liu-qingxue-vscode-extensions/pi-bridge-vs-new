@@ -224,14 +224,72 @@ html { font-size: var(--pi-font-base); }
 
 /* 🔔 徽标:放顶栏最左端(其余统计项靠右 )*/
 #notice-badge {
-  margin-right: auto;        /* ← 把它自己推到最左,其余内容自然靠右 */
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   gap: 3px;
   cursor: pointer;
 }
 #notice-badge.has-unread { color: var(--vscode-notificationsWarningIcon-foreground, #cca700); }
+/* 右对齐区：占满通知徽标右侧的全部宽度，内部各项按比例瓜分（不再是固定像素/ch） */
+#sb-right {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  justify-content: flex-end;
+}
 .sb-item { display: inline-flex; align-items: center; }
+#sb-cost,
+#sb-out,
+#sb-cache,
+#sb-pi-state {
+  flex: 0 1 0;
+  min-width: 0;
+  justify-content: center;
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* 文案数值用 block + 省略号，避免窄屏溢出 */
+#sb-cost,
+#sb-out,
+#sb-cache {
+  display: block;
+  text-align: center;
+  text-overflow: ellipsis;
+}
+/* 比例（基数为 0，按 flex-grow 分配剩余宽度）：状态 64 / 花费 9 / out 9 / cache 10 */
+#sb-pi-state { flex-grow: 64; gap: 4px; }
+#sb-cost { flex-grow: 9; }
+#sb-out { flex-grow: 9; }
+#sb-cache { flex-grow: 10; }
+/* 电池区：电池形状固定 36px，外面留出正极凸起空间（不参与挤压） */
+#sb-ctx {
+  flex: 0 0 40px;
+  width: 40px;
+  justify-content: center;
+  overflow: hidden;
+  white-space: nowrap;
+}
+#sb-pi-state .sb-pi-badge {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#sb-pi-state .sb-pi-badge + .sb-pi-badge::before {
+  content: "·";
+  margin-right: 4px;
+  opacity: .55;
+}
+#sb-pi-state .sb-pi-badge[data-tone="muted"] { color: var(--vscode-descriptionForeground); }
+#sb-pi-state .sb-pi-badge[data-tone="ok"] { color: var(--vscode-testing-iconPassed, #73c991); }
+#sb-pi-state .sb-pi-badge[data-tone="busy"] { color: var(--vscode-charts-blue, #3794ff); }
+#sb-pi-state .sb-pi-badge[data-tone="warn"] { color: var(--vscode-editorWarning-foreground, #cca700); }
+#sb-pi-state .sb-pi-badge[data-tone="error"] { color: var(--vscode-errorForeground, #f14c4c); }
 .sb-sep {
   flex-shrink: 0;
   width: 1px;
@@ -281,8 +339,8 @@ html { font-size: var(--pi-font-base); }
 /* 剩余不多 → 变色提醒(阈值是[剩余]语义 )*/
 .battery.low { color: var(--vscode-editorWarning-foreground, #cca700); }
 .battery.empty { color: var(--vscode-errorForeground, #f48771); }
-/* 拿不到上下文窗口大小 → 整个电池区变成一个问号 */
-#status-bar.no-limit .battery { display: none; }
+/* 没有会话 / 拿不到上下文窗口大小 → 电池仍占位，内部显示问号 */
+#status-bar.no-limit .battery { opacity: .75; }
 #status-bar.no-limit #sb-battery-pct { font-size: 0.923rem; }
 
 /* ===== B25:搬上来的状态类按钮 =====

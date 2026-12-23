@@ -26,6 +26,7 @@ import { vsSettings } from "./vs-settings.js";
 import { AgentRuntime } from "./runtime/agent-runtime.js";
 import { ProposalComments } from "./view/proposal-comments.js";
 import { IN_PI_INJECT_SETTING, isInPiInjectionEnabled } from "./pi/in-pi-gate.js";
+import { PiStateTracker } from "./view/chat/pi-state.js";
 
 const log = createVSLogger("main")
 
@@ -72,6 +73,7 @@ export function activate(context: vscode.ExtensionContext) {
     };
     let panelHeights = readPanelHeights();
     const postToChat = (kind: string, payload?: unknown): void => chat.post(kind, payload);
+    const piState = new PiStateTracker(postToChat);
     const chatState = new ChatState();
     chatState.setNoticeLimit(vsSettings.get("pi-bridge.notice.bufferSize"));
     // 状态变化 → 增量推给视图(视图不存在时 post 静默丢弃, 重建时靠 snapshot 补)
@@ -182,6 +184,8 @@ export function activate(context: vscode.ExtensionContext) {
         chat.post("inPiGate", { enabled: isInPiInjectionEnabled() });
         // 通知 / 状态下拉板各自记住的拖动高度
         chat.post("noticePanelHeights", { heights: panelHeights });
+        // 顶栏 pi 状态快照
+        piState.repost();
         const snap = chatState.snapshot();
         chat.post("snapshot", snap);
         // 顺序: pi 状态(已启动) → host 已有的会话预览状态 → settings 默认值(仅空/新会话)
@@ -239,6 +243,7 @@ export function activate(context: vscode.ExtensionContext) {
     //   聊天:   翻译成 BackendMessage → patch 进 ChatState / 其余直推视图
     pi.onEvent((event) => {
         debug.log(event);
+        piState.onEvent(event);
         if (event.type === "agent_start") lastAssistantText = "";
         if (event.type === "message_end" && event.message.role === "assistant") {
             const content = Object.getOwnPropertyDescriptor(event.message, "content")?.value;

@@ -23,6 +23,16 @@ export type PiLocalEvent = {
     type: "pi_stdout_raw";
     text: string;
 } | {
+    /** 准备启动/正在握手 */
+    type: "pi_starting";
+} | {
+    /** 握手成功，进程可用 */
+    type: "pi_ready";
+} | {
+    /** 启动失败（找不到 CLI / 握手失败 / 超时等） */
+    type: "pi_start_failed";
+    error: string;
+} | {
     /** Pi退出了 */
     type: "pi_exit";
     code: number | null;
@@ -33,7 +43,14 @@ export type PiLocalEvent = {
 } | PiStderrLine;
 
 /** pi的`相关非标准事件`的type的联合类型 */
-export type PiLocalType = "pi_stdout_raw" | "pi_exit" | "pi_spawn_error" | "stderr";
+export type PiLocalType =
+    | "pi_stdout_raw"
+    | "pi_starting"
+    | "pi_ready"
+    | "pi_start_failed"
+    | "pi_exit"
+    | "pi_spawn_error"
+    | "stderr";
 
 /**pi`标准输出`的事件类型 
  *   RpcResponse          - 命令回执({type:"response", command, success, ...})

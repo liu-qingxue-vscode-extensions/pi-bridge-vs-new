@@ -35,19 +35,23 @@
             <span class="sb-item" id="notice-badge" title="通知">
                 <span id="notice-bell">🔕</span><span id="notice-count">0</span>
             </span>
-            <span class="sb-sep"></span>
-            <span class="sb-item" id="sb-cost" title="本会话累计花费">¥ 0</span>
-            <span class="sb-sep"></span>
-            <span class="sb-item" id="sb-out" title="本会话累计输出 token">out 0</span>
-            <span class="sb-sep"></span>
-            <span class="sb-item" id="sb-cache" title="本会话累计缓存命中率 = cacheRead / (input + cacheRead)">cache 0%</span>
-            <span class="sb-sep"></span>
-            <span class="sb-item" id="sb-ctx" title="对话长度(显示[剩余]占比)">
-                <span class="battery" id="sb-battery">
-                    <span class="battery-fill" id="sb-battery-fill"></span>
-                    <span class="battery-pct" id="sb-battery-pct">?</span>
+            <div id="sb-right">
+                <!-- pi 状态：右对齐这一排里从左到右第一个（从右往左最后一个） -->
+                <span class="sb-item sb-pi-state" id="sb-pi-state" title="pi 当前状态"></span>
+                <span class="sb-sep"></span>
+                <span class="sb-item" id="sb-cost" title="本会话累计花费">¥ 0</span>
+                <span class="sb-sep"></span>
+                <span class="sb-item" id="sb-out" title="本会话累计输出 token">out 0</span>
+                <span class="sb-sep"></span>
+                <span class="sb-item" id="sb-cache" title="本会话累计缓存命中率 = cacheRead / (input + cacheRead)">cache 0%</span>
+                <span class="sb-sep"></span>
+                <span class="sb-item" id="sb-ctx" title="对话长度(显示[剩余]占比)">
+                    <span class="battery" id="sb-battery">
+                        <span class="battery-fill" id="sb-battery-fill"></span>
+                        <span class="battery-pct" id="sb-battery-pct">?</span>
+                    </span>
                 </span>
-            </span>
+            </div>
         </div>
 
         <!-- 第 3 行:按钮行(常驻)- 左:会话管理 · 中:当前会话名 · 右:新建 -->

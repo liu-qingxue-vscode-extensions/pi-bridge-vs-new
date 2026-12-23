@@ -184,6 +184,10 @@ export class PiClient {
         const cliPath = resolvePiCliPath();
         if (!cliPath || !existsSync(cliPath)) {
             this.lastErr = { type: "not_found", cliPath };
+            this.emit({
+                type: "pi_start_failed",
+                error: `找不到 pi CLI：${cliPath || "(路径为空)"}`,
+            });
             throw new PiPipeError(this.lastErr);
         }
         const extraArgs = vsSettings.get("pi-bridge.launchArgs");
@@ -203,6 +207,7 @@ export class PiClient {
         });
         this.proc = proc;
         this.listen(proc);
+        this.emit({ type: "pi_starting" });
 
         try {
             // 握手 = 一次普通请求(走同一张等待表)
@@ -213,8 +218,13 @@ export class PiClient {
             this.lastErr = null;
             this.bootSession = null; // 已带入当前进程; 以后重启不再复用
             this.log.info("pi 已就绪");
+            this.emit({ type: "pi_ready" });
         } catch (err) {
             this.lastErr = err instanceof PiPipeError ? err.detail : null;
+            this.emit({
+                type: "pi_start_failed",
+                error: err instanceof Error ? err.message : String(err),
+            });
             this.stopProc(proc, "pi 启动失败");
             throw err;
         }
