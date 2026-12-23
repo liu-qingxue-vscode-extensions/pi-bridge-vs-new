@@ -25,8 +25,9 @@ html { font-size: var(--pi-font-base); }
   box-shadow: 0 8px 22px rgba(0, 0, 0, .32);
 }
 
-/* 通知工具栏（展开时在按钮行下方出现；收起时高度为 0）*/
-#notice-toolbar {
+/* 通知/状态下拉：标签行 + 按钮行（展开时出现；收起时高度为 0）*/
+#notice-toolbar,
+#notice-actions {
   height: var(--pi-topbar-height);
   display: flex;
   align-items: center;
@@ -40,12 +41,14 @@ html { font-size: var(--pi-font-base); }
   overflow: hidden;
   transition: height .22s ease, opacity .22s ease;
 }
-#notice-toolbar.collapsed {
+#notice-toolbar.collapsed,
+#notice-actions.collapsed {
   height: 0;
   opacity: 0;
   pointer-events: none;
 }
 #notice-toolbar .spacer { flex: 1; }
+#notice-actions { border-top: none; }
 /* 标签栏（左侧）：标签横向排列，底边高亮当前标签 */
 #notice-tabs {
   display: flex;
@@ -77,7 +80,8 @@ html { font-size: var(--pi-font-base); }
   color: var(--vscode-foreground);
   border-bottom-color: var(--vscode-focusBorder, #007acc);
 }
-#notice-toolbar button {
+#notice-toolbar button,
+#notice-actions button {
   border: none;
   background: transparent;
   color: var(--vscode-descriptionForeground);
@@ -86,9 +90,20 @@ html { font-size: var(--pi-font-base); }
   border-radius: 5px;
   cursor: pointer;
 }
-#notice-toolbar button:hover {
+#notice-toolbar button:hover,
+#notice-actions button:hover {
   background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, .2));
   color: var(--vscode-foreground);
+}
+#notice-actions #status-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+#notice-actions #status-pin svg { width: 13px; height: 13px; }
+#notice-actions #status-pin[aria-pressed="true"] {
+  color: var(--vscode-charts-blue, #3794ff);
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, .2));
 }
 #notice-settings { font-size: 1rem; }
 

@@ -25,6 +25,10 @@ export type FrontendMessage =
     //  重启 pi 子进程(应用最新启动参数)- 也是[本地]消息
     //   启动参数只能影响 spawn 时刻  → 改完设置要重启 pi 才生效
     | { kind: "reloadPi" }
+    //  锁弹窗里点「启用」：把 pi-bridge.launch.injectInPi 写成 true（不自动重启 pi）
+    | { kind: "enableInPi" }
+    //  拖动通知/状态下拉板高度结束：让宿主记住每个标签各自的高度（globalState）
+    | { kind: "saveNoticePanelHeight"; tab: "notices" | "status"; height: number }
     //  会话管理(B15)- [本地]消息 (由 main.ts 处理,不发 pi)
     | { kind: "newSession" }
     //  webview 的日志 → 输出面板( 与调试板无关 )
@@ -61,6 +65,8 @@ export type FrontendMessage =
     | { kind: "requestModelPrice" }
     //  状态板复选：切换某个 statusKey 是否进入输入区状态栏（维护 pi-bridge.status.blacklist）
     | { kind: "setStatusBlacklisted"; key: string; blacklisted: boolean }
+    //  状态板锁/拖拽：写 pi-bridge.status.priority（完整优先级顺序）
+    | { kind: "setStatusPriority"; keys: string[] }
     //  配置变化需要重画时，向宿主请求一份最新快照（不能用前端过期的 lastSnapshot 重放）
     | { kind: "requestSnapshot" }
     //  排队插话：右键切换某一条的方式（steer/follow_up）/ 清空整个队列

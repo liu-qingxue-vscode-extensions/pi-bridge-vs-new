@@ -353,4 +353,13 @@ test("postSettings: VS Code 顶层分组 + 嵌套分类 + 枚举/列表/JSON/布
     assert.equal(width.kind, "number");
     assert.equal(width.min, 30);
     assert.equal(width.max, 100);
+    // Token 总结的占比标红阈值配置必须出现在设置面板（Token 总结分类）
+    const warnPct = fieldOf("pi-bridge.style.tokenSummaryShareWarnPct");
+    assert.equal(warnPct.kind, "number");
+    assert.equal(warnPct.value, 1);
+    assert.equal(warnPct.min, 0);
+    assert.equal(warnPct.max, 100);
+    const tokenGroup = (vs.children ?? []).find((g) => g.title === "Token 总结");
+    assert.ok(tokenGroup, "应有 Token 总结分类");
+    assert.ok(tokenGroup.items.some((x) => x.key === "pi-bridge.style.tokenSummaryShareWarnPct"));
 });

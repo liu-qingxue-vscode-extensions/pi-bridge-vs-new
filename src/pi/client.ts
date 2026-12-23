@@ -39,6 +39,7 @@ import { vsSettings } from "../vs-settings.js";
 import { currentAgentDir, resolvePiCliPath } from "./paths.js";
 import { PiPipeError } from "./pipe-error.js";
 import { WaiterTable } from "./waiter-table.js";
+import { currentInPiGate } from "./in-pi-gate.js";
 
 /** 构建 pi 启动参数(pure, 可单测): --mode rpc + 可选 --session + 用户额外参数 */
 export function buildPiBootArgs(
@@ -98,7 +99,7 @@ export class PiClient {
      */
     private bootSession: string | null = null;
 
-    /** 内置 in-pi 扩展路径（dist/in-pi/index.mjs；null = 不挂载） */
+    /** 内置 in-pi 扩展路径（dist/in-pi/index.mjs；是否注入由 in-pi-gate 决定） */
     private extensionPath: string | null;
 
     constructor(cwd: string, opts?: { logger?: Logger; extensionPath?: string }) {
@@ -186,13 +187,12 @@ export class PiClient {
             throw new PiPipeError(this.lastErr);
         }
         const extraArgs = vsSettings.get("pi-bridge.launchArgs");
-        // 注入我们自己的 in-pi 扩展（提案工具/精确停止）；文件不存在时不挂并告警
-        let extensionPath: string | null = null;
-        if (this.extensionPath) {
-            if (existsSync(this.extensionPath)) extensionPath = this.extensionPath;
-            else this.log.warn(`in-pi 扩展文件不存在（跳过挂载）: ${this.extensionPath}`);
+        // 原子边界：所有 in-pi 功能统一由 in-pi-gate 决定是否注入
+        const gate = currentInPiGate(this.extensionPath);
+        if (gate.reason === "missing-file") {
+            this.log.warn(`in-pi 扩展文件不存在（跳过挂载）: ${this.extensionPath ?? "(未配置)"}`);
         }
-        const args = buildPiBootArgs(extraArgs, this.bootSession, extensionPath);
+        const args = buildPiBootArgs(extraArgs, this.bootSession, gate.path);
         this.log.info(`启动 pi: node ${cliPath} ${args.join(" ")}`);
 
         const proc = spawn("node", [cliPath, ...args], {

@@ -37,6 +37,16 @@ export const extStatusMore = needEl("ext-status-more") as HTMLButtonElement;
 // ── 顶部 ──
 /** 重启 pi 按钮(应用最新启动参数 )*/
 export const btnReload = needEl("btn-reload");
+/** in-pi 注入总开关关闭时的锁按钮 */
+export const btnInPiLock = needEl("btn-inpi-lock");
+/** 锁弹窗元素 */
+export const inpiLockOverlay = needEl("inpi-lock-overlay");
+export const inpiLockTitle = needEl("inpi-lock-title");
+export const inpiLockWarning = needEl("inpi-lock-warning");
+export const inpiLockDesc = needEl("inpi-lock-desc");
+export const inpiLockClose = needEl("inpi-lock-close");
+export const inpiLockCancel = needEl("inpi-lock-cancel");
+export const inpiLockEnable = needEl("inpi-lock-enable");
 /** 压缩上下文(B22)-放在按钮行最右端 */
 export const btnCompact = needEl("btn-compact");
 /** 「待插话」条容器(挂在输入框上方 不进消息流 )*/
@@ -71,6 +81,7 @@ export const sbBatteryPct = needEl("sb-battery-pct");
 // ── 通知板(B8)──
 export const topArea = needEl("top-area");
 export const noticeToolbar = needEl("notice-toolbar");
+export const noticeActions = needEl("notice-actions");
 export const noticeTabs = needEl("notice-tabs");
 export const noticePanel = needEl("notice-panel");
 export const noticeList = needEl("notice-list");
@@ -91,6 +102,8 @@ export const btnNewSession = needEl("btn-new-session");
 export const sessionTitle = needEl("session-title");
 export const noticeCollapse = needEl("notice-collapse");
 export const noticeClear = needEl("notice-clear");
+export const noticeResize = needEl("notice-resize");
+export const statusPin = needEl("status-pin");
 export const statusBoard = needEl("status-board");
 export const statusBoardList = needEl("status-board-list");
 export const statusBoardEmpty = needEl("status-board-empty");

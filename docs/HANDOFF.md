@@ -212,6 +212,12 @@ scripts/
 - **交互**：不再做交互页插话缓冲/禁止命令；用户输入/命令在交互等待期间也照常立刻发给 pi 排队；交互面板与队列条互不干扰；`InteractionPanel.pendingIds()`/`InteractionHost.interrupt()` 供 abort 取消待答。
 - **模型价格悬停**（0.0.28）：模型按钮自定义 HTML 小表格，顺序 输入/输出/缓存输入/缓存输出，数值右对齐，分隔线后当前模型；悬停惰性 `get_state` 取 pi 当前 cost，否则回退 models.json/models-store.json；`ModelPrice` 含 cacheRead/cacheWrite。
 - **顶部状态行**（0.0.28）：cost/out/cache 命中率显示本会话累计（pi 活着 `get_session_stats`；否则读会话文件活跃路径累计，含 assistant/toolResult/compaction/branch_summary/usage 条目）；电池仍用最近一次回答上下文；空会话归零。
+- **in-pi 注入总开关（锁）**：
+  - 原子边界 `src/pi/in-pi-gate.ts`：配置 `pi-bridge.launch.injectInPi`（`启动` 分类，默认 false），`resolveInPiGate/currentInPiGate/isInPiInjectionEnabled`；PiClient 启动只有开关开启且产物存在才传 `-e dist/in-pi/index.mjs`；
+  - 顶部按钮行 `⟳` 左侧锁按钮 `#btn-inpi-lock`：关闭时常驻显示，启用后隐藏；
+  - 自绘弹窗（`webview-src/TS/chat/inpi-lock.ts` + `css/inpi-lock.css`）：文案统一在 `INPI_LOCK_COPY`（目前警告为测试占位），取消/×/遮罩/Esc 只关弹窗；启用写配置为 true（不自动重启 pi，需点 ⟳ 生效）；
+  - 未来阻断统一入口：前端 `requireInPi()` / 宿主 `ChatHost.requireInPi()`；关闭时触发会推 `inPiGatePrompt` 弹同一个锁弹窗；
+  - 已接入当前提案命令（accept/reject/reply）、`sendProposalDecision`、收到 `vs-proposal` 条目时的总闸门；配置变化实时推 `inPiGate`。
 - **工具参数渲染**（0.0.27）：toolArgs 不显示裸 JSON 只缓存并显示占位（正在写入…等）；toolEnd 成功结构化渲染，失败/缺参数回退原始内容；工具 markdown 按源行折叠。
 
 ---

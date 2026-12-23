@@ -139,4 +139,14 @@ export type ChatMessage =
     | { kind: "toggleNotices" }
     | { kind: "sessionTitle"; payload: string }
     | { kind: "noticesCleared" }
+    //  in-pi 扩展注入总开关状态（锁按钮显示/隐藏 + 弹窗关闭）
+    | { kind: "inPiGate"; payload: { enabled: boolean } }
+    //  某个 in-pi 相关功能在关闭状态下被触发 → 让前端弹出锁/启用弹窗
+    | { kind: "inPiGatePrompt" }
+    //  通知/状态下拉板各自记住的高度（px；null = 用默认 CSS 高度）
+    | {
+        kind: "noticePanelHeights"; payload: {
+            heights: { notices: number | null; status: number | null };
+        }
+    }
     ;

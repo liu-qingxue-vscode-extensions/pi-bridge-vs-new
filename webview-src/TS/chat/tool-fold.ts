@@ -10,6 +10,8 @@
 import { createLogger } from "../log.js";
 import { parseFoldRules, planLineFold, ruleOf, type FoldRule } from "./line-fold-plan.js";
 const log = createLogger("chat/tool-fold")
+/** 排查日志开关：默认关闭；需要排查工具折叠时改 true */
+const TRACE_TOOL_FOLD = false;
 /** 已经警告过的坏规则(防刷屏)*/
 const badRules = new Set<string>();
 
@@ -27,7 +29,7 @@ export function setFoldRules(s: string): void {
             log.warn(`折叠规则看不懂,已跳过:${t}`);
         }
     }
-    log.info(`折叠规则:${JSON.stringify(rules)}`);
+    if (TRACE_TOOL_FOLD) log.debug(`折叠规则:${JSON.stringify(rules)}`);
 }
 
 /** 取某工具的规则(渲染器也要用 所以导出)*/
@@ -109,10 +111,12 @@ export function applyFold(container: HTMLElement, tool: string, collapsed: boole
     const segs = [...container.querySelectorAll<HTMLElement>(".fold-seg")];
     const units = segs.length ? segs : [...container.querySelectorAll<HTMLElement>(".fold-unit")];
     // B43 诊断:diff 折叠出问题时把它调成 debug(tool / 单元数 / 规则一次看全)
-    log.debug(
-        `[fold] tool=${tool} collapsed=${collapsed} segs=${segs.length} units=${units.length} ` +
-        `rules=${JSON.stringify(rules)}`,
-    );
+    if (TRACE_TOOL_FOLD) {
+        log.debug(
+            `[fold] tool=${tool} collapsed=${collapsed} segs=${segs.length} units=${units.length} ` +
+            `rules=${JSON.stringify(rules)}`,
+        );
+    }
     if (!units.length) return;
 
     // 清掉上一次的"已折叠"提示

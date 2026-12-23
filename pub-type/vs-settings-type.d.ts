@@ -4,6 +4,7 @@ export interface SettingTypeMap {
   "pi-bridge.piCliPath": string;
   "pi-bridge.piAgentDir": string;
   "pi-bridge.launchArgs": string[];
+  "pi-bridge.launch.injectInPi": boolean;
   "pi-bridge.notice.bufferSize": number;
   "pi-bridge.style.noticePanelHeight": number;
   "pi-bridge.style.noticeItemPadding": string;
@@ -36,6 +37,7 @@ export interface SettingTypeMap {
   "pi-bridge.debug.collapse": string[];
   "pi-bridge.debug.bufferSize": string;
   "pi-bridge.status.itemCount": number;
+  "pi-bridge.status.priority": string[];
   "pi-bridge.status.blacklist": string[];
   "pi-bridge.status.itemWidth": number;
   "pi-bridge.font.main": number;
@@ -83,6 +85,7 @@ export interface SettingDefaultMap {
   "pi-bridge.piCliPath": "";
   "pi-bridge.piAgentDir": "";
   "pi-bridge.launchArgs": [];
+  "pi-bridge.launch.injectInPi": false;
   "pi-bridge.notice.bufferSize": 50;
   "pi-bridge.style.noticePanelHeight": 40;
   "pi-bridge.style.noticeItemPadding": "6px 8px 6px 10px";
@@ -115,6 +118,7 @@ export interface SettingDefaultMap {
   "pi-bridge.debug.collapse": [];
   "pi-bridge.debug.bufferSize": "500";
   "pi-bridge.status.itemCount": 4;
+  "pi-bridge.status.priority": [];
   "pi-bridge.status.blacklist": [];
   "pi-bridge.status.itemWidth": 112;
   "pi-bridge.font.main": 0;

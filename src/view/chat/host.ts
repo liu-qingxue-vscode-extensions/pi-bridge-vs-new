@@ -28,6 +28,8 @@ import { getModelContextWindowsObject, getModelPricesObject, readModelPrice } fr
 import { readVscodeSetting, writeVscodeSetting } from "../settings/vscode-settings.js";
 import { createVSLogger } from "../../logger.js";
 import type { AgentRuntime } from "../../runtime/agent-runtime.js";
+import { IN_PI_INJECT_SETTING, isInPiInjectionEnabled } from "../../pi/in-pi-gate.js";
+import { vsSettings } from "../../vs-settings.js";
 import {
     PROPOSAL_DECISION_INTERNAL_PREFIX,
     type ProposalDecision,
@@ -56,6 +58,8 @@ export interface ChatHostDeps {
     commands: CommandController;
     /** 活跃作业仲裁(唯一事实源 + 统一中断闸门) */
     runtime: AgentRuntime;
+    /** 记住通知/状态下拉板各自的高度（宿主 globalState） */
+    saveNoticePanelHeight: (tab: "notices" | "status", height: number) => void;
 }
 
 export class ChatHost {
@@ -91,6 +95,8 @@ export class ChatHost {
                 return this.requestModelPrice();
             case "setStatusBlacklisted":
                 return this.setStatusBlacklisted(msg.key, msg.blacklisted);
+            case "setStatusPriority":
+                return this.setStatusPriority(msg.keys);
             case "requestSnapshot":
                 this.deps.post("snapshot", this.deps.chatState.snapshot());
                 return;
@@ -124,6 +130,18 @@ export class ChatHost {
                 return this.deps.sessions.branch({ isFork: true, userIndex: msg.payload.userIndex });
             case "reloadPi":
                 return this.reloadPi();
+            case "enableInPi":
+                return this.enableInPi();
+            case "saveNoticePanelHeight":
+                if (
+                    (msg.tab === "notices" || msg.tab === "status") &&
+                    typeof msg.height === "number" &&
+                    Number.isFinite(msg.height) &&
+                    msg.height > 0
+                ) {
+                    this.deps.saveNoticePanelHeight(msg.tab, Math.round(msg.height));
+                }
+                return;
             case "changeCwd":
                 return this.changeCwd();
             case "openSettings":
@@ -319,8 +337,34 @@ export class ChatHost {
         });
     }
 
+    /**
+     * in-pi 相关功能触发前的总闸门：
+     *   开启 → 放行；关闭 → 弹出锁/启用弹窗并返回 false。
+     * 以后任何依赖 in-pi 注入的功能（前端 requireInPi / 宿主这里）统一走这个边界。
+     */
+    requireInPi(): boolean {
+        if (isInPiInjectionEnabled()) return true;
+        this.deps.post("inPiGatePrompt", undefined);
+        return false;
+    }
+
+    /** 锁弹窗点「启用」：只写配置，不自动重启 pi */
+    private async enableInPi(): Promise<void> {
+        try {
+            await writeVscodeSetting(IN_PI_INJECT_SETTING, true);
+            // 同步刷新快照：保证随后立刻点 ⟳ 时 PiClient 能读到新值
+            vsSettings.refresh();
+            // 配置变化监听也会推一次；这里直接回执保证即使事件延迟/测试环境也能立刻解锁 UI
+            this.deps.post("inPiGate", { enabled: true });
+            log.info("已开启 in-pi 内置扩展注入（重启 pi 后注入生效）");
+        } catch (err) {
+            log.error(`开启 in-pi 内置扩展注入失败: ${errText(err)}`);
+        }
+    }
+
     /** 接受/拒绝提案：通过内部 prompt 交给 in-pi 注入 custom message（不产生用户消息） */
     async sendProposalDecision(decision: ProposalDecision, requestModel: boolean): Promise<void> {
+        if (!this.requireInPi()) return;
         if (!this.deps.pi.isStarted()) {
             log.warn("提案决定未发送: pi 未运行");
             return;
@@ -443,6 +487,20 @@ export class ChatHost {
             await writeVscodeSetting("pi-bridge.status.blacklist", next);
         } catch (err) {
             log.error(`更新状态栏黑名单失败: ${errText(err)}`);
+        }
+    }
+
+    /** 状态板锁/拖拽 → 写输入区状态栏优先级顺序 */
+    private async setStatusPriority(keys: string[]): Promise<void> {
+        const next = [...new Set(
+            (Array.isArray(keys) ? keys : [])
+                .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+                .map((x) => x.trim()),
+        )];
+        try {
+            await writeVscodeSetting("pi-bridge.status.priority", next);
+        } catch (err) {
+            log.error(`更新状态栏优先级失败: ${errText(err)}`);
         }
     }
 

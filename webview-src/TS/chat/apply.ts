@@ -35,7 +35,7 @@ import { refreshModelPriceTitle, setModelInfo, showModelPicker, showThinkingPick
 import { showInteractionHint } from "./ui-request.js";
 import { setCommands } from "./slash-menu.js";
 import { refreshStatusBar, updateSessionUsage, updateStatusBar } from "./topbar.js";
-import { appendNotice, clearNotices, removeNotice, renderNotices, resetNotices, setExpanded } from "./noticeboard.js";
+import { appendNotice, clearNotices, removeNotice, renderNotices, resetNotices, setExpanded, setNoticePanelHeights } from "./noticeboard.js";
 import { applyStyleVars, autoGrow, setAgentState, setPromptGate, showCwd, syncPadding } from "./input.js";
 import { setSessionTitle } from "./sessions.js";
 // B32:自由按钮容器
@@ -45,6 +45,7 @@ import { fitCodeBlocks } from "./code-fit.js";
 import { renderSnapshotBubbles } from "./snapshot-render.js";
 import { createUsageBubble, hasUsageData, refreshUsageRatios } from "./usage-bubble.js";
 import { applyExtStatus, setStatusSnapshot } from "./ext-status.js";
+import { openInPiLockModal, setInPiGateEnabled } from "./inpi-lock.js";
 import {
     liveAddInput,
     liveAppendBlock,
@@ -102,6 +103,7 @@ function replayStyleKey(vars: Record<string, string>): string {
     const liveKeys = new Set([
         "--pi-status-items",
         "--pi-status-blacklist",
+        "--pi-status-priority",
         "--pi-status-item-w",
         "--pi-token-summary-hover",
     ]);
@@ -617,6 +619,17 @@ export function setupHostBridge(): void {
             }
             case "noticesCleared":
                 clearNotices();
+                return;
+            // in-pi 注入总开关：启用后隐藏锁按钮；关闭时显示锁
+            case "inPiGate":
+                setInPiGateEnabled(data.payload?.enabled === true);
+                return;
+            // 某个 in-pi 相关功能在关闭状态下被触发 → 弹出锁/启用弹窗
+            case "inPiGatePrompt":
+                openInPiLockModal();
+                return;
+            case "noticePanelHeights":
+                setNoticePanelHeights(data.payload.heights);
                 return;
         }
     });

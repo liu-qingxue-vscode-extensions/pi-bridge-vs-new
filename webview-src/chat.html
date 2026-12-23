@@ -67,6 +67,14 @@
             <div class="tb-spacer"></div>
             <!-- 右组(B24/B25):重载 + 压缩 + 技能 + 设置
            B25 把 ⟳(重载)也搬上来了 (用户:“放到压缩按钮的旁边儿”)-->
+            <!-- in-pi 总开关关闭时的锁按钮（占位在重载左侧；启用后隐藏） -->
+            <button id="btn-inpi-lock" class="tb-btn" title="启用内置扩展注入（当前已关闭）">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <rect x="5" y="11" width="14" height="10" rx="2" />
+                    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                </svg>
+            </button>
             <button id="btn-reload" class="tb-btn" title="重启 pi(应用最新启动参数)">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
                     stroke-linejoin="round">
@@ -115,17 +123,26 @@
          ⇒ 全部移到 media/settings.html
          侧栏只留「⚙ 设置」那个入口按钮 -->
 
-        <!-- 通知工具栏：展开时在按钮行下方出现（状态行/按钮行不下移） -->
+        <!-- 通知/状态下拉：第1行标签行；第2行按钮行（每个标签各自按钮） -->
         <div id="notice-toolbar" class="top-row collapsed">
-            <!-- 标签栏：左侧可横向扩展多个标签；当前只有「通知」 -->
             <div id="notice-tabs" role="tablist">
                 <button id="notice-tab-notices" class="notice-tab" role="tab" data-tab="notices"
                     aria-selected="true">通知</button>
                 <button id="notice-tab-status" class="notice-tab" role="tab" data-tab="status"
                     aria-selected="false">状态</button>
             </div>
-            <span class="spacer"></span>
+        </div>
+        <div id="notice-actions" class="top-row collapsed">
             <button id="notice-clear" title="清空全部通知">清空</button>
+            <button id="status-pin" type="button" aria-pressed="false"
+                title="锁定展开：外部点击不收起，需点下方 ⌃ 收起">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <rect x="5" y="11" width="14" height="10" rx="2" />
+                    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                </svg>
+                <span id="status-pin-label">锁定</span>
+            </button>
         </div>
 
         <!-- 通知/状态列表(展开时滑出 )-->
@@ -137,6 +154,7 @@
                 <div id="status-board-list"></div>
                 <div id="status-board-empty">暂无状态</div>
             </div>
+            <div id="notice-resize" title="拖动调整面板高度"></div>
             <div id="notice-collapse" title="点击收起">⌃</div>
         </div>
     </div>
@@ -200,6 +218,27 @@
         <!-- 输入区下方极简栏:工作目录(居中)-->
         <div id="foot-bar">
             <span id="foot-cwd" title="工作目录"></span>
+        </div>
+    </div>
+
+    <!-- in-pi 注入锁弹窗（自绘，不用 VS Code 原生弹窗） -->
+    <div id="inpi-lock-overlay" class="lock-overlay" hidden>
+        <div class="lock-dialog" role="dialog" aria-modal="true" aria-labelledby="inpi-lock-title">
+            <button id="inpi-lock-close" class="lock-close" title="关闭">×</button>
+            <div class="lock-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <rect x="5" y="11" width="14" height="10" rx="2" />
+                    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                </svg>
+            </div>
+            <div id="inpi-lock-title" class="lock-title"></div>
+            <div id="inpi-lock-warning" class="lock-warning"></div>
+            <div id="inpi-lock-desc" class="lock-desc"></div>
+            <div class="lock-actions">
+                <button id="inpi-lock-cancel" class="lock-btn"></button>
+                <button id="inpi-lock-enable" class="lock-btn primary"></button>
+            </div>
         </div>
     </div>
 

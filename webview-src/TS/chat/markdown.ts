@@ -28,6 +28,8 @@ import { applyTheme, highlightBlock } from "./highlight.js";
 import { createLogger } from "../log.js";
 import { BackMsg } from "../back-type.js";
 const log = createLogger("chat/markdown")
+/** 排查日志开关：默认关闭；需要排查 Markdown 渲染时改 true */
+const TRACE_MARKDOWN = false;
 type Theme = BackMsg<"theme">["payload"]
 interface MdState {
     /** 累积的原文 */
@@ -157,7 +159,7 @@ function syncBlocks(host: HTMLElement, st: MdState, closed: string[], rich: bool
         if (rec) {
             if (rec.src === src) continue;
             // 这块在闭合之后又长了 → 重渲染。不做的话,后续内容等于石沉大海
-            log.info(`[md] 块 ${i} 内容变化重渲染 ${rec.src.length}->${src.length}`);
+            if (TRACE_MARKDOWN) log.debug(`[md] 块 ${i} 内容变化重渲染 ${rec.src.length}->${src.length}`);
             rec.el.innerHTML = renderMd(src, rich);
             rec.src = src;
             changed = true;
@@ -167,7 +169,7 @@ function syncBlocks(host: HTMLElement, st: MdState, closed: string[], rich: bool
             el.innerHTML = renderMd(src, rich);
             host.appendChild(el);
             st.blocks.push({ el, src });
-            log.debug(`[md] 新块 ${i} 长=${src.length} 首=${src.slice(0, 30).replace(/\n/g, "⏎")}`);
+            if (TRACE_MARKDOWN) log.debug(`[md] 新块 ${i} 长=${src.length} 首=${src.slice(0, 30).replace(/\n/g, "⏎")}`);
             changed = true;
         }
     }

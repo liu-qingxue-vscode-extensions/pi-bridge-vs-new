@@ -60,6 +60,7 @@ function setup() {
         openSkills: () => {},
         commands: {} as never,
         runtime,
+        saveNoticePanelHeight: () => {},
     });
     return { host, emit, commands, posted };
 }

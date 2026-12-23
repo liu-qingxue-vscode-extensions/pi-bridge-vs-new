@@ -10,7 +10,7 @@ html { font-size: var(--pi-font-base); }
      固定高度后:拉下来就那么高,内容多了出滚动条 */
 #notice-panel {
   flex-shrink: 0;
-  height: var(--pi-notice-panel-height, 40vh);
+  height: var(--pi-active-panel-height, var(--pi-notice-panel-height, 40vh));
   /* 内部用纵向 flex:列表滚动,底部收起热区钉住不动 */
   display: flex;
   flex-direction: column;
@@ -21,6 +21,10 @@ html { font-size: var(--pi-font-base); }
   height: 0;
   opacity: 0;
   pointer-events: none;
+}
+#notice-panel.resizing {
+  transition: none;
+  user-select: none;
 }
 #notice-list {
   display: flex;
@@ -42,7 +46,8 @@ html { font-size: var(--pi-font-base); }
 #status-board[hidden],
 #status-board-list[hidden],
 #status-board-empty[hidden],
-#notice-clear[hidden] {
+#notice-clear[hidden],
+#status-pin[hidden] {
   display: none !important;
 }
 /* 状态标签页：完整状态列表 */
@@ -80,9 +85,67 @@ html { font-size: var(--pi-font-base); }
 .status-board-item .status-board-check {
   flex-shrink: 0;
   align-self: center;
-  margin: 0 0 0 8px;
+  margin: 0 0 0 4px;
   cursor: pointer;
   accent-color: var(--vscode-focusBorder, #007acc);
+}
+/* 三块分组背景色：已锁定(蓝) / 未配置(绿) / 未启用/黑名单(灰) */
+.status-board-item[data-group="locked"] {
+  background: rgba(55, 148, 255, .15);
+  background: color-mix(in srgb, var(--vscode-charts-blue, #3794ff) 16%, transparent);
+}
+.status-board-item[data-group="pending"] {
+  background: rgba(137, 209, 133, .13);
+  background: color-mix(in srgb, var(--vscode-charts-green, #89d185) 14%, transparent);
+}
+.status-board-item[data-group="disabled"] {
+  background: rgba(140, 140, 140, .14);
+  background: color-mix(in srgb, var(--vscode-descriptionForeground, #8a8a8a) 14%, transparent);
+}
+.status-board-item[draggable="true"] { cursor: grab; }
+.status-board-item.dragging { opacity: .45; }
+.status-board-item .status-board-lock {
+  flex-shrink: 0;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  cursor: pointer;
+}
+.status-board-item .status-board-lock:hover {
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, .24));
+  color: var(--vscode-foreground);
+}
+.status-board-item .status-board-lock.locked { color: var(--vscode-charts-blue, #3794ff); }
+.status-board-item .status-board-lock svg { width: 14px; height: 14px; }
+/* 拖拽落点指示 */
+.status-board-item.drop-before { box-shadow: inset 0 2px 0 var(--vscode-focusBorder, #007acc); }
+.status-board-group.drop-end { box-shadow: inset 0 -2px 0 var(--vscode-focusBorder, #007acc); }
+.status-board-group[data-group="locked"].empty { display: none; }
+.status-board-list-dragging-placeholder { display: none; }
+#status-board-list.status-board-dragging .status-board-group[data-group="locked"].empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 4px 10px;
+  border: 1px dashed var(--vscode-descriptionForeground, #888);
+  border-radius: 4px;
+  color: var(--vscode-descriptionForeground);
+  font-size: var(--pi-tool-font-size, var(--pi-font-base));
+}
+#status-board-list.status-board-dragging .status-board-group[data-group="locked"].empty::before {
+  content: "拖到这里加入优先级";
+}
+#status-board-list.status-board-dragging .status-board-group[data-group="locked"].empty.drop-active {
+  border-color: var(--vscode-focusBorder, #007acc);
+  color: var(--vscode-foreground);
 }
 
 .notice-item {
@@ -133,11 +196,36 @@ html { font-size: var(--pi-font-base); }
   background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, .28));
 }
 
-/* 级别颜色(图标)*/
-.notice-item[data-level="error"] .ni-icon { color: var(--vscode-errorForeground); }
-.notice-item[data-level="warn"] .ni-icon { color: var(--vscode-editorWarning-foreground, #cca700); }
-.notice-item[data-level="success"] .ni-icon { color: var(--vscode-testing-iconPassed, #73c991); }
-.notice-item[data-level="info"] .ni-icon { color: var(--vscode-descriptionForeground); }
+/* 级别颜色(图标 + 通知正文) */
+.notice-item[data-level="error"] .ni-icon,
+.notice-item[data-level="error"] .ni-text { color: var(--vscode-errorForeground, #f14c4c); }
+.notice-item[data-level="warn"] .ni-icon,
+.notice-item[data-level="warn"] .ni-text { color: var(--vscode-editorWarning-foreground, #cca700); }
+.notice-item[data-level="success"] .ni-icon,
+.notice-item[data-level="success"] .ni-text,
+.notice-item[data-level="info"] .ni-icon,
+.notice-item[data-level="info"] .ni-text { color: var(--vscode-testing-iconPassed, #73c991); }
+
+/* 底部拖动调高把手（独立于点击收起的 ⌃） */
+#notice-resize {
+  flex: 0 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: ns-resize;
+  touch-action: none;
+  border-top: 1px solid var(--vscode-panel-border, transparent);
+}
+#notice-resize::before {
+  content: "";
+  width: 36px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--vscode-descriptionForeground);
+  opacity: .35;
+}
+#notice-resize:hover::before,
+#notice-panel.resizing #notice-resize::before { opacity: .85; }
 
 /* 底部:点击收起热区 */
 #notice-collapse {

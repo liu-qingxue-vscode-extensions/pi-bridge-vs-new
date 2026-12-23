@@ -20,6 +20,7 @@ let order: string[] = [];
 const texts = new Map<string, string | null>();
 let itemCount = 4;
 let blacklist = new Set<string>();
+let priority: string[] = [];
 const changeListeners = new Set<() => void>();
 
 /** 注册状态变化回调（状态板重画用） */
@@ -37,6 +38,17 @@ function capacity(): number {
     return Math.max(0, itemCount - 1);
 }
 
+/** 当前优先级顺序（statusKey 列表；状态板分组/拖拽用） */
+export function getStatusPriority(): string[] {
+    return [...priority];
+}
+
+/** 设置里的优先级顺序：越靠前越优先，未列出的按注册顺序；render 自动重排 */
+export function setStatusPriority(keys: string[]): void {
+    priority = [...new Set(keys.map((k) => k.trim()).filter((k) => k.length > 0))];
+    render();
+}
+
 function render(): void {
     extStatusSlots.textContent = "";
     const cap = capacity();
@@ -46,6 +58,17 @@ function render(): void {
         const text = texts.get(key);
         if (text === null || text === undefined) return false;
         return stripAnsi(text).replace(/\s+/g, " ").trim().length > 0;
+    });
+    // 优先级顺序：列出的靠前（按配置顺序），未列出的按注册顺序排后面
+    const rank = new Map(priority.map((k, i) => [k, i]));
+    const regRank = new Map(order.map((k, i) => [k, i]));
+    active.sort((a, b) => {
+        const ra = rank.get(a);
+        const rb = rank.get(b);
+        if (ra !== undefined && rb !== undefined) return ra - rb;
+        if (ra !== undefined) return -1;
+        if (rb !== undefined) return 1;
+        return (regRank.get(a) ?? 0) - (regRank.get(b) ?? 0);
     });
     for (let i = 0; i < active.length && i < cap; i++) {
         const key = active[i];
@@ -69,6 +92,11 @@ function render(): void {
 /** 某个 statusKey 是否在黑名单里（输入区不显示） */
 export function isStatusBlacklisted(key: string): boolean {
     return blacklist.has(key);
+}
+
+/** 黑名单完整名单（保持配置顺序；状态板常驻分组用） */
+export function getStatusBlacklist(): string[] {
+    return [...blacklist];
 }
 
 /** 状态栏黑名单（按 statusKey 精确匹配） */

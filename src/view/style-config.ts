@@ -66,6 +66,11 @@ export function readStyleVars(): Record<string, string> {
         ? rawBlacklist.filter((x): x is string => typeof x === "string" && x.trim().length > 0).map((x) => x.trim())
         : [];
     vars["--pi-status-blacklist"] = JSON.stringify(blacklist);
+    const rawPriority = statusCfg.get<unknown>("priority", []);
+    const priority = Array.isArray(rawPriority)
+        ? [...new Set(rawPriority.filter((x): x is string => typeof x === "string" && x.trim().length > 0).map((x) => x.trim()))]
+        : [];
+    vars["--pi-status-priority"] = JSON.stringify(priority);
     const rawStatusWidth = statusCfg.get<number>("itemWidth", 112);
     const statusWidth =
         typeof rawStatusWidth === "number" && Number.isFinite(rawStatusWidth)

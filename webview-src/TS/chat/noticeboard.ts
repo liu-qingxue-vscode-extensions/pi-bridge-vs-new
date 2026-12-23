@@ -14,6 +14,7 @@
 import {
     topArea,
     noticeToolbar,
+    noticeActions,
     noticeTabs,
     noticePanel,
     noticeList,
@@ -23,17 +24,18 @@ import {
     noticeBadge,
     noticeCollapse,
     noticeClear,
+    noticeResize,
+    statusPin,
     statusBarEl,
     extStatusMore,
     statusBoard,
-    statusBoardList,
-    statusBoardEmpty,
 } from "./dom.js";
 import { ui } from "./state.js";
 import { activatePanel, deactivatePanel, registerPanel } from "./panels.js";
 import { post } from "../post.js";
 import { appendAnsiInline, stripAnsi } from "./ansi.js";
-import { getStatusItems, isStatusBlacklisted, onStatusChange } from "./ext-status.js";
+import { onStatusChange } from "./ext-status.js";
+import { renderStatusBoard } from "./status-board.js";
 import { UiNotice } from "../../../pub-type/backend-chat-msg/index.js"
 const NOTICE_ICON: Record<string, string> = {
     info: "ⓘ",
@@ -151,44 +153,52 @@ export function clearNotices(): void {
 }
 
 /** 当前激活的标签（通知 / 状态） */
-let activeNoticeTab = "notices";
+let activeNoticeTab: "notices" | "status" = "notices";
 
-/** 渲染状态标签页（完整状态：全部已注册 key，含黑名单/被条数截断/已清空项） */
-function renderStatusBoard(): void {
-    const items = getStatusItems();
-    statusBoardList.textContent = "";
-    for (const item of items) {
-        const row = document.createElement("div");
-        row.className = "status-board-item";
-        row.dataset.key = item.key;
-        const key = document.createElement("span");
-        key.className = "sb-item-key";
-        key.textContent = `${item.key}: `;
-        const text = document.createElement("span");
-        text.className = "sb-item-text";
-        const raw = item.text ?? "";
-        const plain = stripAnsi(raw).replace(/\s+/g, " ").trim();
-        if (plain) {
-            appendAnsiInline(text, raw);
-            row.title = `${item.key}: ${plain}`;
-        } else {
-            text.textContent = "（空）";
-            text.classList.add("empty");
-            row.title = `${item.key}: （空）`;
-        }
-        // 右侧勾选：勾上 = 进入输入区状态栏；取消 = 加入黑名单（仍留在状态板显示）
-        const check = document.createElement("input");
-        check.type = "checkbox";
-        check.className = "status-board-check";
-        check.checked = !isStatusBlacklisted(item.key);
-        check.title = "勾选：进入输入区状态栏；取消：加入黑名单（状态板仍显示）";
-        check.addEventListener("change", () => {
-            post({ kind: "setStatusBlacklisted", key: item.key, blacklisted: !check.checked });
-        });
-        row.append(key, text, check);
-        statusBoardList.appendChild(row);
+/** 通知/状态下拉板高度范围与持久化 */
+const MIN_PANEL_HEIGHT = 80;
+let resizeDrag: { y: number; height: number; tab: "notices" | "status"; lastHeight: number } | null = null;
+
+function maxPanelHeight(): number {
+    const top = topArea.getBoundingClientRect().top;
+    return Math.max(MIN_PANEL_HEIGHT, window.innerHeight - Math.max(0, top) - 60);
+}
+
+function clampPanelHeight(h: number): number {
+    return Math.max(MIN_PANEL_HEIGHT, Math.min(maxPanelHeight(), Math.round(h)));
+}
+
+function setPanelHeightVar(h: number | null): void {
+    if (typeof h === "number" && Number.isFinite(h) && h > 0) {
+        noticePanel.style.setProperty("--pi-active-panel-height", `${clampPanelHeight(h)}px`);
+    } else {
+        noticePanel.style.removeProperty("--pi-active-panel-height");
     }
-    statusBoardEmpty.hidden = items.length > 0;
+}
+
+function applyActivePanelHeight(): void {
+    setPanelHeightVar(ui.noticeHeights[activeNoticeTab]);
+}
+
+/** 宿主推来两个标签各自记住的高度 */
+export function setNoticePanelHeights(heights: { notices: number | null; status: number | null }): void {
+    const norm = (v: unknown): number | null =>
+        typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.round(v) : null;
+    ui.noticeHeights = {
+        notices: norm(heights?.notices),
+        status: norm(heights?.status),
+    };
+    applyActivePanelHeight();
+}
+
+/** 同步状态页「锁定」按钮外观 */
+function syncPinButton(): void {
+    statusPin.setAttribute("aria-pressed", ui.noticePinned ? "true" : "false");
+    const label = statusPin.querySelector("#status-pin-label");
+    if (label) label.textContent = ui.noticePinned ? "已锁定" : "锁定";
+    statusPin.title = ui.noticePinned
+        ? "已锁定展开（点下方 ⌃ 收起）"
+        : "锁定展开：外部点击不收起，需点下方 ⌃ 收起";
 }
 
 /** 切换标签内容（不改展开/收起状态） */
@@ -204,6 +214,8 @@ export function setNoticeTab(tab: string): void {
     noticeEmpty.hidden = !isNotices || ui.notices.length > 0;
     statusBoard.hidden = isNotices;
     noticeClear.hidden = !isNotices;
+    statusPin.hidden = isNotices;
+    applyActivePanelHeight();
     if (!isNotices) renderStatusBoard();
 }
 
@@ -213,18 +225,29 @@ export function openNoticeTab(tab: string): void {
     if (!ui.panelExpanded) setExpanded(true);
 }
 
-/** 设置展开 / 收起(next 可强制指定) */
-export function setExpanded(next?: boolean): void {
-    ui.panelExpanded = typeof next === "boolean" ? next : !ui.panelExpanded;
+/**
+ * 设置展开 / 收起(next 可强制指定)
+ * force=true 只给「底部 ⌃ 收起」用：锁定状态下也能关闭（并解除锁定）
+ */
+export function setExpanded(next?: boolean, force = false): void {
+    const target = typeof next === "boolean" ? next : !ui.panelExpanded;
+    if (!target && ui.noticePinned && !force) return;
+    ui.panelExpanded = target;
     topArea.classList.toggle("expanded", ui.panelExpanded);
     noticeToolbar.classList.toggle("collapsed", !ui.panelExpanded);
+    noticeActions.classList.toggle("collapsed", !ui.panelExpanded);
     noticePanel.classList.toggle("collapsed", !ui.panelExpanded);
     if (ui.panelExpanded) {
+        applyActivePanelHeight();
         // 互斥(B25)
         activatePanel("notices");
         ui.noticeUnread = 0; // 展开就视为看过 (不落盘 → 无需记录已读)
         syncBadge();
     } else {
+        if (force && ui.noticePinned) {
+            ui.noticePinned = false;
+            syncPinButton();
+        }
         deactivatePanel("notices");
     }
 }
@@ -233,11 +256,50 @@ export function setExpanded(next?: boolean): void {
 export function setupNoticeBoard(): void {
     // 注册进面板协调器(B25)
     registerPanel("notices", () => setExpanded(false));
-    // ① 整栏点击 → 展开/收起
-    statusBarEl.addEventListener("click", () => setExpanded());
+    // ① 整栏点击 → 展开/收起（锁定展开时不收起）
+    statusBarEl.addEventListener("click", () => {
+        if (ui.panelExpanded && ui.noticePinned) return;
+        setExpanded();
+    });
 
-    // ① 面板底部热区 → 收起
-    noticeCollapse.addEventListener("click", () => setExpanded(false));
+    // ① 面板底部热区 → 收起（强制：锁定状态下也主动收起并解除锁定）
+    noticeCollapse.addEventListener("click", () => setExpanded(false, true));
+
+    // 状态页按钮行：锁定展开（只阻止自动收起；底部 ⌃ 仍可主动收起）
+    statusPin.addEventListener("click", (e) => {
+        e.stopPropagation();
+        ui.noticePinned = !ui.noticePinned;
+        syncPinButton();
+    });
+
+    // 拖动底部把手调整当前标签的高度；松手后让宿主记住
+    noticeResize.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0 || !ui.panelExpanded) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const height = noticePanel.getBoundingClientRect().height;
+        resizeDrag = { y: e.clientY, height, tab: activeNoticeTab, lastHeight: height };
+        noticePanel.classList.add("resizing");
+        noticeResize.setPointerCapture(e.pointerId);
+    });
+    noticeResize.addEventListener("pointermove", (e) => {
+        if (!resizeDrag) return;
+        const next = clampPanelHeight(resizeDrag.height + (e.clientY - resizeDrag.y));
+        resizeDrag.lastHeight = next;
+        setPanelHeightVar(next);
+    });
+    const endResize = (e: PointerEvent): void => {
+        if (!resizeDrag) return;
+        const drag = resizeDrag;
+        resizeDrag = null;
+        noticePanel.classList.remove("resizing");
+        if (noticeResize.hasPointerCapture(e.pointerId)) noticeResize.releasePointerCapture(e.pointerId);
+        const height = clampPanelHeight(drag.lastHeight);
+        ui.noticeHeights[drag.tab] = height;
+        post({ kind: "saveNoticePanelHeight", tab: drag.tab, height });
+    };
+    noticeResize.addEventListener("pointerup", endResize);
+    noticeResize.addEventListener("pointercancel", endResize);
 
     // 标签栏：点标签切换（仅切换标签，不收起面板）
     noticeTabs.addEventListener("click", (e) => {
@@ -253,7 +315,7 @@ export function setupNoticeBoard(): void {
     extStatusMore.addEventListener("click", (e) => {
         e.stopPropagation();
         if (ui.panelExpanded && activeNoticeTab === "status") {
-            setExpanded(false);
+            if (!ui.noticePinned) setExpanded(false, true);
         } else {
             openNoticeTab("status");
         }
@@ -276,6 +338,7 @@ export function setupNoticeBoard(): void {
     document.addEventListener("click", (e) => {
         const t = e.target as Node | null;
         if (!ui.panelExpanded || !t) return;
+        if (ui.noticePinned) return; // 已锁定展开：外部点击不收起
         if (noticePanel.contains(t)) return; // 面板内：点内部不再收起
         if (noticeToolbar.contains(t)) return; // 工具栏/标签/清空按钮不触发外部收起
         if (statusBarEl.contains(t)) return; // 顶栏(触发区)
@@ -296,6 +359,11 @@ export function setupNoticeBoard(): void {
     // ② 鼠标按住下拉 / 上推 → 跟手拖动 + 阈值吸附
     setupDragGesture();
 
+    // 窗口高度变了：已记住的高度重新按视口夹紧
+    window.addEventListener("resize", applyActivePanelHeight);
+
+    syncPinButton();
+    applyActivePanelHeight();
     syncBadge();
 }
 
@@ -330,7 +398,7 @@ function setupDragGesture(): void {
         if (!dragging) return;
         if (e.clientY - dragStartY >= THRESHOLD) {
             dragging = false;
-            setExpanded(false);
+            if (!ui.noticePinned) setExpanded(false, true);
         }
     });
 

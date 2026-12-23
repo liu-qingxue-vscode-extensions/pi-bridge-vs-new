@@ -25,6 +25,7 @@ import { PiClient } from "./pi/client.js";
 import { vsSettings } from "./vs-settings.js";
 import { AgentRuntime } from "./runtime/agent-runtime.js";
 import { ProposalComments } from "./view/proposal-comments.js";
+import { IN_PI_INJECT_SETTING, isInPiInjectionEnabled } from "./pi/in-pi-gate.js";
 
 const log = createVSLogger("main")
 
@@ -58,6 +59,18 @@ export function activate(context: vscode.ExtensionContext) {
 
     // ── 第一块板子:侧栏 chat ──
     const chat = new Chat(context.extensionUri, cwd);
+    // 通知 / 状态下拉板各自记住的拖动高度（px；globalState 持久化，跨重启保留）
+    const PANEL_HEIGHTS_KEY = "pi-bridge.chat.noticePanelHeights";
+    const readPanelHeights = (): { notices: number | null; status: number | null } => {
+        const raw = context.globalState.get<unknown>(PANEL_HEIGHTS_KEY);
+        const readOne = (field: string): number | null => {
+            if (!raw || typeof raw !== "object") return null;
+            const v = Object.getOwnPropertyDescriptor(raw, field)?.value;
+            return typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.round(v) : null;
+        };
+        return { notices: readOne("notices"), status: readOne("status") };
+    };
+    let panelHeights = readPanelHeights();
     const postToChat = (kind: string, payload?: unknown): void => chat.post(kind, payload);
     const chatState = new ChatState();
     chatState.setNoticeLimit(vsSettings.get("pi-bridge.notice.bufferSize"));
@@ -165,6 +178,10 @@ export function activate(context: vscode.ExtensionContext) {
 
     // webview 就绪 → 重放全量快照 + 模型/思考等级 + 自由按钮
     chat.onReady = () => {
+        // in-pi 总开关状态（锁按钮显示/隐藏）
+        chat.post("inPiGate", { enabled: isInPiInjectionEnabled() });
+        // 通知 / 状态下拉板各自记住的拖动高度
+        chat.post("noticePanelHeights", { heights: panelHeights });
         const snap = chatState.snapshot();
         chat.post("snapshot", snap);
         // 顺序: pi 状态(已启动) → host 已有的会话预览状态 → settings 默认值(仅空/新会话)
@@ -193,6 +210,10 @@ export function activate(context: vscode.ExtensionContext) {
         },
         commands,
         runtime,
+        saveNoticePanelHeight: (tab, height) => {
+            panelHeights = { ...panelHeights, [tab]: height };
+            void context.globalState.update(PANEL_HEIGHTS_KEY, panelHeights);
+        },
     });
     chat.onMessage = (msg) => chatHost.handle(msg);
 
@@ -232,8 +253,14 @@ export function activate(context: vscode.ExtensionContext) {
         ) {
             const data = Object.getOwnPropertyDescriptor(event.entry, "data")?.value;
             const payload = parseProposalPayload(data);
-            if (payload) void proposal.show(payload);
-            else log.warn("收到 vs-proposal 自定义条目但数据不合法，已忽略");
+            if (payload) {
+                // 总开关关闭时不让 in-pi 功能生效：弹锁弹窗提示（欢迎用户启用）
+                if (!chatHost.requireInPi()) {
+                    log.warn("in-pi 注入已关闭，忽略收到的提案条目");
+                } else {
+                    void proposal.show(payload);
+                }
+            } else log.warn("收到 vs-proposal 自定义条目但数据不合法，已忽略");
         }
         // AI 完成一轮工作 → 提醒(off / vscode / system; 用户手动中断的不提醒)
         if (event.type === "agent_settled") {
@@ -324,17 +351,26 @@ export function activate(context: vscode.ExtensionContext) {
         runtime,
         proposal,
         vscode.commands.registerCommand("pi-bridge.proposalAccept", (arg: unknown) => {
+            if (!chatHost.requireInPi()) return;
             const id = commandProposalId(arg) ?? proposal.getCurrentProposalId();
             if (id) void proposal.accept(id);
         }),
         vscode.commands.registerCommand("pi-bridge.proposalReject", (arg: unknown) => {
+            if (!chatHost.requireInPi()) return;
             const id = commandProposalId(arg) ?? proposal.getCurrentProposalId();
             if (id) proposal.reject(id);
         }),
         vscode.commands.registerCommand("pi-bridge.proposalReply", (reply: vscode.CommentReply) => {
+            if (!chatHost.requireInPi()) return;
             if (reply?.thread) proposal.handleReply(reply.thread, reply.text ?? "");
         }),
         vsSettings.getDispose(),
+        // in-pi 总开关变化 → 立刻同步锁按钮显示/隐藏
+        {
+            dispose: vsSettings.onSC(IN_PI_INJECT_SETTING, () => {
+                chat.post("inPiGate", { enabled: isInPiInjectionEnabled() });
+            }),
+        },
         // 配置变了 → 技能面板重扫(单击行为 / 隐藏清单) / 设置面板刷新 CSS 变量
         vscode.workspace.onDidChangeConfiguration((e) => {
             if (e.affectsConfiguration("pi-bridge.skills") && skillsPanel.isOpen()) {

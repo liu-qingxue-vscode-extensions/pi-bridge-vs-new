@@ -6,7 +6,7 @@
  *   (转圈本身就表示"正在跑",点击它天然对应"中断" )
  */
 import { setCodeAutoFit } from "./code-fit.js";
-import { setStatusBlacklist, setStatusItemCount } from "./ext-status.js";
+import { setStatusBlacklist, setStatusItemCount, setStatusPriority } from "./ext-status.js";
 import { refreshUsageRatios } from "./usage-bubble.js";
 import { inputEl, sendBtn, messagesEl, inputAreaEl, footCwd, btnReload } from "./dom.js";
 import { ui } from "./state.js";
@@ -298,6 +298,16 @@ export function applyStyleVars(vars: StyleVars): void {
         statusBlacklist = [];
     }
     setStatusBlacklist(statusBlacklist);
+    let statusPriority: string[] = [];
+    try {
+        const parsed: unknown = JSON.parse(vars["--pi-status-priority"] ?? "[]");
+        if (Array.isArray(parsed)) {
+            statusPriority = parsed.filter((x): x is string => typeof x === "string");
+        }
+    } catch {
+        statusPriority = [];
+    }
+    setStatusPriority(statusPriority);
     ui.noticeAutoOpen = vars["--pi-notice-auto-open"] === "on";
     // B41:代码过宽自动缩放(默认开 只有显式 "0" 才关)
     setCodeAutoFit(vars["--pi-code-autofit"] !== "0");

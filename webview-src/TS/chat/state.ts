@@ -53,8 +53,14 @@ export const ui = {
     tokenSummaryHoverExpand: true,
     /** Token 总结上下文占比超过该百分比时标红（默认 1%） */
     tokenSummaryShareWarnPct: 1,
+    /** in-pi 内置扩展注入总开关（配置 pi-bridge.launch.injectInPi，默认关闭） */
+    inPiEnabled: false,
     /** 通知到达时自动展开面板(默认关 ) */
     noticeAutoOpen: false,
+    /** 通知 / 状态下拉板各自记住的高度（px；null = 用默认 CSS 高度） */
+    noticeHeights: { notices: null as number | null, status: null as number | null },
+    /** 通知/状态下拉板是否被锁定展开（锁住后只能点下方 ⌃ 收起） */
+    noticePinned: false,
     /**
      * 工具结果收起时“两头各露几行”
      *   null = 不启用(走 CSS 的 line-clamp,全部折成一行 )

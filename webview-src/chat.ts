@@ -27,11 +27,10 @@ import { btnSkills } from "./TS/chat/dom.js";
 import { setupMarkdown } from "./TS/chat/markdown.js";
 import { setupSlashMenu } from "./TS/chat/slash-menu.js";
 import { setupUiRequest } from "./TS/chat/ui-request.js";
+import { setupInPiLock } from "./TS/chat/inpi-lock.js";
 // B32:自由按钮容器
 import { setupCmdRail } from "./TS/chat/cmdrail.js";
 import { setupHostBridge } from "./TS/chat/apply.js";
-// B32:布局自检(只在排查时看 却很有用 )
-import { diagLayoutSoon } from "./TS/chat/diag.js";
 // 后端
 import { post } from "./TS/post.js";
 import { createLogger } from "./TS/log.js";
@@ -77,6 +76,7 @@ btnSkills.addEventListener("click", () => post({ kind: "openSkills" }));
 safe("markdown", setupMarkdown);
 
 // ② 宿主消息监听(最关键:无论前面谁崩,它必须挂上 )
+safe("inPiLock", setupInPiLock);
 safe("hostBridge", setupHostBridge);
 // 自定义滚动条(整页进度条: 点击跳转/拖动/左边界高亮)
 safe("scrollbar", setupScrollbar);
@@ -87,9 +87,3 @@ post({ kind: "ready" });
 // B29:主动要一次 VS Code 主题 (代码高亮用 )
 post({ kind: "getTheme" });
 
-// ④ B32:布局自检 延迟两帧(等布局稳定)后量一遍 → 输出面板
-//   为什么留在正式代码里?
-//     布局问题(气泡怼进容器 / 宽度不对)几乎全从“某个变量没生效”冒出来
-//     而猜是猜不出来的 量一次就清楚了
-//   默认走 log.info 用户在输出面板随手就能看到
-diagLayoutSoon();
