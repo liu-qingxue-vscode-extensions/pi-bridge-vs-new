@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <title>tours</title>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; style-src {{cspSource}} 'unsafe-inline'; font-src {{cspSource}}; script-src {{cspSource}} 'nonce-{{nonce}}'; img-src *;">
+    <link rel="stylesheet" href="{{css}}">
+</head>
+
+<body>
+    <div id="host">
+        <div id="head">
+            <span id="count"></span>
+            <span id="dir" class="dir"></span>
+            <span class="spacer"></span>
+            <button id="reload" title="重新扫描当前项目的剧本">重新扫描</button>
+        </div>
+        <div id="list"></div>
+        <div id="toast" data-show="0" data-kind="ok"></div>
+    </div>
+    <script nonce="{{nonce}}" src="{{js}}"></script>
+</body>
+
+</html>

@@ -7,17 +7,22 @@ import { ChatStatus } from "./view/chat/status.js";
 import { ChatState } from "./view/chat/state.js";
 import { customMessagePatch, extractText, toChatPatch } from "./bridge/format-backend.js";
 import { PROPOSAL_ENTRY_CUSTOM_TYPE, parseProposalPayload } from "./bridge/proposal.js";
+import { TOUR_PLAY_ENTRY_CUSTOM_TYPE, parseTourPlayEntry } from "./bridge/tour.js";
 import { DebugPanel } from "./view/debug/index.js";
 import { InteractionHost } from "./view/interaction/host.js";
 import { SessionController } from "./view/session/controller.js";
 import { SettingsPanel } from "./view/settings/index.js";
 import { SkillsPanel } from "./view/skills/index.js";
 import { createSkillsHost } from "./view/skills/host.js";
+import { ToursPanel } from "./view/tours/index.js";
+import { createToursActions } from "./view/tours/actions.js";
+import { createToursHost } from "./view/tours/host.js";
 import { createSkillsActions } from "./view/skills/actions.js";
 import { CommandController } from "./view/command/controller.js";
 import { bashCallsOfBubbles, pushCmdSummaries } from "./bridge/cmd-summary.js";
 import { notifyAgentDone } from "./pi/notify.js";
 import { compactHome } from "./utils/paths.js";
+import { currentAgentDir } from "./pi/paths.js";
 import { createSettingsHost } from "./view/settings/host.js";
 import { createSettingsActions } from "./view/settings/actions.js";
 import { createSettingsPoster } from "./view/settings/post.js";
@@ -26,6 +31,7 @@ import { PiClient } from "./pi/client.js";
 import { vsSettings } from "./vs-settings.js";
 import { AgentRuntime } from "./runtime/agent-runtime.js";
 import { ProposalComments } from "./view/proposal-comments.js";
+import { TourPlayer } from "./view/tour/player.js";
 import { IN_PI_INJECT_SETTING, isInPiInjectionEnabled } from "./pi/in-pi-gate.js";
 import { PiStateTracker } from "./view/chat/pi-state.js";
 
@@ -81,6 +87,9 @@ export function activate(context: vscode.ExtensionContext) {
     chatState.onChange((patch) => postToChat("patch", patch));
 
     const status = new ChatStatus(pi, postToChat);
+
+    // ── 讲解剧本播放器（虚拟快照文件 + 评论线程 + 进度） ──
+    const tourPlayer = new TourPlayer(cwd, currentAgentDir());
 
     /** 自定义消息去重: 同类型+同内容 2 秒内视为同一条(两条事件通道只渲染一次) */
     const recentCustom = new Map<string, number>();
@@ -170,6 +179,25 @@ export function activate(context: vscode.ExtensionContext) {
         hide: () => skillsPanel.hide(),
     });
 
+    // ── 剧层面板（编辑器区第四个互斥面板） ──
+    let handleToursMessage: (kind: string, payload?: unknown) => void = () => { };
+    const toursPanel = new ToursPanel(context.extensionUri, (kind, payload) => {
+        handleToursMessage(kind, payload);
+    });
+    const toursActions = createToursActions({
+        root: cwd,
+        agentDir: currentAgentDir(),
+        post: (kind, payload) => toursPanel.post(kind, payload),
+        player: tourPlayer,
+        hidePanel: () => toursPanel.hide(),
+    });
+    handleToursMessage = createToursHost({ actions: toursActions });
+    panelSwitch.register("tours", {
+        isVisible: () => toursPanel.isVisible(),
+        show: () => toursPanel.show(),
+        hide: () => toursPanel.hide(),
+    });
+
     // ── 自由按钮容器(railCommands 推送 + 配置页 + 参数收集) ──
     const commands = new CommandController({
         extensionUri: context.extensionUri,
@@ -212,6 +240,10 @@ export function activate(context: vscode.ExtensionContext) {
         openSkills: () => {
             panelSwitch.show("skills", true);
             void skillsActions.refresh();
+        },
+        openTours: () => {
+            panelSwitch.show("tours", true);
+            void toursActions.refresh();
         },
         commands,
         runtime,
@@ -267,6 +299,25 @@ export function activate(context: vscode.ExtensionContext) {
                     void proposal.show(payload);
                 }
             } else log.warn("收到 vs-proposal 自定义条目但数据不合法，已忽略");
+        }
+        // in-pi 扩展发来的剧本播放请求
+        if (
+            event.type === "entry_appended" &&
+            event.entry.type === "custom" &&
+            event.entry.customType === TOUR_PLAY_ENTRY_CUSTOM_TYPE
+        ) {
+            const data = Object.getOwnPropertyDescriptor(event.entry, "data")?.value;
+            const payload = parseTourPlayEntry(data);
+            if (!payload) {
+                log.warn("收到 vs-tour-play 自定义条目但数据不合法，已忽略");
+            } else if (!chatHost.requireInPi()) {
+                log.warn("in-pi 注入已关闭，忽略收到的剧本播放请求");
+            } else {
+                void tourPlayer.playFromEntry(payload).then((r) => {
+                    if (!r.ok && r.error) void vscode.window.showWarningMessage(`剧本播放失败: ${r.error}`);
+                    if (toursPanel.isOpen()) void toursActions.refresh();
+                });
+            }
         }
         // AI 完成一轮工作 → 提醒(off / vscode / system; 用户手动中断的不提醒)
         if (event.type === "agent_settled") {
@@ -356,6 +407,11 @@ export function activate(context: vscode.ExtensionContext) {
         sessions,
         runtime,
         proposal,
+        tourPlayer,
+        vscode.commands.registerCommand("pi-bridge.tourList", () => void tourPlayer.pickAndPlay()),
+        vscode.commands.registerCommand("pi-bridge.tourNext", () => tourPlayer.next()),
+        vscode.commands.registerCommand("pi-bridge.tourPrev", () => tourPlayer.prev()),
+        vscode.commands.registerCommand("pi-bridge.tourStop", () => tourPlayer.stop()),
         vscode.commands.registerCommand("pi-bridge.proposalAccept", (arg: unknown) => {
             if (!chatHost.requireInPi()) return;
             const id = commandProposalId(arg) ?? proposal.getCurrentProposalId();
@@ -416,6 +472,10 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.commands.registerCommand("pi-bridge.showSkills", () => {
             panelSwitch.show("skills");
             void skillsActions.refresh();
+        }),
+        vscode.commands.registerCommand("pi-bridge.showTours", () => {
+            panelSwitch.show("tours");
+            void toursActions.refresh();
         }),
         { dispose: () => void pi.stop() },
     );

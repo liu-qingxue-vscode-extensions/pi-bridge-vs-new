@@ -121,6 +121,8 @@ export type FrontendMessage =
     //     (用户实测:“注入 / 直接发送都没关闭”)
     //     把死消息类型删掉  就不会再有人踩这个坑
     | { kind: "openSkills" }
+    //  剧本面板（第四个互斥面板）入口
+    | { kind: "openTours" }
     //  B32:自由按钮容器(侧栏聊天页里的那根竖条 )
     //   commandNew    → 用户点「＋」 宿主去开配置页
     //   commandRun    → 点了一下按钮要执行( 有参数时先收集 )
@@ -156,6 +158,9 @@ export type FrontendMessage =
     | { kind: "skillDelete"; name: string }
     | { kind: "skillHide"; name: string }
     | { kind: "skillCreate" }
+    // 剧层面板自己的通道消息（不经过 handleFrontendMessage，走 ToursPanel 回调）
+    | { kind: "tourPlay"; id: string; step?: number }
+    | { kind: "tourDelete"; id: string }
     //设置
     | { kind: "settingsReady" }
     // 会话

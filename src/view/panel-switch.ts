@@ -14,7 +14,7 @@ import { createVSLogger } from "../logger.js";
 
 const log = createVSLogger("view/panel-switch");
 
-export type PanelName = "session" | "settings" | "skills";
+export type PanelName = "session" | "settings" | "skills" | "tours";
 
 export interface PanelHandle {
     isVisible(): boolean;

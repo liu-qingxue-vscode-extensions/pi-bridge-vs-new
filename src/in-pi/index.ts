@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import * as path from "node:path";
 import { type AgentToolResult, type ExtensionAPI, type ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { registerTourTools } from "./tour-tools.js";
 import {
     PROPOSAL_DECISION_CUSTOM_TYPE,
     PROPOSAL_DECISION_INTERNAL_PREFIX,
@@ -238,5 +239,7 @@ export default function (pi: ExtensionAPI): void {
         }
         return { action: "handled" };
     });
+
+    registerTourTools(pi);
 
 }

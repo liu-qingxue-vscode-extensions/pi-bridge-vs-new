@@ -5,9 +5,10 @@ import { UiReq as interactionUiReq } from "./backend-interaction-msg.js"
 import { SessionInfo } from "./backend-session-msg.js"
 import { FieldView as PiSettingFieldView } from "./backend-setting-msg.js"
 import { SkillView } from "./backend-skill-msg.js"
+import { TourView } from "./backend-tour-msg.js"
 export type BackendMessage = DebugMessage | ChatMessage | HistoryMessage
     | CmdCMessage | InteractionMessage | SessionMessage
-    | PiSettingMessage | SkillMessage
+    | PiSettingMessage | SkillMessage | TourMessage
 
 // 将一个巨大的联合类型按一个字段的取值提出其中一个分支。
 export type BackMsg<K extends BackendMessage["kind"]> = Extract<BackendMessage,
@@ -101,4 +102,16 @@ export type SkillMessage = {
     };
 } | {
     kind: "skillsRefresh"
+};
+/**------------剧层面板----------- */
+export type TourMessage = {
+    kind: "tours"; payload: {
+        dir: string;
+        tours: TourView[];
+    }
+} | {
+    kind: "tourToast"; payload: {
+        text: string;
+        err: boolean;
+    }
 };

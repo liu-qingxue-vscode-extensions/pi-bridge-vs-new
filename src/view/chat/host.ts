@@ -54,6 +54,8 @@ export interface ChatHostDeps {
     openSettings: () => void;
     /** 侧栏技能按钮 → 打开/切到技能面板并重新扫描 */
     openSkills: () => void;
+    /** 侧栏剧本按钮 → 打开/切到剧本面板并刷新列表 */
+    openTours: () => void;
     /** 自由按钮容器(railCommands / 配置页 / 参数收集) */
     commands: CommandController;
     /** 活跃作业仲裁(唯一事实源 + 统一中断闸门) */
@@ -149,6 +151,9 @@ export class ChatHost {
                 return;
             case "openSkills":
                 this.deps.openSkills();
+                return;
+            case "openTours":
+                this.deps.openTours();
                 return;
             case "commandNew":
                 this.deps.commands.newDraft(msg.parentId);

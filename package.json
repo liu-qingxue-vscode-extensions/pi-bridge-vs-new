@@ -59,6 +59,11 @@
         "category": "pi-bridge"
       },
       {
+        "command": "pi-bridge.showTours",
+        "title": "打开剧本面板",
+        "category": "pi-bridge"
+      },
+      {
         "command": "pi-bridge.proposalAccept",
         "title": "接受提案"
       },
@@ -69,6 +74,26 @@
       {
         "command": "pi-bridge.proposalReply",
         "title": "发送评论"
+      },
+      {
+        "command": "pi-bridge.tourList",
+        "title": "播放讲解剧本",
+        "category": "pi-bridge"
+      },
+      {
+        "command": "pi-bridge.tourNext",
+        "title": "剧本下一帧",
+        "category": "pi-bridge"
+      },
+      {
+        "command": "pi-bridge.tourPrev",
+        "title": "剧本上一帧",
+        "category": "pi-bridge"
+      },
+      {
+        "command": "pi-bridge.tourStop",
+        "title": "停止播放剧本",
+        "category": "pi-bridge"
       }
     ],
     "viewsContainers": {

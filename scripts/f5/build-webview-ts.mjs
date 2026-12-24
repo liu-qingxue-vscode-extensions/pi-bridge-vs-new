@@ -37,6 +37,8 @@ const options = {
         { in: "webview-src/settings.ts", out: "settings" },
         // 技能面板(编辑器区)
         { in: "webview-src/skills.ts", out: "skills" },
+        // 剧本面板(编辑器区)
+        { in: "webview-src/tours.ts", out: "tours" },
         // 自由按钮配置页(编辑器区)
         { in: "webview-src/cmd-config.ts", out: "cmd-config" },
         // mermaid 单独打包变开关:它约 2MB 不能拖累主包

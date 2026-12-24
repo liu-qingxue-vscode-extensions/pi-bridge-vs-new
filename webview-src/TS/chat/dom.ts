@@ -65,6 +65,8 @@ export const btnSettings = needEl("btn-settings");
 
 // ── 技能面板(B25)──
 export const btnSkills = needEl("btn-skills");
+/** 剧本面板入口 */
+export const btnTours = needEl("btn-tours");
 // B31:侧栏技能面板的容器已删 现在只有按钮(打开编辑器区面板 )
 
 // ── 顶栏(topbar):统计栏 + 电池 ──

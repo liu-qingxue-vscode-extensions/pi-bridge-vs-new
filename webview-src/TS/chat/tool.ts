@@ -16,7 +16,7 @@ import { highlightShellInto, LANG_ALIAS } from "./highlight.js";
 import { renderMarkdown, scheduleHighlight } from "./render-kit.js";
 import { applyBashFold, applyFold, planFold } from "./tool-fold.js";
 import { appendAnsiLines, hasAnsi, splitAnsiLines, stripAnsi } from "./ansi.js";
-import { commandLines } from "./term-lines.js";
+import { commandLines, wrapToolOutputAnsi, wrapToolOutputLine } from "./term-lines.js";
 import { LEVEL_COLOR, levelOf } from "./cmd-levels.js";
 // B41 新增:送去编辑器(fitCodeBlocks=代码缩放 / showContextMenu=右键菜单 / log,vscode=发消息)
 import { fitCodeBlocks } from "./code-fit.js";
@@ -812,7 +812,7 @@ function buildBashOutput(text: string): HTMLElement {
         for (const line of splitAnsiLines(norm)) {
             const row = document.createElement("div");
             row.className = "term-out-line";
-            appendAnsiLines(row, [line]);
+            appendAnsiLines(row, [wrapToolOutputAnsi(line)]);
             box.appendChild(row);
         }
         return box;
@@ -820,7 +820,7 @@ function buildBashOutput(text: string): HTMLElement {
     for (const line of norm.split("\n")) {
         const row = document.createElement("div");
         row.className = "term-out-line";
-        row.textContent = line;
+        row.textContent = wrapToolOutputLine(line);
         box.appendChild(row);
     }
     return box;
@@ -837,8 +837,11 @@ function buildTextPart(text: string, tool: string): HTMLElement {
     // 去掉[末尾那一个换行]- 否则 split 会多出一个空元素
     //   ⇒ 尾 3 行实际只显示 2 行(用户实测报的)
     const norm = plain.replace(/\n$/, "");
-    const lines = norm.split("\n");
-    const ansiLines = styled ? splitAnsiLines(text.replace(/\n$/, "")) : null;
+    // 单行过长时切段加 ... 换行（不改变源行数，折叠仍按源行数算）
+    const lines = norm.split("\n").map((line) => wrapToolOutputLine(line));
+    const ansiLines = styled
+        ? splitAnsiLines(text.replace(/\n$/, "")).map((line) => wrapToolOutputAnsi(line))
+        : null;
     const plan = planFold(tool, lines.length, true, tool === "bash");
 
     /** 往一个容器里写整段/几行(按是否 ANSI 决定走解析还是纯文本) */
