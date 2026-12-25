@@ -11,8 +11,9 @@
  *   display=false 的在事件层就被过滤掉了(只是上下文注入, 不该显示)
  */
 import { messagesEl } from "./dom.js";
-import { makeActions, scrollToBottom } from "./bubbles.js";
+import { createHead, enableBlockToggle, makeActions, scrollToBottom } from "./bubbles.js";
 import { appendMarkdown, finishMarkdown } from "./markdown.js";
+import { toggleBlockOpen } from "./hover-expand.js";
 
 export interface CustomData {
     customType: string;
@@ -28,17 +29,23 @@ export function createCustomBubble(data: CustomData): HTMLElement {
     const div = document.createElement("div");
     div.className = "bubble custom";
     div.dataset.customType = data.customType;
+    // 跟压缩框一样：默认折起来，只有点击展开才看全文
+    div.dataset.open = "false";
 
-    const label = document.createElement("div");
-    label.className = "custom-label";
-    label.textContent = `[${data.customType}]`;
-    if (data.time) label.title = data.time;
+    const toggle = (): void => {
+        toggleBlockOpen(div);
+    };
+    const head = createHead(`[${data.customType}]`, toggle);
+    const label = head.querySelector(".head-label");
+    label?.classList.add("custom-label");
+    if (data.time && label instanceof HTMLElement) label.title = data.time;
 
     const body = document.createElement("div");
     body.className = "custom-body md";
 
-    div.appendChild(label);
+    div.appendChild(head);
     div.appendChild(body);
+    enableBlockToggle(div, toggle);
     wrap.appendChild(div);
     wrap.appendChild(makeActions(div));
 

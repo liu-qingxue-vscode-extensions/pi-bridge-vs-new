@@ -16,6 +16,7 @@ import { InteractionPanel, type UiRes } from "./index.js";
 import type { PiClient } from "../../pi/client.js";
 import type { PiAllEvent } from "../../types/pi-type.js";
 import type { UiReq } from "../../../pub-type/backend-interaction-msg.js";
+import { parseToolPicker } from "../../bridge/tool-picker.js";
 import { createVSLogger } from "../../logger.js";
 
 const log = createVSLogger("interaction-host");
@@ -92,15 +93,28 @@ export class InteractionHost {
                     source: "pi",
                 });
                 break;
-            case "editor":
-                this.panel.push({
-                    id: event.id,
-                    method: "editor",
-                    title: event.title,
-                    prefill: event.prefill,
-                    source: "pi",
-                });
+            case "editor": {
+                const picker = parseToolPicker(event.title, event.prefill);
+                if (picker) {
+                    this.panel.push({
+                        id: event.id,
+                        method: "editor",
+                        title: picker.title?.trim() || "选择要启用的工具",
+                        prefill: event.prefill,
+                        toolPicker: picker,
+                        source: "pi",
+                    });
+                } else {
+                    this.panel.push({
+                        id: event.id,
+                        method: "editor",
+                        title: event.title,
+                        prefill: event.prefill,
+                        source: "pi",
+                    });
+                }
                 break;
+            }
             default:
                 // notify / setStatus / ... → 不归交互面板(交给 format 层)
                 return false;

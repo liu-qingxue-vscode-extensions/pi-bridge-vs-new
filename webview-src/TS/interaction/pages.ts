@@ -41,6 +41,16 @@ function messageEl(q: UiReq): HTMLElement | undefined {
     return m;
 }
 
+function readableAnswer(q: UiReq, a: UiRes | undefined): string {
+    if (!a) return "未答";
+    if (q.toolPicker) {
+        if (a.cancelled) return "(取消本题)";
+        const names = (a.value ?? "").split(/\r?\n/).filter(Boolean);
+        return names.length ? names.join(", ") : "(未选择工具)";
+    }
+    return answerText(a);
+}
+
 /** ① 历史页:只读 */
 export function historyBody(hist: { q: UiReq; a: UiRes }): HTMLElement {
     const wrap = document.createElement("div");
@@ -53,7 +63,7 @@ export function historyBody(hist: { q: UiReq; a: UiRes }): HTMLElement {
     tag.textContent = "已答(已发送)";
     const val = document.createElement("span");
     val.className = "hist-value";
-    val.textContent = answerText(hist.a);
+    val.textContent = readableAnswer(hist.q, hist.a);
     row.append(tag, val);
     wrap.appendChild(row);
     return wrap;
@@ -115,7 +125,7 @@ export function confirmBody(
         const a = answers.get(q.id);
         const ai = document.createElement("span");
         ai.className = "qa-a" + (a ? "" : " missing");
-        ai.textContent = a ? answerText(a) : "未答";
+        ai.textContent = a ? readableAnswer(q, a) : "未答";
         ai.title = ai.textContent;
 
         const edit = document.createElement("button");

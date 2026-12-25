@@ -510,13 +510,15 @@ body.vscode-light {
     color: var(--vscode-descriptionForeground);
     word-break: break-word;
 }
+.bubble.custom .head { padding: 2px 0; }
+.bubble.custom[data-open="false"] .custom-body { display: none; }
 .custom-label {
     font-size: .82em;
     font-weight: 600;
     color: var(--vscode-charts-purple, #a371f7);
-    margin-bottom: 4px;
     user-select: none;
 }
+.custom-body { margin-top: 4px; }
 .custom-body > :first-child { margin-top: 0; }
 .custom-body > :last-child { margin-bottom: 0; }
 

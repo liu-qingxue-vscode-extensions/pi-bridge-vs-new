@@ -17,6 +17,7 @@
  */
 import type { UiReq, UiRes } from "./types.js";
 import { state } from "./state.js";
+// tool picker 的解析逻辑在宿主侧完成，前端只消费 UiReq.toolPicker
 
 /**
  * 识别“自由书写”选项 (B27 修 bug )
@@ -50,6 +51,25 @@ export function splitOptions(q: UiReq): { real: string[]; freeText: string | und
     return { real, freeText };
 }
 
+/** 工具来源分类（仅用于着色）：系统内置 / 我们注入的 vs_* / 其余不管 */
+const BUILTIN_TOOLS = new Set(["read", "bash", "powershell", "edit", "write", "grep", "find", "ls"]);
+const INJECTED_TOOLS = new Set([
+    "vs_propose",
+    "vs_pause",
+    "vs_tour_list",
+    "vs_tour_create",
+    "vs_tour_edit",
+    "vs_tour_play",
+    "vs_tour_delete",
+    "tool_detail_get",
+]);
+
+function toolSourceClass(name: string): "builtin" | "injected" | "other" {
+    if (BUILTIN_TOOLS.has(name)) return "builtin";
+    if (INJECTED_TOOLS.has(name) || name.startsWith("vs_")) return "injected";
+    return "other";
+}
+
 export function buildControls(
     q: UiReq,
     cur: UiRes | undefined,
@@ -57,6 +77,105 @@ export function buildControls(
     onCommit: (r: UiRes) => void,
 ): HTMLElement {
     const body = document.createElement("div");
+
+    if (q.toolPicker) {
+        body.className = "q-options";
+        const picker = q.toolPicker;
+        const multi = picker.multiSelect !== false;
+        const initial =
+            cur?.value !== undefined
+                ? cur.value.split(/\r?\n/).filter(Boolean)
+                : picker.tools.filter((t) => t.enabled !== false).map((t) => t.name);
+        const chosen = new Set<string>(initial);
+
+        const serialize = (): string =>
+            picker.tools.filter((t) => chosen.has(t.name)).map((t) => t.name).join("\n");
+
+        const form = document.createElement("div");
+        form.className = "tool-picker";
+
+        const toolbar = document.createElement("div");
+        toolbar.className = "tp-toolbar";
+        const count = document.createElement("span");
+        count.className = "tp-count";
+        const paintCount = () => {
+            count.textContent = `已选 ${chosen.size}/${picker.tools.length}`;
+        };
+        paintCount();
+        toolbar.appendChild(count);
+        if (multi) {
+            const all = document.createElement("button");
+            all.className = "tp-mini";
+            all.type = "button";
+            all.textContent = "全选";
+            all.addEventListener("click", () => {
+                for (const t of picker.tools) chosen.add(t.name);
+                list.querySelectorAll<HTMLInputElement>("input[type=checkbox]").forEach((el) => {
+                    el.checked = true;
+                });
+                paintCount();
+                onDraft({ value: serialize() });
+            });
+            const none = document.createElement("button");
+            none.className = "tp-mini";
+            none.type = "button";
+            none.textContent = "全不选";
+            none.addEventListener("click", () => {
+                chosen.clear();
+                list.querySelectorAll<HTMLInputElement>("input[type=checkbox]").forEach((el) => {
+                    el.checked = false;
+                });
+                paintCount();
+                onDraft({ value: serialize() });
+            });
+            toolbar.append(all, none);
+        }
+        form.appendChild(toolbar);
+
+        const list = document.createElement("div");
+        list.className = "tp-list";
+        for (const tool of picker.tools) {
+            const row = document.createElement("label");
+            row.className = "tp-row " + toolSourceClass(tool.name);
+            if (tool.description?.trim()) row.title = tool.description.trim();
+            const input = document.createElement("input");
+            input.type = multi ? "checkbox" : "radio";
+            input.name = `tp-${q.id}`;
+            input.value = tool.name;
+            input.checked = chosen.has(tool.name);
+            input.addEventListener("change", () => {
+                if (multi) {
+                    if (input.checked) chosen.add(tool.name);
+                    else chosen.delete(tool.name);
+                } else {
+                    chosen.clear();
+                    chosen.add(tool.name);
+                }
+                paintCount();
+                onDraft({ value: serialize() });
+            });
+            const name = document.createElement("div");
+            name.className = "tp-name";
+            name.textContent = tool.name;
+            row.append(input, name);
+            list.appendChild(row);
+        }
+        form.appendChild(list);
+
+        const bar = document.createElement("div");
+        bar.className = "opt-row";
+        bar.style.marginTop = "14px";
+        const ok = document.createElement("button");
+        ok.type = "button";
+        ok.className = "opt primary";
+        ok.textContent = "提交";
+        ok.addEventListener("click", () => onCommit({ value: serialize() }));
+        bar.appendChild(ok);
+        form.appendChild(bar);
+        body.appendChild(form);
+        setTimeout(() => list.querySelector<HTMLInputElement>("input")?.focus(), 0);
+        return body;
+    }
 
     if (q.method === "select") {
         body.className = "q-options";

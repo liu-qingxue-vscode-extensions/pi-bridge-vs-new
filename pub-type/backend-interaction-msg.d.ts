@@ -17,6 +17,21 @@ export interface UiReq {
     source?: "pi" | "local";
     /** B33:本地任务分组(只有 local 才带 前端目前不用 )*/
     taskId?: string;
+    /** pi-tool-picker 特殊 editor 请求：渲染成工具勾选表单 */
+    toolPicker?: ToolPickerReq;
+}
+
+export interface ToolPickerTool {
+    name: string;
+    description?: string;
+    enabled?: boolean;
+}
+
+export interface ToolPickerReq {
+    version: number;
+    multiSelect?: boolean;
+    title?: string;
+    tools: ToolPickerTool[];
 }
 /** pi 认识的四种需要回复的 method */
 export type Method = "select" | "confirm" | "input" | "editor";
