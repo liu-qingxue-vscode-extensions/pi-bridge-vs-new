@@ -1,13 +1,11 @@
 import os from "node:os";
 import { vscode } from "./vscode.js"
 import { createVSLogger, initLogger } from "./logger.js"
+import { isInPiInjectionEnabled } from "./pi/in-pi-gate.js";
 import { Chat } from "./view/chat/index.js";
 import { ChatHost } from "./view/chat/host.js";
 import { ChatStatus } from "./view/chat/status.js";
 import { ChatState } from "./view/chat/state.js";
-import { customMessagePatch, extractText, toChatPatch } from "./bridge/format-backend.js";
-import { PROPOSAL_ENTRY_CUSTOM_TYPE, parseProposalPayload } from "./bridge/proposal.js";
-import { TOUR_PLAY_ENTRY_CUSTOM_TYPE, parseTourPlayEntry } from "./bridge/tour.js";
 import { DebugPanel } from "./view/debug/index.js";
 import { InteractionHost } from "./view/interaction/host.js";
 import { SessionController } from "./view/session/controller.js";
@@ -20,8 +18,9 @@ import { createToursHost } from "./view/tours/host.js";
 import { createSkillsActions } from "./view/skills/actions.js";
 import { CommandController } from "./view/command/controller.js";
 import { bashCallsOfBubbles, pushCmdSummaries } from "./bridge/cmd-summary.js";
-import { notifyAgentDone } from "./pi/notify.js";
-import { compactHome } from "./utils/paths.js";
+import { wirePiEvents } from "./app/wire-pi-events.js";
+import { wireCommands } from "./app/wire-commands.js";
+import { wireWatchers } from "./app/wire-watchers.js";
 import { currentAgentDir } from "./pi/paths.js";
 import { createSettingsHost } from "./view/settings/host.js";
 import { createSettingsActions } from "./view/settings/actions.js";
@@ -32,7 +31,6 @@ import { vsSettings } from "./vs-settings.js";
 import { AgentRuntime } from "./runtime/agent-runtime.js";
 import { ProposalComments } from "./view/proposal-comments.js";
 import { TourPlayer } from "./view/tour/player.js";
-import { IN_PI_INJECT_SETTING, isInPiInjectionEnabled } from "./pi/in-pi-gate.js";
 import { PiStateTracker } from "./view/chat/pi-state.js";
 
 const log = createVSLogger("main")
@@ -90,20 +88,6 @@ export function activate(context: vscode.ExtensionContext) {
 
     // ── 讲解剧本播放器（虚拟快照文件 + 评论线程 + 进度） ──
     const tourPlayer = new TourPlayer(cwd, currentAgentDir());
-
-    /** 自定义消息去重: 同类型+同内容 2 秒内视为同一条(两条事件通道只渲染一次) */
-    const recentCustom = new Map<string, number>();
-    const claimCustomRendered = (customType: unknown, content: unknown): boolean => {
-        const now = Date.now();
-        for (const [k, t] of recentCustom) {
-            if (now - t > 5000) recentCustom.delete(k);
-        }
-        const key = `${typeof customType === "string" ? customType : "custom"}|${JSON.stringify(content)}`;
-        const prev = recentCustom.get(key);
-        if (prev !== undefined && now - prev < 2000) return false;
-        recentCustom.set(key, now);
-        return true;
-    };
 
     // ── 交互回复桥(编辑器区面板 + 侧栏提示) ──
     const interaction = new InteractionHost(
@@ -268,137 +252,21 @@ export function activate(context: vscode.ExtensionContext) {
     // ── 第二块板子:调试板(显示 pi 的原始事件) ──
     const debug = new DebugPanel(context.extensionUri, context);
 
-    /** 最近一条 assistant 正文（讨论回答回填用） */
-    let lastAssistantText = "";
-
-    // ── pi 事件:一条流, 两个去处 ──
-    //   调试板: 原始事件(不翻译)
-    //   聊天:   翻译成 BackendMessage → patch 进 ChatState / 其余直推视图
-    pi.onEvent((event) => {
-        debug.log(event);
-        piState.onEvent(event);
-        if (event.type === "agent_start") lastAssistantText = "";
-        if (event.type === "message_end" && event.message.role === "assistant") {
-            const content = Object.getOwnPropertyDescriptor(event.message, "content")?.value;
-            const text = extractText(content).trim();
-            if (text) lastAssistantText = text;
-        }
-        // in-pi 扩展提交的单提案（不落盘；新提案覆盖旧提案）
-        if (
-            event.type === "entry_appended" &&
-            event.entry.type === "custom" &&
-            event.entry.customType === PROPOSAL_ENTRY_CUSTOM_TYPE
-        ) {
-            const data = Object.getOwnPropertyDescriptor(event.entry, "data")?.value;
-            const payload = parseProposalPayload(data);
-            if (payload) {
-                // 总开关关闭时不让 in-pi 功能生效：弹锁弹窗提示（欢迎用户启用）
-                if (!chatHost.requireInPi()) {
-                    log.warn("in-pi 注入已关闭，忽略收到的提案条目");
-                } else {
-                    void proposal.show(payload);
-                }
-            } else log.warn("收到 vs-proposal 自定义条目但数据不合法，已忽略");
-        }
-        // in-pi 扩展发来的剧本播放请求
-        if (
-            event.type === "entry_appended" &&
-            event.entry.type === "custom" &&
-            event.entry.customType === TOUR_PLAY_ENTRY_CUSTOM_TYPE
-        ) {
-            const data = Object.getOwnPropertyDescriptor(event.entry, "data")?.value;
-            const payload = parseTourPlayEntry(data);
-            if (!payload) {
-                log.warn("收到 vs-tour-play 自定义条目但数据不合法，已忽略");
-            } else if (!chatHost.requireInPi()) {
-                log.warn("in-pi 注入已关闭，忽略收到的剧本播放请求");
-            } else {
-                void tourPlayer.playFromEntry(payload).then((r) => {
-                    if (!r.ok && r.error) void vscode.window.showWarningMessage(`剧本播放失败: ${r.error}`);
-                    if (toursPanel.isOpen()) void toursActions.refresh();
-                });
-            }
-        }
-        // AI 完成一轮工作 → 提醒(off / vscode / system; 用户手动中断的不提醒)
-        if (event.type === "agent_settled") {
-            if (!event.aborted) {
-                // 讨论回答只是普通 assistant 正文 → 宿主把它回填到提案评论线程
-                proposal.answerPendingDiscussion(lastAssistantText);
-                const title = "pi 已完成工作";
-                const body = cwd ? `工作目录 ${compactHome(cwd)}` : "任务已结束";
-                notifyAgentDone(vsSettings.get("pi-bridge.notice.onAgentDone"), title, body, {
-                    showVscode: (t, b) => void vscode.window.showInformationMessage(`${t} · ${b}`),
-                });
-            } else {
-                proposal.abortPendingDiscussion();
-            }
-            lastAssistantText = "";
-        }
-        // bash 开跑 → 解析主体命令推给前端填摘要行(宿主侧做: 解析器不进前端包)
-        if (event.type === "tool_execution_start" && event.toolName === "bash" && event.toolCallId) {
-            const raw = event.args;
-            const obj = raw && typeof raw === "object" ? (raw as { command?: unknown }) : null;
-            if (typeof obj?.command === "string") {
-                void pushCmdSummaries([{ callId: event.toolCallId, command: obj.command }], postToChat);
-            }
-        }
-        // 压缩条目落盘 ⇒ 界面跟着塌缩(摘要 + 保留段), 否则界面与 pi 上下文脱节
-        if (event.type === "entry_appended" && event.entry.type === "compaction") {
-            void sessions.rebuildAfterCompaction();
-        }
-        // 自定义消息(custom_message)可能从两条路来:
-        //   message_start(role=custom) 或 entry_appended(entry.type=custom_message)
-        //   pi 版本不同可能只走其一/两者都发 → 按 类型+内容 2 秒内去重
-        let suppressChatPatch = false;
-        if (event.type === "message_start" && event.message.role === "custom") {
-            const m = event.message;
-            if (m.display === false || !claimCustomRendered(m.customType, m.content)) {
-                suppressChatPatch = true;
-            }
-        } else if (event.type === "entry_appended" && event.entry.type === "custom_message") {
-            const en = event.entry;
-            if (en.display !== false && claimCustomRendered(en.customType, en.content)) {
-                const p = customMessagePatch({
-                    customType: en.customType,
-                    content: en.content,
-                    display: en.display,
-                    timestamp: en.timestamp,
-                });
-                if (p) chatState.apply(p);
-            }
-            suppressChatPatch = true; // 已自行消费, 不再走 toChatPatch
-        }
-        // get_state 回执(启动握手 / 切会话 / 重载探针) → 用新缓存刷新显示
-        if (event.type === "response" && event.success && event.command === "get_state") {
-            status.syncFromPi();
-        }
-        status.onPiEvent(event);
-        // 顶部状态行累计用量：assistant / toolResult 用量、压缩、缓存预热等变化后刷新
-        const usageChanged =
-            (event.type === "message_end" &&
-                (event.message.role === "assistant" || event.message.role === "toolResult")) ||
-            event.type === "compaction_end" ||
-            (event.type === "entry_appended" &&
-                (event.entry.type === "compaction" ||
-                    event.entry.type === "branch_summary" ||
-                    event.entry.type === "usage"));
-        if (usageChanged) void sessions.refreshUsage();
-        if (event.type === "queue_update") {
-            chatHost.onQueueUpdate(event.steering, event.followUp);
-        }
-        // 需要回复的 extension_ui_request 走交互面板(返回 true = 已消费)
-        if (interaction.handleEvent(event)) return;
-        if (suppressChatPatch) return;
-        toChatPatch(event, (msg) => {
-            if (msg.kind === "patch") {
-                chatState.apply(msg.payload);
-            } else if ("payload" in msg) {
-                chat.post(msg.kind, msg.payload);
-            } else {
-                // 没有载荷的消息(如 focusInput / debug-clear)
-                chat.post(msg.kind, undefined);
-            }
-        });
+    wirePiEvents({
+        pi,
+        debug,
+        piState,
+        chat,
+        chatHost,
+        chatState,
+        status,
+        interaction,
+        sessions,
+        proposal,
+        tourPlayer,
+        toursPanel,
+        toursActions,
+        cwd,
     });
 
     context.subscriptions.push(
@@ -408,83 +276,31 @@ export function activate(context: vscode.ExtensionContext) {
         runtime,
         proposal,
         tourPlayer,
-        vscode.commands.registerCommand("pi-bridge.tourList", () => void tourPlayer.pickAndPlay()),
-        vscode.commands.registerCommand("pi-bridge.tourNext", () => tourPlayer.next()),
-        vscode.commands.registerCommand("pi-bridge.tourPrev", () => tourPlayer.prev()),
-        vscode.commands.registerCommand("pi-bridge.tourStop", () => tourPlayer.stop()),
-        vscode.commands.registerCommand("pi-bridge.proposalAccept", (arg: unknown) => {
-            if (!chatHost.requireInPi()) return;
-            const id = commandProposalId(arg) ?? proposal.getCurrentProposalId();
-            if (id) void proposal.accept(id);
-        }),
-        vscode.commands.registerCommand("pi-bridge.proposalReject", (arg: unknown) => {
-            if (!chatHost.requireInPi()) return;
-            const id = commandProposalId(arg) ?? proposal.getCurrentProposalId();
-            if (id) proposal.reject(id);
-        }),
-        vscode.commands.registerCommand("pi-bridge.proposalReply", (reply: vscode.CommentReply) => {
-            if (!chatHost.requireInPi()) return;
-            if (reply?.thread) proposal.handleReply(reply.thread, reply.text ?? "");
-        }),
         vsSettings.getDispose(),
-        // in-pi 总开关变化 → 立刻同步锁按钮显示/隐藏
-        {
-            dispose: vsSettings.onSC(IN_PI_INJECT_SETTING, () => {
-                chat.post("inPiGate", { enabled: isInPiInjectionEnabled() });
-            }),
-        },
-        // 配置变了 → 技能面板重扫(单击行为 / 隐藏清单) / 设置面板刷新 CSS 变量
-        vscode.workspace.onDidChangeConfiguration((e) => {
-            if (e.affectsConfiguration("pi-bridge.skills") && skillsPanel.isOpen()) {
-                void skillsActions.refresh();
-            }
-            if (
-                (e.affectsConfiguration("pi-bridge.style") ||
-                    e.affectsConfiguration("pi-bridge.font") ||
-                    e.affectsConfiguration("pi-bridge.status")) &&
-                settingsPanel.isOpen()
-            ) {
-                settingsPanel.refreshStyle();
-            }
-            // 历史渲染模式开关变了 → 按新模式重画当前会话
-            if (e.affectsConfiguration("pi-bridge.sessions.showFullHistory")) {
-                void sessions.reloadRenderedHistory();
-            }
-            // 自由按钮配置变了(如在 VS Code 原生设置里手改 JSON) → 重推
-            if (e.affectsConfiguration("pi-bridge.commands.buttons")) commands.push();
+        ...wireCommands({
+            chat,
+            chatHost,
+            debug,
+            proposal,
+            tourPlayer,
+            panelSwitch,
+            skillsActions,
+            toursActions,
+        }),
+        ...wireWatchers({
+            chat,
+            settingsPanel,
+            skillsPanel,
+            skillsActions,
+            sessions,
+            commands,
         }),
         // retainContextWhenHidden: 切到资源管理器等其它视图时 webview 不销毁重建
         //   (DOM / 输入框草稿 / 滚动位置 / 折叠状态 全部保留在后台)
         vscode.window.registerWebviewViewProvider(chat.chatViewId, chat, {
             webviewOptions: { retainContextWhenHidden: true },
         }),
-        vscode.commands.registerCommand("pi-bridge.focusInput", () => {
-            chat.focusInput();
-        }),
-        vscode.commands.registerCommand("pi-bridge.showDebug", () => {
-            // 只打开面板(显示已缓冲的事件)
-            // ⚠️ 绝不在这里启动 pi: 冷启动只能由用户动作触发
-            //    (发第一条消息 / 敲斜杠), 调试板是观察者, 不是启动器
-            debug.show();
-        }),
-        vscode.commands.registerCommand("pi-bridge.showSessions", () => panelSwitch.show("session")),
-        vscode.commands.registerCommand("pi-bridge.showSettings", () => panelSwitch.show("settings")),
-        vscode.commands.registerCommand("pi-bridge.showSkills", () => {
-            panelSwitch.show("skills");
-            void skillsActions.refresh();
-        }),
-        vscode.commands.registerCommand("pi-bridge.showTours", () => {
-            panelSwitch.show("tours");
-            void toursActions.refresh();
-        }),
         { dispose: () => void pi.stop() },
     );
-}
 
-
-/** 评论卡片里的 command URI 参数是 { id } 对象；运行时校验后取字符串 */
-function commandProposalId(arg: unknown): string | undefined {
-    if (!arg || typeof arg !== "object") return undefined;
-    const id = Object.getOwnPropertyDescriptor(arg, "id")?.value;
-    return typeof id === "string" && id ? id : undefined;
 }

@@ -4,7 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { StepInput } from "./tour-types.js";
+import type { StepInput } from "./types.js";
 
 const MAX_BUFFER = 32 * 1024 * 1024;
 

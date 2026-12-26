@@ -140,7 +140,7 @@
 |---|---|
 | `HistoryPanel` + `replay.ts` + `session-file.ts` | ⬜ |
 | `virtual-docs.ts` + `editor-open.ts` + `patch-reverse.ts` | ⬜ |
-| `walkthrough.ts` + `tour-player.ts` | ⬜ |
+| `src/bridge/tour/*` + `src/view/tour/player.ts`（旧 walkthrough 已删除） | ✅ |
 
 ## ⑨ in-pi 扩展（提案 / 回答 / 剧本）
 

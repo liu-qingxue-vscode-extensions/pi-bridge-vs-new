@@ -1,0 +1,206 @@
+/**
+ * app/wire-pi-events - pi 原始事件路由（调试板 / 状态 / 聊天 / 提案 / 剧本 / 交互）
+ *
+ * 保持原 main.ts 中的处理顺序：调试与状态观察 → 业务事件 → 交互消费 → ChatPatch。
+ */
+import * as vscode from "vscode";
+import type { PiClient } from "../pi/client.js";
+import type { Chat } from "../view/chat/index.js";
+import type { ChatHost } from "../view/chat/host.js";
+import type { ChatState } from "../view/chat/state.js";
+import type { ChatStatus } from "../view/chat/status.js";
+import type { InteractionHost } from "../view/interaction/host.js";
+import type { SessionController } from "../view/session/controller.js";
+import type { ProposalComments } from "../view/proposal-comments.js";
+import type { TourPlayer } from "../view/tour/player.js";
+import type { ToursPanel } from "../view/tours/index.js";
+import type { ToursActions } from "../view/tours/actions.js";
+import type { DebugPanel } from "../view/debug/index.js";
+import type { PiStateTracker } from "../view/chat/pi-state.js";
+import { customMessagePatch, extractText, toChatPatch } from "../bridge/format-backend.js";
+import { PROPOSAL_ENTRY_CUSTOM_TYPE, parseProposalPayload } from "../bridge/proposal.js";
+import { TOUR_PLAY_ENTRY_CUSTOM_TYPE, parseTourPlayEntry } from "../bridge/tour/index.js";
+import { pushCmdSummaries } from "../bridge/cmd-summary.js";
+import { notifyAgentDone } from "../pi/notify.js";
+import { compactHome } from "../utils/paths.js";
+import { vsSettings } from "../vs-settings.js";
+import { createVSLogger } from "../logger.js";
+
+const log = createVSLogger("main");
+
+export interface PiEventWiringDeps {
+    pi: PiClient;
+    debug: DebugPanel;
+    piState: PiStateTracker;
+    chat: Chat;
+    chatHost: ChatHost;
+    chatState: ChatState;
+    status: ChatStatus;
+    interaction: InteractionHost;
+    sessions: SessionController;
+    proposal: ProposalComments;
+    tourPlayer: TourPlayer;
+    toursPanel: ToursPanel;
+    toursActions: ToursActions;
+    cwd: string;
+}
+
+export function wirePiEvents(deps: PiEventWiringDeps): void {
+    const {
+        pi,
+        debug,
+        piState,
+        chat,
+        chatHost,
+        chatState,
+        status,
+        interaction,
+        sessions,
+        proposal,
+        tourPlayer,
+        toursPanel,
+        toursActions,
+        cwd,
+    } = deps;
+
+    /** 自定义消息去重: 同类型+同内容 2 秒内视为同一条(两条事件通道只渲染一次) */
+    const recentCustom = new Map<string, number>();
+    const claimCustomRendered = (customType: unknown, content: unknown): boolean => {
+        const now = Date.now();
+        for (const [k, t] of recentCustom) {
+            if (now - t > 5000) recentCustom.delete(k);
+        }
+        const key = `${typeof customType === "string" ? customType : "custom"}|${JSON.stringify(content)}`;
+        const prev = recentCustom.get(key);
+        if (prev !== undefined && now - prev < 2000) return false;
+        recentCustom.set(key, now);
+        return true;
+    };
+
+    /** 最近一条 assistant 正文（讨论回答回填用） */
+    let lastAssistantText = "";
+
+    pi.onEvent((event) => {
+        debug.log(event);
+        piState.onEvent(event);
+        if (event.type === "agent_start") lastAssistantText = "";
+        if (event.type === "message_end" && event.message.role === "assistant") {
+            const content = Object.getOwnPropertyDescriptor(event.message, "content")?.value;
+            const text = extractText(content).trim();
+            if (text) lastAssistantText = text;
+        }
+        // in-pi 扩展提交的单提案（不落盘；新提案覆盖旧提案）
+        if (
+            event.type === "entry_appended" &&
+            event.entry.type === "custom" &&
+            event.entry.customType === PROPOSAL_ENTRY_CUSTOM_TYPE
+        ) {
+            const data = Object.getOwnPropertyDescriptor(event.entry, "data")?.value;
+            const payload = parseProposalPayload(data);
+            if (payload) {
+                if (!chatHost.requireInPi()) {
+                    log.warn("in-pi 注入已关闭，忽略收到的提案条目");
+                } else {
+                    void proposal.show(payload);
+                }
+            } else log.warn("收到 vs-proposal 自定义条目但数据不合法，已忽略");
+        }
+        // in-pi 扩展发来的剧本播放请求
+        if (
+            event.type === "entry_appended" &&
+            event.entry.type === "custom" &&
+            event.entry.customType === TOUR_PLAY_ENTRY_CUSTOM_TYPE
+        ) {
+            const data = Object.getOwnPropertyDescriptor(event.entry, "data")?.value;
+            const payload = parseTourPlayEntry(data);
+            if (!payload) {
+                log.warn("收到 vs-tour-play 自定义条目但数据不合法，已忽略");
+            } else if (!chatHost.requireInPi()) {
+                log.warn("in-pi 注入已关闭，忽略收到的剧本播放请求");
+            } else {
+                void tourPlayer.playFromEntry(payload).then((r) => {
+                    if (!r.ok && r.error) void vscode.window.showWarningMessage(`剧本播放失败: ${r.error}`);
+                    if (toursPanel.isOpen()) void toursActions.refresh();
+                });
+            }
+        }
+        // AI 完成一轮工作 → 提醒(off / vscode / system; 用户手动中断的不提醒)
+        if (event.type === "agent_settled") {
+            if (!event.aborted) {
+                proposal.answerPendingDiscussion(lastAssistantText);
+                const title = "pi 已完成工作";
+                const body = cwd ? `工作目录 ${compactHome(cwd)}` : "任务已结束";
+                notifyAgentDone(vsSettings.get("pi-bridge.notice.onAgentDone"), title, body, {
+                    showVscode: (t, b) => void vscode.window.showInformationMessage(`${t} · ${b}`),
+                });
+            } else {
+                proposal.abortPendingDiscussion();
+            }
+            lastAssistantText = "";
+        }
+        // bash 开跑 → 解析主体命令推给前端填摘要行(宿主侧做: 解析器不进前端包)
+        if (event.type === "tool_execution_start" && event.toolName === "bash" && event.toolCallId) {
+            const raw = event.args;
+            const obj = raw && typeof raw === "object" ? (raw as { command?: unknown }) : null;
+            if (typeof obj?.command === "string") {
+                void pushCmdSummaries([{ callId: event.toolCallId, command: obj.command }], chat.post.bind(chat));
+            }
+        }
+        // 压缩条目落盘 ⇒ 界面跟着塌缩(摘要 + 保留段), 否则界面与 pi 上下文脱节
+        if (event.type === "entry_appended" && event.entry.type === "compaction") {
+            void sessions.rebuildAfterCompaction();
+        }
+        // 自定义消息(custom_message)可能从两条路来:
+        //   message_start(role=custom) 或 entry_appended(entry.type=custom_message)
+        //   pi 版本不同可能只走其一/两者都发 → 按 类型+内容 2 秒内去重
+        let suppressChatPatch = false;
+        if (event.type === "message_start" && event.message.role === "custom") {
+            const m = event.message;
+            if (m.display === false || !claimCustomRendered(m.customType, m.content)) {
+                suppressChatPatch = true;
+            }
+        } else if (event.type === "entry_appended" && event.entry.type === "custom_message") {
+            const en = event.entry;
+            if (en.display !== false && claimCustomRendered(en.customType, en.content)) {
+                const p = customMessagePatch({
+                    customType: en.customType,
+                    content: en.content,
+                    display: en.display,
+                    timestamp: en.timestamp,
+                });
+                if (p) chatState.apply(p);
+            }
+            suppressChatPatch = true;
+        }
+        // get_state 回执(启动握手 / 切会话 / 重载探针) → 用新缓存刷新显示
+        if (event.type === "response" && event.success && event.command === "get_state") {
+            status.syncFromPi();
+        }
+        status.onPiEvent(event);
+        // 顶部状态行累计用量：assistant / toolResult 用量、压缩、缓存预热等变化后刷新
+        const usageChanged =
+            (event.type === "message_end" &&
+                (event.message.role === "assistant" || event.message.role === "toolResult")) ||
+            event.type === "compaction_end" ||
+            (event.type === "entry_appended" &&
+                (event.entry.type === "compaction" ||
+                    event.entry.type === "branch_summary" ||
+                    event.entry.type === "usage"));
+        if (usageChanged) void sessions.refreshUsage();
+        if (event.type === "queue_update") {
+            chatHost.onQueueUpdate(event.steering, event.followUp);
+        }
+        // 需要回复的 extension_ui_request 走交互面板(返回 true = 已消费)
+        if (interaction.handleEvent(event)) return;
+        if (suppressChatPatch) return;
+        toChatPatch(event, (msg) => {
+            if (msg.kind === "patch") {
+                chatState.apply(msg.payload);
+            } else if ("payload" in msg) {
+                chat.post(msg.kind, msg.payload);
+            } else {
+                chat.post(msg.kind, undefined);
+            }
+        });
+    });
+}

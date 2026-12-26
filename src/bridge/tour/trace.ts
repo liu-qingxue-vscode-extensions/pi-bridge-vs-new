@@ -6,7 +6,7 @@
  *   · 覆盖目标行 → 先尝试在文件里精确搜索旧代码块；找不到就判失效
  *   · rename 由 git -M 探测（没有则判失效）
  */
-import type { FrameResolution, TourStep } from "./tour-types.js";
+import type { FrameResolution, TourStep } from "./types.js";
 import {
     commitExists,
     contentLines,
@@ -14,7 +14,7 @@ import {
     normalizeStepFile,
     readWorkingFile,
     snapshotFile,
-} from "./tour-git.js";
+} from "./git.js";
 
 interface DiffHunk {
     oldStart: number;

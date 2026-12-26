@@ -3,10 +3,10 @@
 > 项目: `pi-bridge-vs-new`（把 pi 包装成 VS Code 扩展的重写版）
 > 旧仓: `/home/liuqingxue/Projects/pi-bridge-vs`（只当“要做哪些事”的参考，不照抄结构）
 > 功能清单: `docs/PORTING.md`；架构: `docs/ARCHITECTURE.md`
-> 当前提交: `62a519b 0.0.34`（讲解剧本：AI 工具 + Git 重定位 + 剧本面板 + 工具输出长行限制）
-> 待提交: `0.0.35`（pi-tool-picker 工具勾选表单 + custom 气泡默认折叠；重点见 3.11）
-> 前序提交: `6920373 0.0.33`（悬停收起修复 + MD 代码块字号 + CWD 兜底）、`85976e6 0.0.32`、`7895910 0.0.31`、`0bd08c7 0.0.30`、`84be0b8 0.0.29`、`3466776 0.0.28`、`d4c1080 0.0.27`
-> 工作区有未提交改动（0.0.35；184 单测通过；**不自动 pack**，用户自己 F5/明确要求时再 pack；pack 后需完全退出 codium 重开）
+> 当前提交: `f000dc3 0.0.37`（估算缓存数据库分层重构）
+> 待提交: `0.0.38`（结构清理：删除旧 walkthrough / 合并 resolveSessionRoot / 拆 tour、main、ChatHost、SessionReplay）
+> 前序提交: `168555d 0.0.36`（设置损坏锁定 + 启动参数扩展归一化 + 插话命令改走 prompt）、`c235a96 0.0.35`、`62a519b 0.0.34`、`6920373 0.0.33`
+> 工作区有未提交改动（0.0.38；189 单测通过；**不自动 pack**，用户自己 F5/明确要求时再 pack；pack 后需完全退出 codium 重开）
 > 另一独立审核扩展: `/home/liuqingxue/Projects/pi-audit`（软链 `~/.pi/agent/extensions/pi-audit`）；旧 `my_pi_plugin` 已移到 `~/.pi/agent/extensions/.disabled/my_pi_plugin`
 > 用户编辑器是 **codium**；装完必须**完全退出重开**，不能只 reload
 > 外部插件: `/home/liuqingxue/Projects/pi-tool-detail`（包 `pi-tool-detail` 2.0.0，工具名 `tool_detail_get`；提交 `6fafeaa`，已软链到 `~/.pi/agent/extensions/pi-tool-detail`）
@@ -57,17 +57,26 @@ src/
     session-file.ts      读会话 jsonl（活跃路径/压缩/完整历史；附加 entryId/provider）
     system-context.ts    role=system 解析
     proposal.ts          单提案 + 决策协议
+    tour/                讲解剧本子系统：types / storage / create / edit / refresh / play-entry / git / trace / index
+  app/
+    wire-pi-events.ts    pi 原始事件路由（调试/状态/提案/剧本/用量/交互/ChatPatch，保持原顺序）
+    wire-commands.ts     扩展命令注册（tour/proposal/debug/input/面板切换）
+    wire-watchers.ts     VS Code 配置监听 + in-pi 开关监听
   view/
-    chat/ host.ts        ChatHost（sendProposalDecision 等）
+    chat/ host.ts        ChatHost 门面（消息路由 + prompt/in-pi/提案/inPi 开关）
+         queue.ts        ChatQueue（插话/排队状态、prompt+streamingBehavior 发送、清空回填）
+         model-controls.ts ModelControls（模型/思考/价格/状态栏偏好）
+         lifecycle.ts    ChatLifecycle（reloadPi / changeCwd，走 runtime 闸门）
          state.ts        ChatState 权威状态（bubbles/notices/statusOrder+statusTexts）
          index.ts        Chat webview view（focusInput 带 ready 等待）
     session/estimate-cache.ts 估算缓存生命周期适配器（打开/恢复/启动清理/关闭/降级）
+    session/replay.ts    会话历史重放/压缩重建/历史模式切换
     proposal-comments.ts 提案评论线程（VS Code Comments API）
     settings/            设置在编辑器区面板（vscode-settings.ts 从 package.json 生成 VS Code 分组）
-    session/             会话面板后端：actions.ts / controller.ts / host.ts / remove.ts / transfer.ts
+    session/             会话面板后端：actions.ts / controller.ts / host.ts / remove.ts / transfer.ts / replay.ts
     style-config.ts      设置→CSS 变量（字号、字号增减、状态栏 itemCount/itemWidth/blacklist 等）
     html-loader.ts       读 HTML 注入 CSP/资源/主字号 base style
-  main.ts                装配（commands/菜单/配置监听）
+  main.ts                装配根（创建对象 + 调 wire-*；配置/事件/命令细节在 app/）
   in-pi/index.ts         vs_propose（普通工具）+ vs_pause（包装暂停）+ input 拦截决策
 webview-src/
   chat.ts / session.ts / settings.ts / skills.ts / cmd-config.ts / interaction.ts / debug.ts
@@ -89,7 +98,7 @@ webview-src/
 scripts/
   f5.mjs                 10 步 compile（含 mermaid-entry → dist/webview/mermaid.js 必须保留）
   test/run.mjs           node:test + esbuild + vscode-stub
-  test/token-estimate.test.ts / estimate-store.test.ts / chat-state / format-backend / settings / replay / session-* 等（188）
+  test/token-estimate.test.ts / estimate-store.test.ts / chat-state / format-backend / settings / replay / session-* 等（189）
 ```
 
 ---
@@ -277,7 +286,7 @@ scripts/
   - 数据文件：`~/.pi/agent/tours/<项目名>-<路径哈希8位>/<tourId>.json`；不再放项目内 `.pi-tours`，不污染工作区，**不再创建隐藏 ref**。
   - 每帧独立绑定：`{ commit, file, line, endLine?, note, broken?, brokenReason? }`；整个 Tour 无全局 commit。
   - 创建（`vs_tour_create`）：AI 只给 `file/line/endLine?/note`，不传代码内容；要求工作区干净，按 HEAD 校验行号并给每帧绑定 HEAD commit。
-  - 消费/播放：`src/bridge/tour-trace.ts` 用 `git diff --relative --no-color --no-ext-diff -U0 -M <commit> -- .` 对比旧 commit 与当前工作区：
+  - 消费/播放：`src/bridge/tour/trace.ts` 用 `git diff --relative --no-color --no-ext-diff -U0 -M <commit> -- .` 对比旧 commit 与当前工作区：
     - 无改动覆盖目标行 → 按 hunk 位移算新行号；
     - 文件改名 → `-M` rename 探测新路径；
     - 目标行被改/删 → 先拿旧 commit 原始代码块在当前文件精确搜索（移动场景），找不到判 `broken`；
@@ -337,6 +346,16 @@ scripts/
   - 测试拆出 `scripts/test/estimate-store.test.ts`（CRUD/旧库迁移/口径失效/坏库重建），`token-estimate.test.ts` 聚焦纯估算与重放；总 188 项通过。
 - **未做/后续**：`sessions.updated_at` 目前只更新不做按时间淘汰；缓存容量上限/批量写入优化可后续需要时再加。
 
+### 3.13 结构清理（0.0.38）
+
+- **删除死代码**：`src/view/walkthrough/`（index/locate/tour-player，约 843 行）已完全被 `src/bridge/tour/*` + `src/view/tour/player.ts` 取代，整目录删除。
+- **统一会话目录解析**：解析链唯一实现收口到 `pi-env.resolveSessionRoot`（CLI --session-dir > PI_CODING_AGENT_SESSION_DIR > settings.sessionDir > 默认）；`pi/settings.ts` 只做当前 agentDir 适配；删除未使用的 `resolveSessionsDir`。
+- **tour 子系统目录化**：`src/bridge/tour.ts` + `tour-git.ts` + `tour-trace.ts` + `tour-types.ts` 拆成 `src/bridge/tour/{types,storage,create,edit,refresh,play-entry,git,trace,index}.ts`；`tsconfig.in-pi.json` 改为 `src/bridge/tour/**/*.ts`。
+- **main.ts 拆装配与接线**：`src/main.ts` 从 490 行降到约 307 行；事件路由移到 `src/app/wire-pi-events.ts`，命令注册到 `src/app/wire-commands.ts`，配置/in-pi 监听到 `src/app/wire-watchers.ts`。事件处理顺序、命令清单、监听项均与原实现逐项对照。
+- **ChatHost 拆分**：704 行降到约 320 行；队列状态与发送抽到 `view/chat/queue.ts`（ChatQueue），模型/思考/价格/状态栏偏好抽到 `model-controls.ts`（ModelControls），reloadPi/changeCwd 抽到 `lifecycle.ts`（ChatLifecycle）；`handle` 路由和跨模块不变量保留在 `ChatHost`。
+- **SessionController 拆分**：重放/压缩重建/历史模式切换抽到 `view/session/replay.ts`（SessionReplay）；controller 从 457 行降到约 321 行，继续负责装配、pending session、标题与用量。
+- **验证**：`npm run compile` 通过；`npm test` 189 项全过（新增 resolveSessionRoot 优先级测试）。未做拆分：`pi/client.ts`、`bridge/format-backend.ts`、`view/session/actions.ts` 仍为单一职责较大的内聚实现，后续有实际改动再做。
+
 ---
 
 ## 4. 当前配置要点（用户环境）
@@ -357,7 +376,7 @@ scripts/
 ## 5. 测试 / 验证
 
 - `npm run compile`（10 步，**mermaid 入口在 `scripts/f5/build-webview-ts.mjs` 中必须启用**，产出 `dist/webview/mermaid.js`）
-- `npm test`（184 通过；node:sqlite 会打 ExperimentalWarning，正常）
+- `npm test`（189 通过；node:sqlite 会打 ExperimentalWarning，正常）
 - **不自动 `npm run pack`**：用户自己 F5 编译测试；只有他明确要求时才 pack（pack 后需完全退出 codium 重开）
 - `npm run test:e2e:proposal`（真实 pi，vs_pause 包装 vs_propose）
 - `docs/HANDOFF.md` 需要持续更新；打包只跑 `npm run pack`（用户明确要求时）
@@ -376,6 +395,5 @@ scripts/
 - RPC pi 不热加载配置/模型/prompt/扩展：改 pi settings 后需要 `⟳` 重启或 reload；设置面板保存只清 dirty，不重画。
 - `docs/HANDOFF.md` 即本文件，后续改动记得更新。
 - 新一轮方向：阅读保护（输出阈值/截断）尚未实现；模式/路径权限的扩展化问题仅调研未动代码。
-- 待提交改动（0.0.35）包括：pi-tool-picker 表单 + custom 气泡默认折叠。
 - 讲解剧本目前用真实文件 + git diff 重定位；跨文件搬移/大重构默认判失效（旧代码块同文件精确搜索兜底）；如需跨文件搜索可再议。
 - pi-audit 的 bash 路径提取仍是保守 token 级；路径审核的 `paths.json` 读黑名单/写白名单默认值可继续调。

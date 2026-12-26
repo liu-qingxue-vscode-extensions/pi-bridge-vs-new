@@ -22,13 +22,10 @@ import { createSessionActions, type SessionActions } from "./actions.js";
 import { createSessionHost } from "./host.js";
 import type { PiClient } from "../../pi/client.js";
 import type { ChatState } from "../chat/state.js";
-import { messagesToPatches, type ReplayMessage } from "../../bridge/replay.js";
-import { computeReplayEstimates } from "../../bridge/replay-estimate.js";
 import { EstimateCacheService } from "./estimate-cache.js";
+import { SessionReplay } from "./replay.js";
 import { emptySessionUsage, readSessionFile } from "../../bridge/session-file.js";
-import { bashCallsOfMessages, pushCmdSummaries } from "../../bridge/cmd-summary.js";
 import { resolveSessionRoot } from "../../pi/settings.js";
-import { getModelPrices } from "../../pi/model-limits.js";
 import { scanSessionFile, shortIdOf } from "../../pi/session-scan.js";
 import { compactHome } from "../../utils/paths.js";
 import { vsSettings } from "../../vs-settings.js";
@@ -59,6 +56,7 @@ export class SessionController implements vscode.Disposable {
     private readonly actions: SessionActions;
     /** token 估算缓存服务（打开失败时内部降级为无缓存，纯内存估算照常） */
     private readonly estimateCache: EstimateCacheService;
+    private readonly replayService: SessionReplay;
     /** 面板消息处理器(actions 建好之后才赋值 → 用可变字段) */
     private handlePanelMessage: (kind: string, payload?: unknown) => void = () => {};
     private readonly settingsSub: () => void;
@@ -75,6 +73,16 @@ export class SessionController implements vscode.Disposable {
             storageDir ? path.join(storageDir, "token-estimates.sqlite") : null,
         );
 
+        this.replayService = new SessionReplay({
+            pi: deps.pi,
+            chatState: deps.chatState,
+            postChat: deps.postChat,
+            status: deps.status,
+            store: this.store,
+            estimateCache: this.estimateCache,
+            fullHistory: () => vsSettings.get("pi-bridge.sessions.showFullHistory"),
+        });
+
         this.panel = new SessionPanel(deps.extensionUri, (kind, payload) => {
             this.handlePanelMessage(kind, payload);
         });
@@ -87,7 +95,7 @@ export class SessionController implements vscode.Disposable {
             postPanel: (kind, payload) => this.panel.post(kind, payload),
             showPanel: () => deps.showPanel(),
             closePanelAfterAction: () => this.closeAfterAction(),
-            replay: (sessionPath?: string) => this.replay(sessionPath),
+            replay: (sessionPath?: string) => this.replayService.replay(sessionPath),
             pushTitle: (overrideName?: string) => this.pushTitle(overrideName),
             setPendingSession: (p: string | null) => this.store.setPendingSession(p),
             clearCurrent: () => this.clearCurrent(),
@@ -202,148 +210,19 @@ export class SessionController implements vscode.Disposable {
         }
     }
 
-    /**
-     * 重放会话历史
-     *   · 有路径且文件存在 → 直接读文件(零子进程, 也最完整: 压缩结构只有文件里有)
-     *   · 无路径 → 用 pi 状态缓存里的 sessionFile(没有才问一次 get_state)
-     */
-    async replay(sessionPath?: string): Promise<void> {
-        let messages: ReplayMessage[] | null = null;
-        let cachePath: string | null = sessionPath ?? null;
-
-        if (sessionPath) this.store.setRenderedFile(sessionPath);
-
-        // ── ① 有路径 → 直接读文件 ──
-        if (sessionPath && fs.existsSync(sessionPath)) {
-            const data = readSessionFile(sessionPath, { raw: this.fullHistory() });
-            messages = data.messages;
-            this.deps.status.showSessionLive(data.live, sessionPath);
-            this.deps.postChat("sessionUsage", data.usage);
-            this.rememberFullRead(sessionPath, data.live.name, messages);
-            log.info(`重放历史(读文件): ${messages.length} 条 [${compactHome(sessionPath)}]`);
-        }
-
-        // ── ② 不知道路径 → 用 pi 状态缓存里的 sessionFile ──
-        //    ⚠️ 只在 pi [已启动]时问 get_state(刷新缓存; 如 clone/fork 刚切了新会话)
-        //       绝不能成为冷启动器(冷启动只能由用户动作触发)
-        if (messages === null) {
-            if (this.deps.pi.isStarted()) {
-                try {
-                    await this.deps.pi.send({ type: "get_state" });
-                } catch (err) {
-                    log.warn(`replay 取最新状态失败: ${errText(err)}`);
-                }
-            }
-            const file = this.deps.pi.getStateSnapshot()?.sessionFile;
-            if (file && fs.existsSync(file)) {
-                cachePath = file;
-                const data = readSessionFile(file, { raw: this.fullHistory() });
-                messages = data.messages;
-                this.deps.status.showSessionLive(data.live, file);
-                this.deps.postChat("sessionUsage", data.usage);
-                this.rememberFullRead(file, data.live.name, messages);
-                this.store.setRenderedFile(file);
-                log.info(`重放历史(读文件): ${messages.length} 条 [${compactHome(file)}]`);
-            }
-        }
-
-        // ── ③ 文件没落地(如极新的会话) → 问 pi 要当前上下文(仅已启动时) ──
-        if (messages === null && this.deps.pi.isStarted()) {
-            try {
-                const resp = await this.deps.pi.send({ type: "get_messages" });
-                if (resp.success && resp.command === "get_messages") {
-                    messages = resp.data.messages;
-                    log.info(`重放历史(RPC): ${messages.length} 条`);
-                }
-            } catch (err) {
-                log.warn(`重放历史(RPC)失败: ${errText(err)}`);
-            }
-        }
-
-        if (!messages || messages.length === 0) {
-            log.debug("会话没有历史消息");
-            this.deps.postChat("sessionUsage", emptySessionUsage());
-            return;
-        }
-        // 历史重放的块级 token 估算（读 SQLite 缓存 / 补算缺失块）
-        const estimates = computeReplayEstimates(messages, {
-            sessionPath: cachePath,
-            store: this.estimateCache.store,
-            prices: getModelPrices(),
-        });
-        // 走 ChatState.applySilent: 与实时流同一条状态规则, 但不逐条广播 patch
-        //   (调用方随后会推 snapshot 全量; 不静默的话同一批历史会被渲染两遍)
-        for (const patch of messagesToPatches(messages, estimates)) this.deps.chatState.applySilent(patch);
-        // 历史里的 bash 调用 → 命令摘要(前端 cmdCache 靠它显示摘要行)
-        void pushCmdSummaries(bashCallsOfMessages(messages), this.deps.postChat);
+    /** 重放会话历史（由 SessionReplay 承担） */
+    replay(sessionPath?: string): Promise<void> {
+        return this.replayService.replay(sessionPath);
     }
 
-    /**
-     * 压缩条目落盘(entry_appended compaction) ⇒ 重建会话界面
-     *
-     * [为什么必须重建]
-     *   压缩把"此刻之前的一切"变成了摘要(pi 的上下文里旧消息已经没了)
-     *   界面还停在压缩前的样子 → 与 pi 的实际上下文脱节
-     *   重建后只剩: 最前一个压缩摘要气泡 + 保留段消息
-     *
-     * [零子进程] 优先用 renderedFile; 不知道路径且 pi 已启动时问一次 get_state
-     *   (此时 pi 必然已启动 —— 压缩事件就是它发的, 不算冷启动)
-     */
-    async rebuildAfterCompaction(): Promise<void> {
-        let file = this.store.getRenderedFile() ?? this.deps.pi.getStateSnapshot()?.sessionFile ?? null;
-        if (!file && this.deps.pi.isStarted()) {
-            try {
-                const r = await this.deps.pi.send({ type: "get_state" });
-                if (r.success && r.command === "get_state") file = r.data.sessionFile ?? null;
-            } catch (err) {
-                log.warn(`压缩重建取会话路径失败: ${errText(err)}`);
-            }
-        }
-        if (!file || !fs.existsSync(file)) {
-            log.warn(
-                `压缩完成但找不到会话文件(界面无法塌缩, 重开会话可恢复): ` +
-                    `${file ? compactHome(file) : "无路径"}`,
-            );
-            return;
-        }
-        this.store.setRenderedFile(file);
-        log.info(`压缩落盘 ⇒ 重建会话界面: ${compactHome(file)}`);
-        this.deps.chatState.reset();
-        await this.replay(file);
-        this.deps.chatState.clearNotices();
-        this.deps.postChat("noticesCleared", true);
-        this.deps.postChat("snapshot", this.deps.chatState.snapshot());
+    /** 压缩条目落盘后重建界面 */
+    rebuildAfterCompaction(): Promise<void> {
+        return this.replayService.rebuildAfterCompaction();
     }
 
-    /** 当前历史渲染模式(完整历史 or 压缩后上下文) */
-    private fullHistory(): boolean {
-        return vsSettings.get("pi-bridge.sessions.showFullHistory");
-    }
-
-    /**
-     * 配置开关切换了("渲染完整历史" on/off) → 按新模式重画界面
-     *   不动通知/不碰 pi; 只针对界面正在显示的会话文件(renderedFile)
-     */
-    async reloadRenderedHistory(): Promise<void> {
-        const file = this.store.getRenderedFile();
-        if (!file || !fs.existsSync(file)) {
-            log.info("历史渲染模式变化: 当前没有可重放的会话文件, 跳过");
-            return;
-        }
-        log.info(
-            `历史渲染模式变化 → 重新重放(${this.fullHistory() ? "完整历史" : "压缩后上下文"}): ` +
-                compactHome(file),
-        );
-        this.deps.chatState.reset();
-        await this.replay(file);
-        this.deps.postChat("snapshot", this.deps.chatState.snapshot());
-    }
-
-    /** 打开会话顺手回写名字/轮次缓存(越用越准, 省一次点刷新) */
-    private rememberFullRead(file: string, name: string | undefined, messages: ReplayMessage[]): void {
-        let turns = 0;
-        for (const m of messages) if (m.role === "user") turns++;
-        this.store.updateFromFullRead(file, { name, turns });
+    /** 历史渲染模式变化后重画当前会话 */
+    reloadRenderedHistory(): Promise<void> {
+        return this.replayService.reloadRenderedHistory();
     }
 
     /**

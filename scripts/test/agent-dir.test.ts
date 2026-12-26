@@ -9,7 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { currentAgentDir } from "../../src/pi/paths.js";
-import { settingsPath } from "../../src/pi/settings.js";
+import { resolveSessionRoot, settingsPath } from "../../src/pi/settings.js";
 import { authPath } from "../../src/pi/auth.js";
 import { getModelContextWindowsObject } from "../../src/pi/model-limits.js";
 import { vsSettings } from "../../src/vs-settings.js";
@@ -56,6 +56,39 @@ test("piAgentDir 支持 ~ 开头", () => {
     setConfig("pi-bridge", "piAgentDir", "~");
     vsSettings.refresh();
     assert.equal(currentAgentDir(), os.homedir());
+});
+
+test("resolveSessionRoot: CLI --session-dir > 环境变量 > settings.sessionDir > 默认", () => {
+    resetConfig();
+    vsSettings.refresh();
+    const oldSessionEnv = process.env.PI_CODING_AGENT_SESSION_DIR;
+    try {
+        delete process.env.PI_CODING_AGENT_SESSION_DIR;
+        assert.equal(resolveSessionRoot([]), path.join(currentAgentDir(), "sessions"));
+
+        process.env.PI_CODING_AGENT_SESSION_DIR = path.join(tmp, "env-sessions");
+        assert.equal(resolveSessionRoot([]), path.join(tmp, "env-sessions"));
+        assert.equal(
+            resolveSessionRoot(["--session-dir", path.join(tmp, "cli-sessions")]),
+            path.join(tmp, "cli-sessions"),
+            "CLI --session-dir 优先级最高",
+        );
+
+        delete process.env.PI_CODING_AGENT_SESSION_DIR;
+        const settingsFile = path.join(currentAgentDir(), "settings.json");
+        const existed = fs.existsSync(settingsFile);
+        const before = existed ? fs.readFileSync(settingsFile, "utf8") : "";
+        try {
+            fs.writeFileSync(settingsFile, JSON.stringify({ sessionDir: "custom-sessions" }), "utf8");
+            assert.equal(resolveSessionRoot([]), path.resolve(currentAgentDir(), "custom-sessions"));
+        } finally {
+            if (existed) fs.writeFileSync(settingsFile, before, "utf8");
+            else fs.rmSync(settingsFile, { force: true });
+        }
+    } finally {
+        if (oldSessionEnv === undefined) delete process.env.PI_CODING_AGENT_SESSION_DIR;
+        else process.env.PI_CODING_AGENT_SESSION_DIR = oldSessionEnv;
+    }
 });
 
 test.after(() => {

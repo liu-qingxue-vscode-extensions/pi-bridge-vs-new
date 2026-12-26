@@ -79,8 +79,8 @@ export class SessionStore {
      *   我们若还写死 ~/.pi/agent/sessions → 列表全空 (用户报的隐患 )
      *   (用户原话:"我有概率会出错,不是有概率是一定会出错")
      *
-     * 值由 main.ts 在[激活时]用 resolveSessionRoot() 设置
-     * 优先级:CLI --session-dir > settings.sessionDir > 默认
+     * 值由 SessionController 在激活/刷新时用 resolveSessionRoot() 设置
+     * 优先级:CLI --session-dir > 环境变量 > settings.sessionDir > 默认
      */
     private sessionRoot: string | null = null;
 

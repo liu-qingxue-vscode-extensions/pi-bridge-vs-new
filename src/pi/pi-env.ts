@@ -54,25 +54,6 @@ export function resolveAgentDir(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 /**
- * 会话目录
- * 优先级对齐 pi:--session-dir 参数 > 环境变量 > <agentDir>/sessions
- *   (pi 的 --session-dir 原文:"Directory for session storage and lookup" - 存和找是同一个值)
- */
-export function resolveSessionsDir(
-    agentDir: string,
-    launchArgs: readonly string[] = [],
-    env: NodeJS.ProcessEnv = process.env,
-): string {
-    const i = launchArgs.indexOf("--session-dir");
-    if (i >= 0 && launchArgs[i + 1]) return path.resolve(expandTilde(launchArgs[i + 1]));
-
-    const fromEnv = env[ENV_SESSION_DIR];
-    if (fromEnv && fromEnv.trim()) return path.resolve(expandTilde(fromEnv));
-
-    return path.join(agentDir, "sessions");
-}
-
-/**
  * 从 pi CLI 的可执行文件位置,反推"pi 包根目录"
  *
  * 分两步:

@@ -16,7 +16,7 @@ import {
     tourOutline,
     tourSummary,
     type Tour,
-} from "../bridge/tour.js";
+} from "../bridge/tour/index.js";
 
 const StepSchema = Type.Object({
     file: Type.String({ description: "工作区相对文件路径，如 src/auth/login.ts" }),

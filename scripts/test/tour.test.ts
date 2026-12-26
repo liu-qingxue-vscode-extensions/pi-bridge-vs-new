@@ -15,9 +15,9 @@ import {
     refreshFrame,
     tourDir,
     tourOutline,
-} from "../../src/bridge/tour.js";
-import { resolveFrame } from "../../src/bridge/tour-trace.js";
-import { gitClean } from "../../src/bridge/tour-git.js";
+} from "../../src/bridge/tour/index.js";
+import { resolveFrame } from "../../src/bridge/tour/trace.js";
+import { gitClean } from "../../src/bridge/tour/git.js";
 
 const tempDirs: string[] = [];
 

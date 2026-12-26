@@ -8,8 +8,8 @@ import {
     listTours,
     tourDir,
     tourOutline,
-} from "../../bridge/tour.js";
-import { commitSubject } from "../../bridge/tour-git.js";
+} from "../../bridge/tour/index.js";
+import { commitSubject } from "../../bridge/tour/git.js";
 import type { TourPlayer } from "../tour/player.js";
 import { createVSLogger } from "../../logger.js";
 

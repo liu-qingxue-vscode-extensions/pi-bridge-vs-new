@@ -11,7 +11,7 @@ import {
     type FrameResolution,
     type Tour,
     type TourStep,
-} from "../../bridge/tour.js";
+} from "../../bridge/tour/index.js";
 
 const log = createVSLogger("view/tour");
 

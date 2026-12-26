@@ -24,6 +24,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { currentAgentDir } from "./paths.js";
+import { resolveSessionRoot as resolvePiSessionRoot } from "./pi-env.js";
 import { createVSLogger } from "../logger.js";
 
 const log = createVSLogger("pi/settings")
@@ -158,32 +159,14 @@ export function patchSettings(patch: PiSettings): PiSettings {
 }
 
 /**
- * 会话根目录(sessionDir 变量化的落点 )
- *
- * 优先级:CLI --session-dir > settings.sessionDir > <agentDir>/sessions
- *
- * 为什么要检查 launchArgs?因为用户可能用启动参数指定
- *   (那样 settings 里的值会被 CLI 覆盖 我们不能看错 )
- *
- * @param launchArgs 我们的 launchArgs 设置(用于提取 --session-dir )
+ * 会话根目录适配层：
+ * 解析链唯一实现是 pi-env.resolveSessionRoot（CLI --session-dir > 环境变量 > settings.sessionDir > 默认），
+ * 这里只补上当前生效的 agentDir 与日志。
  */
 export function resolveSessionRoot(launchArgs: readonly string[] = []): string {
-    // ① CLI 优先
-    const i = launchArgs.indexOf("--session-dir");
-    if (i >= 0 && launchArgs[i + 1]) {
-        const v = launchArgs[i + 1];
-        return v.startsWith("~") ? path.join(process.env.HOME ?? "", v.slice(1)) : path.resolve(v);
-    }
-    // ② pi-settings
-    const s = readSettings().sessionDir;
-    if (typeof s === "string" && s.trim()) {
-        const v = s.trim();
-        const abs = v.startsWith("~") ? path.join(process.env.HOME ?? "", v.slice(1)) : v;
-        log.debug(`会话根目录来自 settings.sessionDir: ${abs}`);
-        return path.resolve(abs);
-    }
-    // ③ 默认
-    return path.join(currentAgentDir(), "sessions");
+    const root = resolvePiSessionRoot(currentAgentDir(), launchArgs);
+    if (root.source === "settings") log.debug(`会话根目录来自 settings.sessionDir: ${root.dir}`);
+    return root.dir;
 }
 
 
