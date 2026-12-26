@@ -35,6 +35,8 @@ export const state = {
     kbd: 0,
     /** 已提交 → 前端不再响应宿主的队列更新 (否则会闪 )*/
     submitted: false,
+    /** 交互页可选开关：本轮答案全部发出后立刻打断 pi（默认永远不勾） */
+    interruptAfter: false,
 
     /**
      * 已答[已发送]的历史(B26 串行场景 )

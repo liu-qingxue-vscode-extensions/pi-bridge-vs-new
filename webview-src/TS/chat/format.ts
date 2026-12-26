@@ -48,3 +48,14 @@ export function lineHeightOf(el: HTMLElement): number {
     const cs = getComputedStyle(el);
     return parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.45;
 }
+
+/**
+ * 输入框自适应高度：内容高度夹在 [minHeight, maxHeight] 之间。
+ * 注意：滚动条判断要以实际 clientHeight 为准，不能再依赖 CSS 的 max-height，
+ * 否则 CSS 先截断盒子时会出现"内容被截断但没有滚动条"。
+ */
+export function computeInputHeight(contentHeight: number, minHeight: number, maxHeight: number): number {
+    const floor = minHeight;
+    const cap = Math.max(maxHeight, floor);
+    return Math.min(Math.max(contentHeight, floor), cap);
+}

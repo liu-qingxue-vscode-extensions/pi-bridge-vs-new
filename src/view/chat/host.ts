@@ -31,6 +31,8 @@ import {
 import { ChatQueue } from "./queue.js";
 import { ModelControls } from "./model-controls.js";
 import { ChatLifecycle } from "./lifecycle.js";
+import { AfterTurnAbort } from "./after-turn-abort.js";
+import type { PiAllEvent } from "../../types/pi-type.js";
 
 const log = createVSLogger("chat-host");
 
@@ -64,6 +66,7 @@ export class ChatHost {
     private readonly queue: ChatQueue;
     private readonly models: ModelControls;
     private readonly lifecycle: ChatLifecycle;
+    private readonly afterTurnAbort: AfterTurnAbort;
 
     constructor(private readonly deps: ChatHostDeps) {
         this.queue = new ChatQueue({ pi: deps.pi, post: deps.post });
@@ -80,6 +83,10 @@ export class ChatHost {
             status: deps.status,
             sessions: deps.sessions,
             runtime: deps.runtime,
+        });
+        this.afterTurnAbort = new AfterTurnAbort({
+            runtime: deps.runtime,
+            abort: () => this.abortNow(),
         });
     }
 
@@ -285,6 +292,31 @@ export class ChatHost {
         } catch (err) {
             log.error(`提案决定注入异常: ${errText(err)}`);
         }
+    }
+
+    /**
+     * 交互页勾选“本轮交互提交后立即中断”：
+     * 必须在把交互答复交给 pi 之前先把插话队列清空并回填输入区，
+     * 否则 pi 恢复工具后可能先消费掉排队插话，造成时序错误。
+     */
+    async armAbortAfterTurn(): Promise<void> {
+        if (this.deps.runtime.getFacts().agent !== "running") {
+            // 交给 AfterTurnAbort 统一记录忽略日志；这里不打断当前流程
+            this.afterTurnAbort.arm();
+            return;
+        }
+        await this.queue.clear(true);
+        this.afterTurnAbort.arm();
+    }
+
+    /** pi 事件入口（供 app/wire-pi-events 调用，驱动延迟中断时机判断） */
+    onPiEvent(event: PiAllEvent): void {
+        this.afterTurnAbort.onEvent(event);
+    }
+
+    /** 供外部入口复用的统一中断 */
+    async abortNow(): Promise<void> {
+        await this.abort();
     }
 
     private async abort(): Promise<void> {

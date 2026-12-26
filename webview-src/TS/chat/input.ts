@@ -11,7 +11,7 @@ import { refreshUsageRatios } from "./usage-bubble.js";
 import { setHoverExpandTargets } from "./hover-expand.js";
 import { inputEl, sendBtn, messagesEl, inputAreaEl, footCwd, btnReload } from "./dom.js";
 import { ui } from "./state.js";
-import { cssNum, lineHeightOf, shortenPath } from "./format.js";
+import { computeInputHeight, cssNum, lineHeightOf, shortenPath } from "./format.js";
 import { slashMenuConsume } from "./slash-menu.js";
 import { createLogger } from "../log.js";
 import { post } from "../post.js";
@@ -167,9 +167,13 @@ function applyAutoGrow(): void {
     const minH = cssNum("--pi-input-min-rows", 1) * lineH;
     const maxH = Math.max(cssNum("--pi-input-max-rows", 8) * lineH, minH);
     inputEl.style.height = "auto"; // 先重置才能量到真实高度
-    const nextH = Math.min(Math.max(inputEl.scrollHeight, minH), maxH);
+    const contentH = inputEl.scrollHeight;
+    const nextH = computeInputHeight(contentH, minH, maxH);
     inputEl.style.height = nextH + "px";
-    inputEl.style.overflowY = inputEl.scrollHeight > maxH ? "auto" : "hidden";
+    // 先隐藏滚动条再读实际可视高度：判断以真实 clientHeight 为准，
+    // 避免任何 CSS max-height / 子像素取整把盒子截短却仍判定为"不需要滚动"。
+    inputEl.style.overflowY = "hidden";
+    inputEl.style.overflowY = inputEl.scrollHeight > inputEl.clientHeight + 1 ? "auto" : "hidden";
 
     const lastChild = messagesEl.lastElementChild;
     if (nextH !== lastInputHeight || lastChild !== lastPadChild) {

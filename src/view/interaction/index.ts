@@ -47,6 +47,8 @@ export class InteractionPanel {
         private readonly onStateChange: () => void,
         /** 面板关闭后 → 焦点回聊天输入框 */
         private readonly onClosed: () => void,
+        /** 交互页勾选“本轮交互提交后立即中断” → 先清队列回填，再登记本轮结束后的中断 */
+        private readonly onInterruptAfter: () => void | Promise<void>,
     ) { }
 
     hasPending(): boolean {
@@ -177,19 +179,39 @@ export class InteractionPanel {
 
         panel.webview.html = loadWebviewHtml(this.extensionUri, "interaction.html", panel.webview);
 
-        panel.webview.onDidReceiveMessage((msg: { kind?: string; id?: string } & UiRes) => {
+        panel.webview.onDidReceiveMessage(
+            (msg: { kind?: string; id?: string; interruptAfter?: boolean } & UiRes) => {
             if (msg?.kind === "ready") {
                 this.sync(); // 前端刚加载完 → 把队列刷给它
                 return;
             }
             if (msg?.kind === "uiResponse" && msg.id) {
-                this.onReply(
-                    msg.id,
-                    { value: msg.value, confirmed: msg.confirmed, cancelled: msg.cancelled },
-                    "panel",
-                );
+                const id = msg.id;
+                const reply = (): void => {
+                    this.onReply(
+                        id,
+                        { value: msg.value, confirmed: msg.confirmed, cancelled: msg.cancelled },
+                        "panel",
+                    );
+                };
+                if (msg.interruptAfter === true) {
+                    // 先等“清空插话队列并回填输入区 + 登记延迟中断”完成，再把答复交给 pi；
+                    // 否则 pi 先恢复工具执行，排队插话可能在 clear_queue 到达前被消费掉。
+                    void (async () => {
+                        try {
+                            await this.onInterruptAfter();
+                        } catch {
+                            /* 中断登记失败不影响答复发送 */
+                        } finally {
+                            reply();
+                        }
+                    })();
+                    return;
+                }
+                reply();
             }
-        });
+        },
+        );
 
         panel.onDidDispose(() => {
             this.panel = undefined;

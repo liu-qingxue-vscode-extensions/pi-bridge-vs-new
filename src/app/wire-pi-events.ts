@@ -83,6 +83,7 @@ export function wirePiEvents(deps: PiEventWiringDeps): void {
     pi.onEvent((event) => {
         debug.log(event);
         piState.onEvent(event);
+        chatHost.onPiEvent(event);
         if (event.type === "agent_start") lastAssistantText = "";
         if (event.type === "message_end" && event.message.role === "assistant") {
             const content = Object.getOwnPropertyDescriptor(event.message, "content")?.value;

@@ -262,6 +262,21 @@ function composer(h: Handlers): HTMLElement {
 
     inner.appendChild(nav);
 
+    // 可选：本轮交互答案全部提交后立刻打断 pi（默认永远不勾）
+    const stopLabel = document.createElement("label");
+    stopLabel.className = "interrupt-after";
+    stopLabel.title = "勾选后：本轮交互答案全部发出后立即中断 pi；未完成的插话会回填到输入框";
+    const stopCb = document.createElement("input");
+    stopCb.type = "checkbox";
+    stopCb.checked = state.interruptAfter;
+    stopCb.addEventListener("change", () => {
+        state.interruptAfter = stopCb.checked;
+    });
+    const stopText = document.createElement("span");
+    stopText.textContent = "本轮交互提交后立即中断";
+    stopLabel.append(stopCb, stopText);
+    inner.appendChild(stopLabel);
+
     wrap.appendChild(inner);
     return wrap;
 }

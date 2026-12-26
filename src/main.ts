@@ -237,6 +237,7 @@ export function activate(context: vscode.ExtensionContext) {
         },
     });
     chat.onMessage = (msg) => chatHost.handle(msg);
+    interaction.setInterruptAfterHandler(() => chatHost.armAbortAfterTurn());
 
     // ── 单提案（纯内存，不落盘）：评论线程 + 讨论回填 ──
     const proposal = new ProposalComments({

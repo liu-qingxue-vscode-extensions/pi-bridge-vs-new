@@ -97,6 +97,8 @@ export type FrontendMessage =
         confirmed?: boolean;
         /** 用户取消(Esc / 点取消 )*/
         cancelled?: boolean;
+        /** 交互页勾选「本轮交互提交后立即中断」：宿主等本轮工具结束后再 abort */
+        interruptAfter?: boolean;
     }
     //  B26:侧栏[前往] → 把编辑器交互面板弹到前面
     //   (也是一条[本地消息] 不发 pi )

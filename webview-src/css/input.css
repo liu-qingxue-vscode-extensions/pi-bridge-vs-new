@@ -95,7 +95,8 @@ html { font-size: var(--pi-font-base); }
   resize: none;
   outline: none;
   min-height: 20px;
-  max-height: 180px;         /* 最大高度:超过后出现滚动条(JS 控制)*/
+  /* 最大高度由 JS 按 --pi-input-max-rows * 行高 计算并写 height；
+     这里不要再写死 max-height，否则字号变大后会先被 CSS 截断。 */
   overflow-y: hidden;
 }
 

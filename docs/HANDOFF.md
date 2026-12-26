@@ -3,10 +3,10 @@
 > 项目: `pi-bridge-vs-new`（把 pi 包装成 VS Code 扩展的重写版）
 > 旧仓: `/home/liuqingxue/Projects/pi-bridge-vs`（只当“要做哪些事”的参考，不照抄结构）
 > 功能清单: `docs/PORTING.md`；架构: `docs/ARCHITECTURE.md`
-> 当前提交: `f000dc3 0.0.37`（估算缓存数据库分层重构）
-> 待提交: `0.0.38`（结构清理：删除旧 walkthrough / 合并 resolveSessionRoot / 拆 tour、main、ChatHost、SessionReplay）
-> 前序提交: `168555d 0.0.36`（设置损坏锁定 + 启动参数扩展归一化 + 插话命令改走 prompt）、`c235a96 0.0.35`、`62a519b 0.0.34`、`6920373 0.0.33`
-> 工作区有未提交改动（0.0.38；189 单测通过；**不自动 pack**，用户自己 F5/明确要求时再 pack；pack 后需完全退出 codium 重开）
+> 当前提交: `178dfa6 0.0.38`（结构清理：删除旧 walkthrough / 合并 resolveSessionRoot / 拆 tour、main、ChatHost、SessionReplay）
+> 待提交: `0.0.39`（输入框滚动边界修复 + 交互页“本轮交互提交后立即中断”可选勾选框与延迟中断时序）
+> 前序提交: `f000dc3 0.0.37`（估算缓存数据库分层重构）、`168555d 0.0.36`（设置损坏锁定 + 启动参数扩展归一化 + 插话命令改走 prompt）、`c235a96 0.0.35`、`62a519b 0.0.34`、`6920373 0.0.33`
+> 工作区有未提交改动（0.0.39；197 单测通过；**不自动 pack**，用户自己 F5/明确要求时再 pack；pack 后需完全退出 codium 重开）
 > 另一独立审核扩展: `/home/liuqingxue/Projects/pi-audit`（软链 `~/.pi/agent/extensions/pi-audit`）；旧 `my_pi_plugin` 已移到 `~/.pi/agent/extensions/.disabled/my_pi_plugin`
 > 用户编辑器是 **codium**；装完必须**完全退出重开**，不能只 reload
 > 外部插件: `/home/liuqingxue/Projects/pi-tool-detail`（包 `pi-tool-detail` 2.0.0，工具名 `tool_detail_get`；提交 `6fafeaa`，已软链到 `~/.pi/agent/extensions/pi-tool-detail`）
@@ -67,6 +67,7 @@ src/
          queue.ts        ChatQueue（插话/排队状态、prompt+streamingBehavior 发送、清空回填）
          model-controls.ts ModelControls（模型/思考/价格/状态栏偏好）
          lifecycle.ts    ChatLifecycle（reloadPi / changeCwd，走 runtime 闸门）
+         after-turn-abort.ts AfterTurnAbort（交互页勾选后：先清队列回填，再等本轮工具/轮次结束中断）
          state.ts        ChatState 权威状态（bubbles/notices/statusOrder+statusTexts）
          index.ts        Chat webview view（focusInput 带 ready 等待）
     session/estimate-cache.ts 估算缓存生命周期适配器（打开/恢复/启动清理/关闭/降级）
@@ -98,7 +99,7 @@ webview-src/
 scripts/
   f5.mjs                 10 步 compile（含 mermaid-entry → dist/webview/mermaid.js 必须保留）
   test/run.mjs           node:test + esbuild + vscode-stub
-  test/token-estimate.test.ts / estimate-store.test.ts / chat-state / format-backend / settings / replay / session-* 等（189）
+  test/token-estimate.test.ts / estimate-store.test.ts / chat-state / format-backend / settings / replay / session-* 等（197）
 ```
 
 ---
@@ -354,7 +355,18 @@ scripts/
 - **main.ts 拆装配与接线**：`src/main.ts` 从 490 行降到约 307 行；事件路由移到 `src/app/wire-pi-events.ts`，命令注册到 `src/app/wire-commands.ts`，配置/in-pi 监听到 `src/app/wire-watchers.ts`。事件处理顺序、命令清单、监听项均与原实现逐项对照。
 - **ChatHost 拆分**：704 行降到约 320 行；队列状态与发送抽到 `view/chat/queue.ts`（ChatQueue），模型/思考/价格/状态栏偏好抽到 `model-controls.ts`（ModelControls），reloadPi/changeCwd 抽到 `lifecycle.ts`（ChatLifecycle）；`handle` 路由和跨模块不变量保留在 `ChatHost`。
 - **SessionController 拆分**：重放/压缩重建/历史模式切换抽到 `view/session/replay.ts`（SessionReplay）；controller 从 457 行降到约 321 行，继续负责装配、pending session、标题与用量。
-- **验证**：`npm run compile` 通过；`npm test` 189 项全过（新增 resolveSessionRoot 优先级测试）。未做拆分：`pi/client.ts`、`bridge/format-backend.ts`、`view/session/actions.ts` 仍为单一职责较大的内聚实现，后续有实际改动再做。
+- **验证**：`npm run compile` 通过；`npm test` 190 项全过（新增 resolveSessionRoot 优先级测试）。未做拆分：`pi/client.ts`、`bridge/format-backend.ts`、`view/session/actions.ts` 仍为单一职责较大的内聚实现，后续有实际改动再做。
+
+### 3.14 输入框滚动与交互页“提交后中断”（0.0.39）
+
+- **输入框滚动边界修复**：
+  - 根因：`#input` CSS 写死 `max-height:180px`，而 JS 用 `inputMaxRows × lineHeight` 算最大高度；字号变大后 JS 上限 >180px，CSS 先把盒子截短，JS 仍按理论 maxH 判断“不滚动”→ 内容被裁掉无滚动条（内容很多超过理论 maxH 时才滚动）。
+  - 修复：移除 CSS 写死 `max-height`，由 JS 统一写 `height`；`format.ts` 新增 `computeInputHeight`；设置高度后以实际 `scrollHeight > clientHeight` 判断 `overflow-y`。新增 `scripts/test/input-grow.test.ts`。
+- **交互页可选“本轮交互提交后立即中断”**：
+  - 交互页底部新增默认不勾选、不持久化的 checkbox；未勾选行为不变。
+  - 勾选后最后一个答案的 `uiResponse` 带 `interruptAfter: true`；宿主在把答复交给 pi **之前**先执行 `clear_queue` 并把用户插话回填输入区，再登记 `AfterTurnAbort`。
+  - 中断时机：有活动工具时等全部 `tool_execution_end` 完成；无工具时等本轮 `turn_end`；若 `agent_settled` 先到则取消（本轮自然结束）。随后 `ChatHost.abortNow()` 再走统一中断（队列为空跳过 `clear_queue` 往返，尽快发 pi abort）。
+  - 覆盖测试：`scripts/test/after-turn-abort.test.ts`（单/并行工具、turn_end、settled 取消、空闲忽略）、`chat-host.test.ts`（先清队列回填、工具结束后才 abort）；总 197 项通过。
 
 ---
 
@@ -376,7 +388,7 @@ scripts/
 ## 5. 测试 / 验证
 
 - `npm run compile`（10 步，**mermaid 入口在 `scripts/f5/build-webview-ts.mjs` 中必须启用**，产出 `dist/webview/mermaid.js`）
-- `npm test`（189 通过；node:sqlite 会打 ExperimentalWarning，正常）
+- `npm test`（197 通过；node:sqlite 会打 ExperimentalWarning，正常）
 - **不自动 `npm run pack`**：用户自己 F5 编译测试；只有他明确要求时才 pack（pack 后需完全退出 codium 重开）
 - `npm run test:e2e:proposal`（真实 pi，vs_pause 包装 vs_propose）
 - `docs/HANDOFF.md` 需要持续更新；打包只跑 `npm run pack`（用户明确要求时）

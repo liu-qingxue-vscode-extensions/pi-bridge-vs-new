@@ -285,6 +285,18 @@ body {
 .composer textarea::placeholder { color: var(--vscode-input-placeholderForeground, rgba(128, 128, 128, .8)); }
 
 /* 按钮行:输入框单独一行 下面才是按钮行 */
+.interrupt-after {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 0.846rem;
+  color: var(--vscode-descriptionForeground);
+  user-select: none;
+  cursor: pointer;
+}
+.interrupt-after input { margin: 0; cursor: pointer; }
+
 .composer-bar { display: flex; align-items: flex-end; gap: 8px; min-height: 30px; }
 .nav-row { display: flex; align-items: stretch; gap: 8px; margin-top: 8px; }
 /* 发送按钮在这一行的最右 不挤上方的输入框 */

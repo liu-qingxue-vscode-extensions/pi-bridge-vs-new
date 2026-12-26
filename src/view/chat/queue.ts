@@ -153,7 +153,9 @@ export class ChatQueue {
                       .map((x) => x.text)
                       .join("\n")
                 : "";
-            if (this.deps.pi.isStarted()) {
+            // 本地 items 为空说明 pi 队列里没有排队项：跳过 clear_queue 往返，
+            // 让“答完立刻中断”的 abort 尽快送到 pi（避免模型先跑起来）。
+            if (this.items.length > 0 && this.deps.pi.isStarted()) {
                 this.mutationDepth++;
                 try {
                     const r = await this.deps.pi.send({ type: "clear_queue" });

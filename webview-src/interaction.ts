@@ -59,7 +59,7 @@ const handlers: Handlers = {
         }
 
         // 串行:真的发 (不回它,扩展就不发下一题 )
-        post({ kind: "uiResponse", id, ...r });
+        post({ kind: "uiResponse", id, ...r, ...(state.interruptAfter ? { interruptAfter: true } : {}) });
 
         // 立刻移入历史 (不等宿主的 sync 否则中间会闪 )
         const i = state.queue.findIndex((q) => q.id === id);
@@ -83,10 +83,13 @@ const handlers: Handlers = {
     /** 答卷模式:一次性把 N 个答案全发 */
     submitAll(): void {
         state.submitted = true;
-        for (const q of state.queue) {
-            const r = state.answers.get(q.id);
-            if (r) post({ kind: "uiResponse", id: q.id, ...r });
-        }
+        const ready = state.queue
+            .map((q) => ({ q, r: state.answers.get(q.id) }))
+            .filter((x): x is { q: UiReq; r: UiRes } => x.r !== undefined);
+        ready.forEach((x, i) => {
+            const flag = state.interruptAfter && i === ready.length - 1 ? { interruptAfter: true } : {};
+            post({ kind: "uiResponse", id: x.q.id, ...x.r, ...flag });
+        });
         redraw();
     },
 };

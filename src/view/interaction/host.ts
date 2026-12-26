@@ -32,6 +32,8 @@ export class InteractionHost {
     private readonly panel: InteractionPanel;
     /** 本地任务(命令参数收集)的答复分流器: 返回 true = 已被消费 */
     private localReplyHandler: ((id: string, res: UiRes) => boolean) | null = null;
+    /** 交互页“本轮交互提交后立即中断”回调（main 接到 ChatHost 的延迟中断登记） */
+    private interruptAfterHandler: (() => void | Promise<void>) | null = null;
 
     constructor(
         extensionUri: vscode.Uri,
@@ -46,7 +48,16 @@ export class InteractionHost {
             (id, res, from) => this.reply(id, res, from),
             () => this.pushHint(),
             onClosed,
+            () => {
+                if (this.interruptAfterHandler) return this.interruptAfterHandler();
+                log.warn("交互页请求本轮后中断，但 interruptAfterHandler 尚未注册");
+            },
         );
+    }
+
+    /** 注册交互页“本轮交互提交后立即中断”的延迟中断登记回调 */
+    setInterruptAfterHandler(handler: () => void | Promise<void>): void {
+        this.interruptAfterHandler = handler;
     }
 
     /** 点聊天中断时取消所有未答交互请求（不等扩展继续阻塞） */

@@ -97,6 +97,54 @@ test("agent 工作中发消息 → 走 prompt+streamingBehavior=steer（队列�
     );
 });
 
+test("armAbortAfterTurn: 先把插话队列清空回填，等工具结束后再 abort", async () => {
+    const { host, emit, commands, posted } = setup();
+    emit({ type: "agent_start" });
+    await host.handle({ kind: "prompt", text: "先别改这个" } as never);
+    host.onPiEvent({ type: "tool_execution_start", toolCallId: "c1", toolName: "bash", args: {} } as never);
+    await host.armAbortAfterTurn();
+    assert.deepEqual(
+        commands.map((c) => c.type),
+        ["prompt", "clear_queue"],
+        "登记阶段应先清队列，还不能 abort",
+    );
+    const back = posted.filter((p) => p.kind === "insertToInput").at(-1);
+    assert.deepEqual(back?.payload, { text: "先别改这个" }, "用户插话要回填输入区");
+
+    host.onPiEvent({
+        type: "tool_execution_end",
+        toolCallId: "c1",
+        toolName: "bash",
+        result: {},
+        isError: false,
+    } as never);
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(
+        commands.map((c) => c.type),
+        ["prompt", "clear_queue", "abort"],
+        "工具结束后才 abort，且队列已空不再 clear_queue",
+    );
+});
+
+test("abortNow: 清空队列并把用户插话回填输入区，再发 abort", async () => {
+    const { host, emit, commands, posted } = setup();
+    emit({ type: "agent_start" });
+    await host.handle({ kind: "prompt", text: "先别改这个" } as never);
+    await host.abortNow();
+    assert.deepEqual(
+        commands.map((c) => c.type),
+        ["prompt", "clear_queue", "abort"],
+    );
+    const back = posted.filter((p) => p.kind === "insertToInput").at(-1);
+    assert.deepEqual(back?.payload, { text: "先别改这个" });
+});
+
+test("abortNow: 没有排队项时直接 abort，不绕 clear_queue", async () => {
+    const { host, commands } = setup();
+    await host.abortNow();
+    assert.deepEqual(commands.map((c) => c.type), ["abort"]);
+});
+
 test("agent 工作中插扩展命令 → prompt+streamingBehavior，命令立即执行且不留假排队项", async () => {
     const { host, emit, commands, posted } = setup();
     emit({ type: "agent_start" });
