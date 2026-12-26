@@ -94,6 +94,11 @@
         "command": "pi-bridge.tourStop",
         "title": "停止播放剧本",
         "category": "pi-bridge"
+      },
+      {
+        "command": "pi-bridge.insertSelectionToInput",
+        "title": "注入到输入框",
+        "category": "pi-bridge"
       }
     ],
     "viewsContainers": {
@@ -786,8 +791,27 @@
           "when": "commentController == pi-bridge-proposal && commentThread == pi-bridge-proposal-ready",
           "group": "inline@3"
         }
+      ],
+      "editor/context": [
+        {
+          "submenu": "pi-bridge.editorContext",
+          "when": "editorTextFocus",
+          "group": "9_cutcopypaste@10"
+        }
+      ],
+      "pi-bridge.editorContext": [
+        {
+          "command": "pi-bridge.insertSelectionToInput",
+          "group": "1_pi@1"
+        }
       ]
-    }
+    },
+    "submenus": [
+      {
+        "id": "pi-bridge.editorContext",
+        "label": "pi-bridge-vs"
+      }
+    ]
   },
   "activationEvents": [],
   "scripts": {

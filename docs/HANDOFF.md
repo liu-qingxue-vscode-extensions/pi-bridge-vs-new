@@ -3,10 +3,10 @@
 > 项目: `pi-bridge-vs-new`（把 pi 包装成 VS Code 扩展的重写版）
 > 旧仓: `/home/liuqingxue/Projects/pi-bridge-vs`（只当“要做哪些事”的参考，不照抄结构）
 > 功能清单: `docs/PORTING.md`；架构: `docs/ARCHITECTURE.md`
-> 当前提交: `178dfa6 0.0.38`（结构清理：删除旧 walkthrough / 合并 resolveSessionRoot / 拆 tour、main、ChatHost、SessionReplay）
-> 待提交: `0.0.39`（输入框滚动边界修复 + 交互页“本轮交互提交后立即中断”可选勾选框与延迟中断时序）
-> 前序提交: `f000dc3 0.0.37`（估算缓存数据库分层重构）、`168555d 0.0.36`（设置损坏锁定 + 启动参数扩展归一化 + 插话命令改走 prompt）、`c235a96 0.0.35`、`62a519b 0.0.34`、`6920373 0.0.33`
-> 工作区有未提交改动（0.0.39；197 单测通过；**不自动 pack**，用户自己 F5/明确要求时再 pack；pack 后需完全退出 codium 重开）
+> 当前提交: `238f333 0.0.39`（输入框滚动边界修复 + 交互页提交后延迟中断）
+> 待提交: `0.0.40`（编辑器右键「pi-bridge-vs → 注入到输入框」）
+> 前序提交: `178dfa6 0.0.38`（结构清理）、`f000dc3 0.0.37`（估算缓存数据库分层重构）、`168555d 0.0.36`、`c235a96 0.0.35`、`62a519b 0.0.34`、`6920373 0.0.33`
+> 工作区有未提交改动（0.0.40；199 项测试：本地模型不可达时 1 项跳过；**不自动 pack**，用户自己 F5/明确要求时再 pack；pack 后需完全退出 codium 重开）
 > 另一独立审核扩展: `/home/liuqingxue/Projects/pi-audit`（软链 `~/.pi/agent/extensions/pi-audit`）；旧 `my_pi_plugin` 已移到 `~/.pi/agent/extensions/.disabled/my_pi_plugin`
 > 用户编辑器是 **codium**；装完必须**完全退出重开**，不能只 reload
 > 外部插件: `/home/liuqingxue/Projects/pi-tool-detail`（包 `pi-tool-detail` 2.0.0，工具名 `tool_detail_get`；提交 `6fafeaa`，已软链到 `~/.pi/agent/extensions/pi-tool-detail`）
@@ -99,7 +99,7 @@ webview-src/
 scripts/
   f5.mjs                 10 步 compile（含 mermaid-entry → dist/webview/mermaid.js 必须保留）
   test/run.mjs           node:test + esbuild + vscode-stub
-  test/token-estimate.test.ts / estimate-store.test.ts / chat-state / format-backend / settings / replay / session-* 等（197）
+  test/token-estimate.test.ts / estimate-store.test.ts / chat-state / format-backend / settings / replay / session-* 等（199）
 ```
 
 ---
@@ -366,7 +366,22 @@ scripts/
   - 交互页底部新增默认不勾选、不持久化的 checkbox；未勾选行为不变。
   - 勾选后最后一个答案的 `uiResponse` 带 `interruptAfter: true`；宿主在把答复交给 pi **之前**先执行 `clear_queue` 并把用户插话回填输入区，再登记 `AfterTurnAbort`。
   - 中断时机：有活动工具时等全部 `tool_execution_end` 完成；无工具时等本轮 `turn_end`；若 `agent_settled` 先到则取消（本轮自然结束）。随后 `ChatHost.abortNow()` 再走统一中断（队列为空跳过 `clear_queue` 往返，尽快发 pi abort）。
-  - 覆盖测试：`scripts/test/after-turn-abort.test.ts`（单/并行工具、turn_end、settled 取消、空闲忽略）、`chat-host.test.ts`（先清队列回填、工具结束后才 abort）；总 197 项通过。
+  - 覆盖测试：`scripts/test/after-turn-abort.test.ts`（单/并行工具、turn_end、settled 取消、空闲忽略）、`chat-host.test.ts`（先清队列回填、工具结束后才 abort）。
+
+### 3.15 编辑器右键注入选中行（0.0.40）
+
+- `package.json`：新增 `pi-bridge.insertSelectionToInput` 命令、`pi-bridge.editorContext` 子菜单（label = `pi-bridge-vs`）；`editor/context` 中注册子菜单（`editorTextFocus`，`9_cutcopypaste@10`），子菜单内一项「注入到输入框」。
+- `src/view/editor-snippet.ts`：纯格式化 `formatEditorSnippet` —— 输出 `` `相对路径` 第 N 行：`` / `` `相对路径` 第 N-M 行：`` + Markdown 代码块；内容含反引号时自动加长围栏；`plaintext` 不带语言标记。
+- `src/view/editor-context.ts`：`buildEditorSnippet` 取活动编辑器 primary selection；无选区取当前行；多行选区按整行，选到下一行行首自动收掉空尾；路径用 `workspace.asRelativePath(..., false)`，未命名文档用 `fileName`。
+- `src/view/chat/index.ts`：新增 `Chat.insertToInput(text)`，webview 未 ready 时暂存并在 ready 后补发，避免右键注入丢失。
+- `src/app/wire-commands.ts`：注册命令，取活动编辑器生成片段并注入聊天输入框（自动聚焦）。
+- 测试：`scripts/test/editor-context.test.ts` 覆盖单行/多行/路径/语言/反引号围栏/plaintext。
+
+### 3.16 Markdown 渲染与高亮（调研结论）
+
+- **聊天面板结构渲染**：`webview-src/TS/chat/marked-setup.ts` + `markdown.ts`（marked 自定义 renderer、代码块外框/语言标签/复制、Mermaid、KaTeX、HTML 白名单、流式块切分）；结构行为可在这里改。
+- **聊天面板语法高亮**：`webview-src/TS/chat/highlight.ts` 用 Shiki；主题由 `src/pi/theme-loader.ts` 读取当前 VS Code 主题并随 `theme` 消息下发（兜底 dark-plus/light-plus），所以高亮颜色目前自动跟随 VS Code 主题，没有独立设置；需要时可加独立代码主题/颜色覆盖。
+- **终端 pi TUI**：Markdown 渲染/语法高亮是 pi 原生（不是本扩展）；颜色来自 pi 主题的 `syntax*` / `md*` token，默认 `system` 主题从终端 ANSI 颜色推导；可通过 `/settings` 或 pi settings 的 `theme`、自定义 `<agent-dir>/themes/*.json` 调整。
 
 ---
 
@@ -388,7 +403,7 @@ scripts/
 ## 5. 测试 / 验证
 
 - `npm run compile`（10 步，**mermaid 入口在 `scripts/f5/build-webview-ts.mjs` 中必须启用**，产出 `dist/webview/mermaid.js`）
-- `npm test`（197 通过；node:sqlite 会打 ExperimentalWarning，正常）
+- `npm test`（199 项：本地模型不可达时 1 项跳过；node:sqlite 会打 ExperimentalWarning，正常）
 - **不自动 `npm run pack`**：用户自己 F5 编译测试；只有他明确要求时才 pack（pack 后需完全退出 codium 重开）
 - `npm run test:e2e:proposal`（真实 pi，vs_pause 包装 vs_propose）
 - `docs/HANDOFF.md` 需要持续更新；打包只跑 `npm run pack`（用户明确要求时）

@@ -32,6 +32,8 @@ export class Chat implements vscode.WebviewViewProvider, vscode.Disposable {
     /** webview 是否已经握手 ready（没 ready 时 post 会丢，需要 pendingFocus 补发） */
     private webviewReady = false;
     private pendingFocus = false;
+    /** webview 未 ready 时暂存的 insertToInput 文本（ready 后补发） */
+    private pendingInsert: string | null = null;
     private readonly styleSub: vscode.Disposable;
 
     /** 前端消息的出口(由上层注入; 未注入时只记 debug 日志) */
@@ -90,6 +92,11 @@ export class Chat implements vscode.WebviewViewProvider, vscode.Disposable {
                     // 首屏数据的其余部分(快照等)由上层注入的 onReady 决定
                     this.onReady?.();
                     this.webviewReady = true;
+                    if (this.pendingInsert !== null) {
+                        const text = this.pendingInsert;
+                        this.pendingInsert = null;
+                        this.post("insertToInput", { text });
+                    }
                     if (this.pendingFocus) {
                         this.pendingFocus = false;
                         this.post("focusInput", null);
@@ -145,6 +152,25 @@ export class Chat implements vscode.WebviewViewProvider, vscode.Disposable {
         if (this.webviewReady) {
             this.post("focusInput", null);
         } else {
+            this.pendingFocus = true;
+        }
+    }
+
+    /** 向聊天输入框追加一段文本，并聚焦输入框（webview 未 ready 时暂存，ready 后补发） */
+    insertToInput(text: string): void {
+        if (!text) return;
+        if (!this.view) {
+            this.pendingInsert = this.pendingInsert ? `${this.pendingInsert}\n${text}` : text;
+            this.pendingFocus = true;
+            void vscode.commands.executeCommand(`${this.chatViewId}.focus`);
+            return;
+        }
+        this.view.show?.(true);
+        if (this.webviewReady) {
+            this.post("insertToInput", { text });
+            this.post("focusInput", null);
+        } else {
+            this.pendingInsert = this.pendingInsert ? `${this.pendingInsert}\n${text}` : text;
             this.pendingFocus = true;
         }
     }

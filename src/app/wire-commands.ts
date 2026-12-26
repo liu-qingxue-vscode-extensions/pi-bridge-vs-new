@@ -10,6 +10,7 @@ import type { TourPlayer } from "../view/tour/player.js";
 import type { PanelSwitch } from "../view/panel-switch.js";
 import type { SkillsActions } from "../view/skills/actions.js";
 import type { ToursActions } from "../view/tours/actions.js";
+import { buildEditorSnippet } from "../view/editor-context.js";
 
 /** 评论卡片里的 command URI 参数是 { id } 对象；运行时校验后取字符串 */
 function commandProposalId(arg: unknown): string | undefined {
@@ -52,6 +53,14 @@ export function wireCommands(deps: CommandWiringDeps): vscode.Disposable[] {
         }),
         vscode.commands.registerCommand("pi-bridge.focusInput", () => {
             chat.focusInput();
+        }),
+        vscode.commands.registerCommand("pi-bridge.insertSelectionToInput", () => {
+            const editor = vscode.window.activeTextEditor;
+            if (!editor) {
+                void vscode.window.showWarningMessage("没有活动的编辑器");
+                return;
+            }
+            chat.insertToInput(buildEditorSnippet(editor));
         }),
         vscode.commands.registerCommand("pi-bridge.showDebug", () => {
             // 只打开面板(显示已缓冲的事件)；绝不在这里启动 pi
