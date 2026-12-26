@@ -41,7 +41,73 @@ import { PiPipeError } from "./pipe-error.js";
 import { WaiterTable } from "./waiter-table.js";
 import { currentInPiGate } from "./in-pi-gate.js";
 
-/** 构建 pi 启动参数(pure, 可单测): --mode rpc + 可选 --session + 用户额外参数 */
+/**
+ * 从用户额外参数里抽出扩展声明（-e / --extension），并兼容：
+ *   · ["-e", "/path"] / ["--extension", "/path"]
+ *   · ["--extension=/path"] / ["-e=/path"]
+ *   · ["-e /path"]（设置面板列表里把整段写成一个字符串的情况）
+ * `--` 之后的参数是位置参数，原样保留、不解析。
+ */
+function extractExtensionArgs(extraArgs: readonly string[]): {
+    paths: string[];
+    rest: string[];
+} {
+    const paths: string[] = [];
+    const rest: string[] = [];
+    let afterDoubleDash = false;
+    const addPath = (p: string): void => {
+        const v = p.trim();
+        if (v && !paths.includes(v)) paths.push(v);
+    };
+    for (let i = 0; i < extraArgs.length; i++) {
+        const raw = extraArgs[i];
+        if (afterDoubleDash) {
+            rest.push(raw);
+            continue;
+        }
+        if (raw === "--") {
+            afterDoubleDash = true;
+            rest.push(raw);
+            continue;
+        }
+        if (raw === "-e" || raw === "--extension") {
+            const next = extraArgs[i + 1];
+            if (next !== undefined) {
+                addPath(next);
+                i++;
+            } else {
+                rest.push(raw); // 缺值保留给 pi 报错，不静默吞
+            }
+            continue;
+        }
+        if (raw.startsWith("--extension=")) {
+            addPath(raw.slice("--extension=".length));
+            continue;
+        }
+        if (raw.startsWith("-e=")) {
+            addPath(raw.slice("-e=".length));
+            continue;
+        }
+        if (raw.startsWith("--extension ") || raw.startsWith("-e ")) {
+            const space = raw.indexOf(" ");
+            addPath(raw.slice(space + 1));
+            continue;
+        }
+        rest.push(raw);
+    }
+    return { paths, rest };
+}
+
+/**
+ * 构建 pi 启动参数(pure, 可单测):
+ *   --mode rpc + 可选 --session + 合并后的扩展参数 + 用户其余额外参数
+ *
+ * [为什么统一抽扩展参数]
+ *   内部 in-pi 注入会带一个 -e；用户可能又在 launchArgs 里用 -e/--extension 加本地扩展。
+ *   pi 的 --extension 本身是「可重复」的，单个 -e 只能接一个路径；
+ *   这里把所有扩展声明汇总去重后按固定形态输出 `-e <path>` 序列（内部扩展在前），
+ *   同时兼容用户在设置列表里把 "-e /path" 写成单个字符串、或用 --extension= 形式。
+ */
 export function buildPiBootArgs(
     extraArgs: readonly string[],
     bootSession: string | null,
@@ -49,8 +115,14 @@ export function buildPiBootArgs(
 ): string[] {
     const args = ["--mode", "rpc"];
     if (bootSession) args.push("--session", bootSession);
-    if (extensionPath) args.push("-e", extensionPath);
-    args.push(...extraArgs);
+    const { paths, rest } = extractExtensionArgs(extraArgs);
+    const extensions: string[] = [];
+    if (extensionPath) extensions.push(extensionPath);
+    for (const p of paths) {
+        if (!extensions.includes(p)) extensions.push(p);
+    }
+    for (const p of extensions) args.push("-e", p);
+    args.push(...rest);
     return args;
 }
 

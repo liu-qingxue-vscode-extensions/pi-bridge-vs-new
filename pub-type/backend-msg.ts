@@ -83,6 +83,9 @@ export type PiSettingMessage =
         kind: "settings", payload: {
             path: string;
             groups: { title: string; items: PiSettingFieldView[] }[];
+            /** settings.json 解析失败时锁定整个设置面板，禁止保存 */
+            locked: boolean;
+            lockReason: string | null;
         }
     } | {
         /** 只改了 VS Code 设置时的轻量回执（不整页重载） */

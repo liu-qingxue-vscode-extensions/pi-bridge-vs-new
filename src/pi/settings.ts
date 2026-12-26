@@ -37,19 +37,75 @@ export function settingsPath(): string {
 /** pi 的 settings 是一大坨自由字段 我们不做严格建模 (免得 pi 加字段就崩 )*/
 export type PiSettings = Record<string, unknown>;
 
-/** 读一次(每次从磁盘读 简单且永远最新 文件不大 )*/
-export function readSettings(): PiSettings {
+/** settings.json 的读取状态：坏文件必须和"不存在"区分开，坏文件禁止写入 */
+export type SettingsReadState =
+    | { status: "ok"; data: PiSettings; error: null }
+    | { status: "missing"; data: PiSettings; error: null }
+    | { status: "invalid"; data: PiSettings; error: string };
+
+/** 现读磁盘并判定是否可安全解析(每次重读 文件很小) */
+export function readSettingsState(): SettingsReadState {
+    const file = settingsPath();
+    let raw: string;
     try {
-        const raw = fs.readFileSync(settingsPath(), "utf8");
-        const obj = JSON.parse(raw) as unknown;
-        if (obj && typeof obj === "object" && !Array.isArray(obj)) return obj as PiSettings;
-        log.warn(`settings.json 不是一个对象(忽略)`);
-        return {};
+        raw = fs.readFileSync(file, "utf8");
     } catch (err) {
         const e = err as NodeJS.ErrnoException;
-        if (e.code !== "ENOENT") log.warn(`读 settings.json 失败: ${e.message}`);
+        if (e.code === "ENOENT") return { status: "missing", data: {}, error: null };
+        return { status: "invalid", data: {}, error: `读取失败:${e.message}` };
+    }
+    let obj: unknown;
+    try {
+        obj = JSON.parse(raw) as unknown;
+    } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        return { status: "invalid", data: {}, error: `JSON 解析失败:${msg}` };
+    }
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
+        return { status: "invalid", data: {}, error: "根节点不是一个对象" };
+    }
+    return { status: "ok", data: obj as PiSettings, error: null };
+}
+
+/** 读一次(每次从磁盘读 简单且永远最新 文件不大；坏文件只读场景返回空对象) */
+export function readSettings(): PiSettings {
+    const state = readSettingsState();
+    if (state.status === "invalid") {
+        log.warn(`settings.json 不可用(忽略): ${state.error}`);
         return {};
     }
+    return state.data;
+}
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+    return !!v && typeof v === "object" && !Array.isArray(v);
+}
+
+/**
+ * 按补丁逐字段深合并：
+ *   · 只改补丁里出现的字段，未提及的字段(含嵌套对象里的兄弟字段)原样保留
+ *   · 值为 undefined 表示删除该字段
+ *   · 数组整体替换，不做拼接
+ */
+function mergeSettingsPatch(target: PiSettings, patch: PiSettings): PiSettings {
+    const next: PiSettings = { ...target };
+    for (const [key, value] of Object.entries(patch)) {
+        if (value === undefined) {
+            delete next[key];
+            continue;
+        }
+        const cur = next[key];
+        if (isPlainObject(value)) {
+            const merged = mergeSettingsPatch(isPlainObject(cur) ? cur : {}, value);
+            if (Object.keys(merged).length === 0) delete next[key];
+            else next[key] = merged;
+        } else if (Array.isArray(value)) {
+            next[key] = [...value];
+        } else {
+            next[key] = value;
+        }
+    }
+    return next;
 }
 
 /**
@@ -61,11 +117,19 @@ export function readSettings(): PiSettings {
  * [为什么必须"现读现改"?]
  *   如果拿[启动时读的快照]去写 → 会把期间 pi 写的字段[抹掉]
  *   (比如 pi 更新了 lastChangelogVersion 我们一写就没了 )
+ *
+ * [坏文件保护]
+ *   settings.json 存在但解析失败/根不是对象时 ⇒ 直接拒绝写入，绝不拿空对象覆盖。
  */
 export function patchSettings(patch: PiSettings): PiSettings {
     const file = settingsPath();
-    const current = readSettings();
-    const next: PiSettings = { ...current, ...patch };
+    const state = readSettingsState();
+    if (state.status === "invalid") {
+        const msg = `settings.json 已损坏，已锁定不写入（${state.error}）`;
+        log.warn(`${msg}: ${file}`);
+        throw new Error(msg);
+    }
+    const next = mergeSettingsPatch(state.data, patch);
     const tmp = `${file}.pi-bridge.tmp`;
     try {
         // B43:不创建目录!(原来这里是 mkdirSync recursive )

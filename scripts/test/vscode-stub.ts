@@ -33,6 +33,7 @@ export function getConfig(section: string, key: string): unknown {
 /** 记录弹窗消息(测试断言用) */
 const infoMessages: string[] = [];
 const warnMessages: unknown[][] = [];
+const errorMessages: string[] = [];
 
 export function getInfoMessages(): string[] {
     return infoMessages;
@@ -42,9 +43,14 @@ export function getWarnMessages(): unknown[][] {
     return warnMessages;
 }
 
+export function getErrorMessages(): string[] {
+    return errorMessages;
+}
+
 export function clearMessages(): void {
     infoMessages.length = 0;
     warnMessages.length = 0;
+    errorMessages.length = 0;
 }
 
 /** showWarningMessage 的返回值(模拟用户在 modal 里点了什么) */
@@ -201,6 +207,11 @@ export const window = {
     showInformationMessage: async (...args: unknown[]): Promise<undefined> => {
         const first = args[0];
         if (typeof first === "string") infoMessages.push(first);
+        return undefined;
+    },
+    showErrorMessage: async (...args: unknown[]): Promise<undefined> => {
+        const first = args[0];
+        if (typeof first === "string") errorMessages.push(first);
         return undefined;
     },
     showInputBox: async (): Promise<string | undefined> => inputAnswer,

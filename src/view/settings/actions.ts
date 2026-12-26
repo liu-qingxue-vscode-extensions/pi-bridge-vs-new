@@ -18,7 +18,7 @@
  *     那是隐式的 现在显式了 )
  */
 import * as vscode from "vscode";
-import { patchSettings } from "../../pi/settings.js";
+import { patchSettings, readSettingsState } from "../../pi/settings.js";
 import { setByPath } from "../../pi/settings-schema.js";
 import { removeAuth as removeAuthEntry, setApiKey } from "../../pi/auth.js";
 import { readModelCatalog } from "../../pi/model-catalog.js";
@@ -69,6 +69,11 @@ export function createSettingsActions(deps: SettingsActionsDeps): SettingsAction
      */
     const save = async (values: Record<string, unknown>): Promise<void> => {
         try {
+            // settings.json 已损坏时整个面板锁定：不写 pi 字段也不写 VS Code 字段
+            const state = readSettingsState();
+            if (state.status === "invalid") {
+                throw new Error(`settings.json 已损坏，已锁定不写入（${state.error}）`);
+            }
             const patch: Record<string, unknown> = {};
             const savedKeys: string[] = [];
             let hasPiKeys = false;

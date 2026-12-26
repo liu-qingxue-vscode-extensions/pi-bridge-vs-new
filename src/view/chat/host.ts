@@ -179,18 +179,37 @@ export class ChatHost {
         return raw === "follow_up" ? "follow_up" : "steer";
     }
 
-    /** 发送排队消息：steer = 当前轮次后立刻插话；follow_up = 整个任务结束后再插 */
-    private async sendQueued(mode: InsertMode, message: string): Promise<boolean> {
+    /**
+     * 发送排队消息（统一走 prompt + streamingBehavior，不用 steer/follow_up RPC）：
+     *   · steer      → 当前轮次后立刻插话
+     *   · follow_up  → 整个任务结束后再插
+     *   · 扩展命令（/mode、/audit 等）在 pi 中只有 prompt 才会识别并立即执行；
+     *     steer/follow_up 明确拒绝扩展命令（以前插命令完全没效果的原因）。
+     *   · 返回 disposition：queued=真的进队列；handled=命令被扩展直接消费；
+     *     started=发送瞬间已经空闲并启动。
+     */
+    private async sendQueued(
+        mode: InsertMode,
+        message: string,
+    ): Promise<{ ok: boolean; disposition: "queued" | "handled" | "started" | "unknown" }> {
         try {
-            const r =
-                mode === "steer"
-                    ? await this.deps.pi.send({ type: "steer", message })
-                    : await this.deps.pi.send({ type: "follow_up", message });
-            if (!r.success) log.warn(`${mode} 未成功: ${r.error}`);
-            return r.success;
+            const streamingBehavior = mode === "follow_up" ? "followUp" : "steer";
+            const r = await this.deps.pi.send({ type: "prompt", message, streamingBehavior });
+            if (!r.success) {
+                log.warn(`${mode} 未成功: ${r.error}`);
+                return { ok: false, disposition: "unknown" };
+            }
+            let disposition: "queued" | "handled" | "started" | "unknown" = "unknown";
+            if (r.command === "prompt") {
+                const d = r.data;
+                if (d.disposition === "queued" || d.disposition === "handled" || d.disposition === "started") {
+                    disposition = d.disposition;
+                }
+            }
+            return { ok: true, disposition };
         } catch (err) {
             log.warn(`${mode} 异常: ${errText(err)}`);
-            return false;
+            return { ok: false, disposition: "unknown" };
         }
     }
 
@@ -218,21 +237,28 @@ export class ChatHost {
         this.pushQueueState();
     }
 
-    /** 排队一条消息（用户插话每条独立；命令也各自排队，前端再把命令合并成一个项目渲染） */
+    /**
+     * 排队一条消息：
+     *   · 普通文本 → 进 pi 队列并记入 queueItems；
+     *   · 扩展命令（/mode 等）→ pi 立即执行（disposition=handled），
+     *     不进入队列、不生成队列项目，避免出现永远不消失的假排队项。
+     */
     private async enqueueText(text: string, source: "user" | "external"): Promise<void> {
         const mode = this.defaultInsertMode();
         this.queueMutationDepth++;
-        let ok = false;
+        let result: Awaited<ReturnType<ChatHost["sendQueued"]>> = { ok: false, disposition: "unknown" };
         try {
-            ok = await this.sendQueued(mode, text);
+            result = await this.sendQueued(mode, text);
         } finally {
             this.queueMutationDepth--;
         }
-        if (!ok) {
+        if (!result.ok) {
             if (source === "user") this.deps.post("insertToInput", { text });
             else log.warn(`外部命令排队失败: ${text.slice(0, 60)}`);
             return;
         }
+        // 命令被扩展消费 / 已经启动新轮次：都不属于排队项
+        if (result.disposition === "handled" || result.disposition === "started") return;
         this.queueItems.push({ id: ++this.nextQueueId, text, mode, source });
         this.pushQueueState();
     }
@@ -248,7 +274,10 @@ export class ChatHost {
             const cleared = await this.deps.pi.send({ type: "clear_queue" });
             if (!cleared.success || cleared.command !== "clear_queue") return;
             item.mode = target;
-            for (const e of this.queueItems) await this.sendQueued(e.mode, e.text);
+            for (const e of this.queueItems) {
+                const r = await this.sendQueued(e.mode, e.text);
+                if (!r.ok) log.warn(`切换插话方式重发失败: ${e.text.slice(0, 60)}`);
+            }
         } catch (err) {
             log.warn(`切换插话方式异常: ${errText(err)}`);
         } finally {

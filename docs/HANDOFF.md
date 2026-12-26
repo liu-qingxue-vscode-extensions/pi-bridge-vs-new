@@ -3,10 +3,11 @@
 > 项目: `pi-bridge-vs-new`（把 pi 包装成 VS Code 扩展的重写版）
 > 旧仓: `/home/liuqingxue/Projects/pi-bridge-vs`（只当“要做哪些事”的参考，不照抄结构）
 > 功能清单: `docs/PORTING.md`；架构: `docs/ARCHITECTURE.md`
-> 当前提交: `85976e6 0.0.32`（顶栏 pi 状态 + 状态事实归约系统 + 顶栏比例布局 + 电池占位 + 交互中断优先取消）
-> 待提交: `0.0.33`（悬停收起修复 + 正文 MD 代码块字号配置 + CWD 无工作区用 ~ 兜底）
-> 前序提交: `7895910 0.0.31`（统一收缩/悬停 + 收缩与悬停分类）、`0bd08c7 0.0.30`（in-pi 锁 + 状态板优先级/拖拽 + 下拉板高度记忆/锁定 + 调试日志收敛）、`84be0b8 0.0.29`、`3466776 0.0.28`、`d4c1080 0.0.27`
-> 工作区有未提交改动（重点见 3.10；169 单测通过；**不自动 pack**，用户自己 F5/明确要求时再 pack；pack 后需完全退出 codium 重开）
+> 当前提交: `62a519b 0.0.34`（讲解剧本：AI 工具 + Git 重定位 + 剧本面板 + 工具输出长行限制）
+> 待提交: `0.0.35`（pi-tool-picker 工具勾选表单 + custom 气泡默认折叠；重点见 3.11）
+> 前序提交: `6920373 0.0.33`（悬停收起修复 + MD 代码块字号 + CWD 兜底）、`85976e6 0.0.32`、`7895910 0.0.31`、`0bd08c7 0.0.30`、`84be0b8 0.0.29`、`3466776 0.0.28`、`d4c1080 0.0.27`
+> 工作区有未提交改动（0.0.35；184 单测通过；**不自动 pack**，用户自己 F5/明确要求时再 pack；pack 后需完全退出 codium 重开）
+> 另一独立审核扩展: `/home/liuqingxue/Projects/pi-audit`（软链 `~/.pi/agent/extensions/pi-audit`）；旧 `my_pi_plugin` 已移到 `~/.pi/agent/extensions/.disabled/my_pi_plugin`
 > 用户编辑器是 **codium**；装完必须**完全退出重开**，不能只 reload
 > 外部插件: `/home/liuqingxue/Projects/pi-tool-detail`（包 `pi-tool-detail` 2.0.0，工具名 `tool_detail_get`；提交 `6fafeaa`，已软链到 `~/.pi/agent/extensions/pi-tool-detail`）
 
@@ -262,6 +263,59 @@ scripts/
   - 悬停逻辑已按上面修复；如果后续还要调延迟/阈值可继续改 `hover-expand.ts` 常量。
   - 轻量提示：`Token 总结` 大数字排查时注意「本轮」= input+cacheWrite+output（不含 cacheRead）；工具输出很大会让下一次 input 变大（例如一次 39k 字符 bash 输出使下一轮 input 12995），不是累计前面的轮次。
 
+### 3.11 0.0.34～0.0.35（讲解剧本 / tool-picker / custom 折叠）
+
+- **讲解剧本（0.0.34，已提交 62a519b）**
+  - 数据文件：`~/.pi/agent/tours/<项目名>-<路径哈希8位>/<tourId>.json`；不再放项目内 `.pi-tours`，不污染工作区，**不再创建隐藏 ref**。
+  - 每帧独立绑定：`{ commit, file, line, endLine?, note, broken?, brokenReason? }`；整个 Tour 无全局 commit。
+  - 创建（`vs_tour_create`）：AI 只给 `file/line/endLine?/note`，不传代码内容；要求工作区干净，按 HEAD 校验行号并给每帧绑定 HEAD commit。
+  - 消费/播放：`src/bridge/tour-trace.ts` 用 `git diff --relative --no-color --no-ext-diff -U0 -M <commit> -- .` 对比旧 commit 与当前工作区：
+    - 无改动覆盖目标行 → 按 hunk 位移算新行号；
+    - 文件改名 → `-M` rename 探测新路径；
+    - 目标行被改/删 → 先拿旧 commit 原始代码块在当前文件精确搜索（移动场景），找不到判 `broken`；
+    - 工作区干净时 `refreshFrame` 回写新位置 + commit=当前 HEAD 并清 broken；工作区脏时只推导不落盘；
+    - 播放器 `src/view/tour/player.ts` 打开**真实文件**、高亮范围、挂评论线程；坏帧自动跳过并警告；提前探测下一帧失效并提示；评论正文去掉了路径/提交提示行和作者名（author=""，controller 标签「剧本」）。
+  - AI 工具 5 个：`vs_tour_list`（列表/outline/单帧完整 note）、`vs_tour_create`、`vs_tour_edit`（增量 ops：set_title / patch_step / replace_step / insert / append / delete / move；只改 note/标题/顺序/删除不需干净；改 file/line/endLine 或新增帧需干净并绑定 HEAD）、`vs_tour_play`（`vs-tour-play` entry）、`vs_tour_delete`。
+  - 第四互斥面板「Pi 剧本」：`src/view/tours/*`、`webview-src/tours.{html,css,ts}`、`panel-switch` 加 `"tours"`、聊天按钮 `#btn-tours`、命令 `pi-bridge.showTours`；展示当前项目剧本/帧大纲/失效标记；卡片头部和分隔线可点击折叠；帧悬停显示 path:line-range + 锚点短哈希 + 提交说明（截断 40 字）；支持点击帧播放、播放/删除（模态确认）/刷新；面板顶部显示存储目录。
+  - 工具输出长行限制：`webview-src/TS/chat/term-lines.ts` 新增 `wrapToolOutputLine / wrapToolOutputAnsi`，单行最多 400 字符（含 ...），超出显示 `...` 后换行继续，保留 ANSI 样式；`tool.ts` 的 bash/通用文本输出和 `pi-audit/src/ui.ts` 审核弹窗文本已接入。
+  - 测试：`scripts/test/tour.test.ts`（8 项）覆盖绑定/无隐藏 ref、脏拒绝、行号位移、改删失效+修复、rename、脏工作区不回写、增量编辑、删除；总 180 项通过。
+
+- **pi-tool-picker 工具勾选表单（0.0.35）**
+  - 协议：RPC 的 `editor` 请求 title === `"pi-tool-picker"` 或 prefill 以 `@@pi-tool-picker@@` 开头，第二行起 JSON `{version,multiSelect,title,tools:[{name,description,enabled}]}`；回复 `value` 为每行一个工具名，取消 `cancelled:true`。
+  - 新增 `src/bridge/tool-picker.ts`（`parseToolPicker / defaultToolNames / selectedToolNames`）+ `scripts/test/tool-picker.test.ts`（3 项）；解析失败/空工具退回普通 editor。
+  - `src/view/interaction/host.ts` 识别后转成 `UiReq.toolPicker`（标题用载荷 title）；前端 `controls.ts` 渲染 checkbox/radio 表单、全选/全不选、已选数量；工具描述改为行 `title` 悬停显示（去掉行内描述高度）；提交返回选中工具名按原列表顺序换行拼接。
+  - 工具行着色：系统内置（read/bash/powershell/edit/write/grep/find/ls）蓝色底，注入工具（vs_* / tool_detail_get）绿色底，其余默认；`pages.ts` 历史/确认页把答案显示为逗号列表。
+  - `pub-type/backend-interaction-msg.d.ts` 增加 `ToolPickerReq/ToolPickerTool`；`webview-src/interaction.css` 增加 `.tool-picker/.tp-*` 样式。
+
+- **custom 气泡默认折叠（0.0.35）**
+  - `webview-src/TS/chat/custom-bubble.ts` 改为和压缩框同构：`createHead` + `data-open="false"` + `toggleBlockOpen` + `enableBlockToggle`；`[customType]` 作为可点击头部，正文 `.custom-body` 默认隐藏；`bubbles.css` 增加 `.bubble.custom[data-open="false"] .custom-body { display:none }`；紫色样式保留。
+
+- **设置面板 settings.json 损坏保护（0.0.35）**
+  - `src/pi/settings.ts` 新增 `readSettingsState()` 三态：`ok` / `missing`(ENOENT) / `invalid`(读失败、JSON 解析失败、根不是对象)；`readSettings()` 仅用于读取展示，坏文件返回空对象并警告。
+  - `patchSettings()` 遇 `invalid` 直接抛错不写临时文件、不 rename；写入改为按字段**深合并**，只改 patch 里的字段，保留未知字段以及 `compaction`/`retry` 等嵌套对象的兄弟字段；`undefined` 表示删字段。
+  - `postSettings` 推送 payload 增加 `locked: boolean` / `lockReason: string | null`；前端 `settings.html/css/ts` 在锁定态显示红色警告条、禁用设置区所有 input/select/textarea/button（「重新读取」保留可用），保存按钮始终禁用；`actions.save()` 在任何写入前先检查状态，坏文件时不写 pi settings 也不写 VS Code 配置。
+  - 测试新增深合并保留嵌套兄弟字段、坏文件锁定不覆盖不写任何字段两项；总 182 项通过。
+
+- **启动参数扩展 -e 归一化（0.0.35）**
+  - `src/pi/client.ts` 的 `buildPiBootArgs` 新增 `extractExtensionArgs`：统一识别 `-e / --extension`、`--extension=...`、`-e=...` 以及设置列表里整段 `"-e /path"`；把所有扩展路径和内部 in-pi 扩展合并去重，统一输出连续 `-e <path>` 序列（内部扩展在前），其余额外参数原样保留；`--` 之后不解析。
+  - 说明：pi CLI 的 `-e` 本身支持重复（每个 `-e` 只接一个路径，不能把两个路径塞进一个 `-e`），所以这里"合并"是扩展声明列表的归一化/去重，而不是压成一个 `-e`。
+  - 测试新增 `buildPiBootArgs` 扩展合并/去重/整段字符串/`--` 边界用例；总 183 项通过。
+
+- **插话/排队统一走 prompt（0.0.35 修复）**
+  - 根因：pi RPC 的 `steer` / `follow_up` 明确不允许扩展命令（`/mode`、`/audit` 等会完全没效果）；只有 `prompt` 会识别扩展命令并立即执行，且 `prompt` 支持 `streamingBehavior: "steer" | "followUp"` 在流式期间排队。
+  - `ChatHost.sendQueued` 改为统一发送 `{ type: "prompt", message, streamingBehavior: mode === "follow_up" ? "followUp" : "steer" }`。
+  - 根据回执 `data.disposition` 决定是否入队：`queued` 才加入 `queueItems`；`handled`（扩展命令被消费）/`started` 不生成排队项，避免假排队项永远不消失；失败仍回填输入区（用户来源）。
+  - `switchQueueMode` 重发也走新 `sendQueued`；测试更新为检查 prompt+streamingBehavior，并新增扩展命令不要生成 queueState 的用例；总 184 项通过。
+
+- **独立审核扩展 pi-audit（最近整理，未提交到 pi-bridge）**
+  - 目录 `~/Projects/pi-audit`（独立项目，无 git 提交要求；软链到 `~/.pi/agent/extensions/pi-audit`）；旧 `my_pi_plugin` 已禁用。
+  - 配置数据目录 `~/.pi/agent/audit/`：`modes.json`（模式 + defaultMode）、`paths.json`（读黑名单/写白名单 + tools 声明）、`sessions.json`（每会话当前模式，`/mode` 写）、`session-overrides.json`（每会话路径放宽：readAllow/writeAllow/readDeny/writeDeny）。
+  - `modes.json` 新格式：`defaultMode` 指向 `modes[].name`；`modes` 是数组；只有 `desc`（已删 `description`）；`descOnly:true` 只注入 desc，否则注入 desc + 模式名 + 默认状态 + 工具规则 + bash 命令规则；`tools` 为工具名→三态；`bash` 为**命令名→三态**（不再支持 match/通配符/参数级规则；复合命令多命中取最严 ask/deny）；未命中：bash 走 tools.bash → default，其他工具 tools[名] → default。旧字典格式会自动迁移。
+  - `paths.json` 的 `tools` 也支持键通配符（如 `repo*`）：精确名优先 → 更具体通配符（非通配字符更多）→ 配置顺序；`access` 表示字段按 read 规则还是 write 规则审（bash 特殊）。
+  - AI 注入：session_start 首次注入 `audit-notice`（模式+全局路径规则，不含本次会话放宽；判断历史是否已有 audit-notice 跳过）；后续仅在 `/mode` 切换/重置、路径「放宽权限」时追加单次增量消息；无指纹/无 notified 字段。
+  - 审核弹窗：工具/命令阶段 ask 选项「仅本次放行/拒绝」；路径阶段 ask 选项「仅本次放行/拒绝/放宽权限」；无 UI 默认拒绝。误判记住已砍掉；bash 路径提取当前为保守 token 提取（重定向+常见文件命令参数）。
+  - 测试：`cd ~/Projects/pi-audit && npm test` 当前 15 项通过；配置/代码改动需重启 pi 后生效。
+
 ---
 
 ## 4. 当前配置要点（用户环境）
@@ -282,7 +336,7 @@ scripts/
 ## 5. 测试 / 验证
 
 - `npm run compile`（10 步，**mermaid 入口在 `scripts/f5/build-webview-ts.mjs` 中必须启用**，产出 `dist/webview/mermaid.js`）
-- `npm test`（169 通过；node:sqlite 会打 ExperimentalWarning，正常）
+- `npm test`（184 通过；node:sqlite 会打 ExperimentalWarning，正常）
 - **不自动 `npm run pack`**：用户自己 F5 编译测试；只有他明确要求时才 pack（pack 后需完全退出 codium 重开）
 - `npm run test:e2e:proposal`（真实 pi，vs_pause 包装 vs_propose）
 - `docs/HANDOFF.md` 需要持续更新；打包只跑 `npm run pack`（用户明确要求时）
@@ -301,4 +355,6 @@ scripts/
 - RPC pi 不热加载配置/模型/prompt/扩展：改 pi settings 后需要 `⟳` 重启或 reload；设置面板保存只清 dirty，不重画。
 - `docs/HANDOFF.md` 即本文件，后续改动记得更新。
 - 新一轮方向：阅读保护（输出阈值/截断）尚未实现；模式/路径权限的扩展化问题仅调研未动代码。
-- 待提交改动（0.0.33）包括：悬停延迟/收起/点击收起修复、MD 代码块字号配置、CWD 兜底。
+- 待提交改动（0.0.35）包括：pi-tool-picker 表单 + custom 气泡默认折叠。
+- 讲解剧本目前用真实文件 + git diff 重定位；跨文件搬移/大重构默认判失效（旧代码块同文件精确搜索兜底）；如需跨文件搜索可再议。
+- pi-audit 的 bash 路径提取仍是保守 token 级；路径审核的 `paths.json` 读黑名单/写白名单默认值可继续调。

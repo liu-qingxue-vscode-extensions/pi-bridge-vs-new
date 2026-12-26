@@ -25,6 +25,7 @@ const settingsBody = needEl("settings-body");
 const settingsSave = needEl("settings-save") as HTMLButtonElement;
 const settingsReload = needEl("settings-reload") as HTMLButtonElement;
 const settingsPath = needEl("settings-path");
+const settingsLock = needEl("settings-lock");
 
 // 不再需要:
 //   btnSettings      (⚙ 侧栏按钮 留在侧栏 )
@@ -38,6 +39,8 @@ const collapsedState = new Map<string, boolean>();
 /** 原始值快照(用来判断"改回了原样"就不用提交了 )*/
 let original = new Map<string, unknown>();
 let bodyBuilt = false;
+/** settings.json 解析失败时整个面板只读锁定（修好文件后点「重新读取」解锁） */
+let locked = false;
 
 function isEditing(): boolean {
     // B35:独立面板[没有收起状态]开着就是编辑态
@@ -46,11 +49,12 @@ function isEditing(): boolean {
 }
 
 function syncSaveButton(): void {
-    settingsSave.disabled = dirty.size === 0;
+    settingsSave.disabled = locked || dirty.size === 0;
     settingsSave.textContent = dirty.size ? `保存 (${dirty.size})` : "保存";
 }
 
 function markDirty(key: string, value: unknown, row: HTMLElement): void {
+    if (locked) return;
     const orig = original.get(key);
     // 改回原样 → 取消 dirty (不然会写一堆没意义的字段 )
     if (JSON.stringify(orig) === JSON.stringify(value)) {
@@ -367,10 +371,24 @@ function buildRow(f: FieldView): HTMLElement {
 export function renderSettings(p: {
     path: string;
     groups: SettingGroup[];
+    locked: boolean;
+    lockReason: string | null;
 }): void {
     const prevScroll = settingsBody.scrollTop;
+    const isLocked = p.locked === true;
+    locked = isLocked;
     settingsPath.textContent = p.path;
     settingsPath.title = p.path;
+    if (isLocked) {
+        settingsLock.hidden = false;
+        settingsLock.textContent =
+            `settings.json 无法解析，设置已锁定（不会写入任何内容，避免覆盖原文件）：` +
+            `${p.lockReason ?? "未知错误"}\n修好文件后点「重新读取」解锁。`;
+    } else {
+        settingsLock.hidden = true;
+        settingsLock.textContent = "";
+    }
+    settingsBody.classList.toggle("locked", isLocked);
     dirty.clear();
     original = new Map();
     syncSaveButton();
@@ -411,6 +429,13 @@ export function renderSettings(p: {
     };
 
     for (const g of p.groups) addGroup(g, 0, settingsBody, "");
+    if (isLocked) {
+        // 整块锁住：所有输入控件（含列表增删、凭据增删）一律禁用
+        const controls = settingsBody.querySelectorAll<
+            HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | HTMLButtonElement
+        >("input, select, textarea, button");
+        for (const c of controls) c.disabled = true;
+    }
     settingsBody.scrollTop = prevScroll;
     bodyBuilt = true;
 }
@@ -452,7 +477,7 @@ export function bindSettingsPanel(): void {
     settingsSave.title = "保存 (Ctrl+S)";
 
     const submitSave = (): void => {
-        if (!dirty.size) return;
+        if (locked || !dirty.size) return;
         const values: Record<string, unknown> = {};
         for (const [k, v] of dirty) values[k] = v;
         post({ kind: "saveSettings", values });

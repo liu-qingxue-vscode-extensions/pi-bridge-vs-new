@@ -7,7 +7,7 @@
  *
  * 依赖只有 chatView.post 所以用[工厂函数]把依赖显式传进来
  */
-import { readSettings, settingsPath } from "../../pi/settings.js";
+import { readSettingsState, settingsPath } from "../../pi/settings.js";
 import { SETTINGS_GROUPS } from "../../pi/settings-schema.js";
 import { listAuth } from "../../pi/auth.js";
 import { piVersion } from "../../pi/pi-env.js";
@@ -25,7 +25,8 @@ export function createSettingsPoster(deps: {
     extensionPath: string;
 }): () => void {
     return function postSettings(): void {
-    const all = readSettings();
+    const state = readSettingsState();
+    const all = state.data;
     // 模型目录(给下拉框用 )
     const catalog = readModelCatalog();
     const providers = [...new Set(catalog.map((m) => m.provider))].sort();
@@ -112,6 +113,11 @@ export function createSettingsPoster(deps: {
         children: readVscodeConfigGroups(deps.extensionPath),
     };
     // VS Code 分组放在最后(pi 的设置在前; VS Code 项目作为收尾)
-    deps.post("settings", { path: settingsPath(), groups: [...piGroups, vscodeGroup] });
+    deps.post("settings", {
+        path: settingsPath(),
+        groups: [...piGroups, vscodeGroup],
+        locked: state.status === "invalid",
+        lockReason: state.status === "invalid" ? state.error : null,
+    });
 }
 }

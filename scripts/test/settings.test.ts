@@ -18,6 +18,7 @@ import type { FieldView } from "../../../pub-type/backend-setting-msg.js";
 import {
     clearMessages,
     getConfig,
+    getErrorMessages,
     getInfoMessages,
     setConfig,
     setWarningAnswer,
@@ -116,6 +117,8 @@ const lastSettingsPayload = () => {
     return msg.payload as {
         path: string;
         groups: { title: string; items: FieldView[]; children?: { title: string; items: FieldView[] }[] }[];
+        locked: boolean;
+        lockReason: string | null;
     };
 };
 const fieldOf = (key: string): FieldView => {
@@ -142,6 +145,8 @@ test("postSettings: 现读磁盘 + defaultModel 合成 provider/id + 选项/分�
 
     const payload = lastSettingsPayload();
     assert.equal(payload.path, path.join(tmpDir, "settings.json"));
+    assert.equal(payload.locked, false);
+    assert.equal(payload.lockReason, null);
     assert.ok(payload.groups.length >= 4);
 
     const dm = fieldOf("defaultModel");
@@ -310,6 +315,67 @@ test("reload: 只重推, 不改磁盘", () => {
     actions.reload();
     assert.equal(posted.length, before + 1);
     assert.equal(fs.readFileSync(settingsPath(), "utf8"), diskBefore);
+});
+
+test("patchSettings: 深合并只改目标字段，保留嵌套对象兄弟字段", async () => {
+    const raw = fs.readFileSync(settingsPath(), "utf8");
+    try {
+        fs.writeFileSync(
+            settingsPath(),
+            JSON.stringify({
+                compaction: { enabled: true, reserveTokens: 8000, keepRecentTokens: 1000, extra: "keep" },
+                retry: { maxRetries: 3, baseDelayMs: 1000 },
+                unknownTop: "keep-me",
+            }, null, 4),
+            "utf8",
+        );
+        const actions = createSettingsActions({
+            postSettings,
+            showPanel: () => {},
+            onSessionDirChanged: async () => {},
+        });
+        await actions.save({ "compaction.enabled": false, "compaction.reserveTokens": 1234 });
+        const onDisk = JSON.parse(fs.readFileSync(settingsPath(), "utf8")) as Record<string, unknown>;
+        assert.deepEqual(onDisk.compaction, {
+            enabled: false,
+            reserveTokens: 1234,
+            keepRecentTokens: 1000,
+            extra: "keep",
+        });
+        assert.deepEqual(onDisk.retry, { maxRetries: 3, baseDelayMs: 1000 });
+        assert.equal(onDisk.unknownTop, "keep-me");
+    } finally {
+        fs.writeFileSync(settingsPath(), raw, "utf8");
+    }
+});
+
+test("settings.json 损坏时锁定面板：解析失败不覆盖、不写任何字段", async () => {
+    const raw = fs.readFileSync(settingsPath(), "utf8");
+    const beforeWidth = getConfig("pi-bridge", "status.itemWidth");
+    try {
+        fs.writeFileSync(settingsPath(), "{ broken json", "utf8");
+        postSettings();
+        const payload = lastSettingsPayload();
+        assert.equal(payload.locked, true);
+        assert.match(payload.lockReason ?? "", /JSON 解析失败/);
+
+        clearMessages();
+        const actions = createSettingsActions({
+            postSettings,
+            showPanel: () => {},
+            onSessionDirChanged: async () => {},
+        });
+        await actions.save({
+            defaultThinkingLevel: "high",
+            "pi-bridge.status.itemWidth": 133,
+        });
+        assert.equal(fs.readFileSync(settingsPath(), "utf8"), "{ broken json", "坏文件不能被覆盖");
+        assert.equal(getConfig("pi-bridge", "status.itemWidth"), beforeWidth, "锁定期间 VS Code 设置也不写");
+        const errors = getErrorMessages();
+        assert.ok(errors.some((x) => x.includes("已损坏") && x.includes("锁定")), "应提示已锁定");
+    } finally {
+        fs.writeFileSync(settingsPath(), raw, "utf8");
+    }
 });
 
 test.after(() => {

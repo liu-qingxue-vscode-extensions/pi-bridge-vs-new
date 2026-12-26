@@ -213,6 +213,35 @@ test("buildPiBootArgs: --mode rpc + 可选 --session + 可选内置扩展 + 用�
     );
 });
 
+test("buildPiBootArgs: 合并内部与用户扩展 -e/--extension，去重并兼容整段字符串", () => {
+    assert.deepEqual(
+        buildPiBootArgs(["-e", "/tmp/ext.ts"], null, "/ext/in-pi.mjs"),
+        ["--mode", "rpc", "-e", "/ext/in-pi.mjs", "-e", "/tmp/ext.ts"],
+    );
+    assert.deepEqual(
+        buildPiBootArgs(["--extension", "/tmp/ext.ts", "--no-tools"], null, "/ext/in-pi.mjs"),
+        ["--mode", "rpc", "-e", "/ext/in-pi.mjs", "-e", "/tmp/ext.ts", "--no-tools"],
+    );
+    assert.deepEqual(
+        buildPiBootArgs(["--extension=/tmp/ext.ts"], null, "/ext/in-pi.mjs"),
+        ["--mode", "rpc", "-e", "/ext/in-pi.mjs", "-e", "/tmp/ext.ts"],
+    );
+    assert.deepEqual(
+        buildPiBootArgs(["-e /tmp/ext.ts"], null, "/ext/in-pi.mjs"),
+        ["--mode", "rpc", "-e", "/ext/in-pi.mjs", "-e", "/tmp/ext.ts"],
+    );
+    // 与内部扩展重复的路径去重
+    assert.deepEqual(
+        buildPiBootArgs(["-e", "/ext/in-pi.mjs"], null, "/ext/in-pi.mjs"),
+        ["--mode", "rpc", "-e", "/ext/in-pi.mjs"],
+    );
+    // -- 之后是位置参数，不再当扩展参数解析
+    assert.deepEqual(
+        buildPiBootArgs(["--", "-e", "/raw"], null, "/ext/in-pi.mjs"),
+        ["--mode", "rpc", "-e", "/ext/in-pi.mjs", "--", "-e", "/raw"],
+    );
+});
+
 test("showFullHistory 开关: 重放模式在 完整历史(raw) 与 压缩后上下文 间切换", async () => {
     const file = path.join(tmpDir, "2026-01-06_fullhistory.jsonl");
     fs.writeFileSync(
