@@ -179,6 +179,8 @@ export class TourPlayer implements vscode.Disposable {
         const endLine = frame.endLine ?? frame.line;
         const uri = vscode.Uri.file(path.resolve(this.root, frame.file));
 
+        await this.ensureCommentBodyUncapped();
+
         this.thread?.dispose();
         this.thread = undefined;
         try {
@@ -204,11 +206,21 @@ export class TourPlayer implements vscode.Disposable {
             thread.canReply = false;
             thread.collapsibleState = vscode.CommentThreadCollapsibleState.Expanded;
             thread.label = `${this.frameLabel(p.tour, index)}${found.resolution.relocated ? " · 已重定位" : ""}`;
+            // 翻页/退出按钮放评论线程标题栏，不放进会被 20em max-height 内滚的正文
+            const first = index === 0;
+            const last = index >= p.tour.steps.length - 1;
+            thread.contextValue = first && last
+                ? "pi-bridge-tour-single"
+                : first
+                    ? "pi-bridge-tour-first"
+                    : last
+                        ? "pi-bridge-tour-last"
+                        : "pi-bridge-tour-mid";
             thread.comments = [
                 {
                     author: { name: "" },
                     mode: vscode.CommentMode.Preview,
-                    body: this.buildBody(p.tour, frame, index),
+                    body: this.buildBody(frame),
                 },
             ];
             this.thread = thread;
@@ -223,6 +235,27 @@ export class TourPlayer implements vscode.Disposable {
 
         // 提前探测下一帧；失效时提示，真正翻页时会跳过
         await this.precheckNext(p, index + 1);
+    }
+
+    /**
+     * VS Code 默认给评论正文加 max-height: 20em 内滚（不截断正文，但滚不出来）。
+     * 官方开关 comments.maxHeight=false 会取消这个限高，让长讲解随编辑器正常滚动。
+     * 播放剧本时自动写入用户设置，用户不需要自己找配置；工作区显式覆盖 true 时只告警，不改项目文件。
+     */
+    private async ensureCommentBodyUncapped(): Promise<void> {
+        const cfg = vscode.workspace.getConfiguration("comments");
+        if (cfg.get<boolean>("maxHeight") === false) return;
+        try {
+            await cfg.update("maxHeight", false, vscode.ConfigurationTarget.Global);
+            if (cfg.get<boolean>("maxHeight") !== false) {
+                log.warn("comments.maxHeight 被工作区设置覆盖，无法自动关闭评论正文 20em 限高");
+            }
+        } catch (err) {
+            log.warn(`自动设置 comments.maxHeight=false 失败: ${String(err)}`);
+            void vscode.window.showWarningMessage(
+                `无法自动关闭评论正文高度限制（comments.maxHeight）：${String(err)}`,
+            );
+        }
     }
 
     private async precheckNext(p: Playing, nextIndex: number): Promise<void> {
@@ -242,23 +275,9 @@ export class TourPlayer implements vscode.Disposable {
         }
     }
 
-    private buildBody(tour: Tour, frame: TourStep, index: number): vscode.MarkdownString {
+    private buildBody(frame: TourStep): vscode.MarkdownString {
         const md = new vscode.MarkdownString();
-        md.supportThemeIcons = true;
-        md.isTrusted = {
-            enabledCommands: ["pi-bridge.tourNext", "pi-bridge.tourPrev", "pi-bridge.tourStop"],
-        };
         md.appendMarkdown(frame.note?.trim() ? frame.note : "（这一帧没有讲解文字）");
-        md.appendMarkdown("\n\n---\n\n");
-        const parts: string[] = [];
-        if (index > 0) parts.push("[$(arrow-left) 上一帧](command:pi-bridge.tourPrev)");
-        if (index < tour.steps.length - 1) {
-            parts.push("[$(arrow-right) 下一帧](command:pi-bridge.tourNext)");
-        } else {
-            parts.push("[$(check) 完成](command:pi-bridge.tourStop)");
-        }
-        parts.push("[$(close) 退出](command:pi-bridge.tourStop)");
-        md.appendMarkdown(parts.join("  ·  "));
         return md;
     }
 

@@ -3,10 +3,10 @@
 > 项目: `pi-bridge-vs-new`（把 pi 包装成 VS Code 扩展的重写版）
 > 旧仓: `/home/liuqingxue/Projects/pi-bridge-vs`（只当“要做哪些事”的参考，不照抄结构）
 > 功能清单: `docs/PORTING.md`；架构: `docs/ARCHITECTURE.md`
-> 当前提交: `238f333 0.0.39`（输入框滚动边界修复 + 交互页提交后延迟中断）
-> 待提交: `0.0.40`（编辑器右键「pi-bridge-vs → 注入到输入框」）
-> 前序提交: `178dfa6 0.0.38`（结构清理）、`f000dc3 0.0.37`（估算缓存数据库分层重构）、`168555d 0.0.36`、`c235a96 0.0.35`、`62a519b 0.0.34`、`6920373 0.0.33`
-> 工作区有未提交改动（0.0.40；199 项测试：本地模型不可达时 1 项跳过；**不自动 pack**，用户自己 F5/明确要求时再 pack；pack 后需完全退出 codium 重开）
+> 当前提交: `85ce58e 0.0.40`（编辑器右键「pi-bridge-vs → 注入到输入框」）
+> 待提交: `0.0.41`（评论线程操作按钮移到标题栏：提案接受/拒绝 + 剧本上一帧/下一帧/退出，修复滚动/收起导致按钮不可达）
+> 前序提交: `238f333 0.0.39`（输入框滚动边界修复 + 交互页提交后延迟中断）、`178dfa6 0.0.38`（结构清理）、`f000dc3 0.0.37`（估算缓存数据库分层重构）、`168555d 0.0.36`、`c235a96 0.0.35`、`62a519b 0.0.34`、`6920373 0.0.33`
+> 工作区有未提交改动（0.0.41；199 项测试：本地模型不可达时 1 项跳过；**每次改动完成后都要 `npm run pack`**（0.0.41 起）；pack 后需完全退出 codium 重开）
 > 另一独立审核扩展: `/home/liuqingxue/Projects/pi-audit`（软链 `~/.pi/agent/extensions/pi-audit`）；旧 `my_pi_plugin` 已移到 `~/.pi/agent/extensions/.disabled/my_pi_plugin`
 > 用户编辑器是 **codium**；装完必须**完全退出重开**，不能只 reload
 > 外部插件: `/home/liuqingxue/Projects/pi-tool-detail`（包 `pi-tool-detail` 2.0.0，工具名 `tool_detail_get`；提交 `6fafeaa`，已软链到 `~/.pi/agent/extensions/pi-tool-detail`）
@@ -21,7 +21,7 @@
 4. 破坏性动作走 `AgentRuntime.guard()`；只读动作不走闸门；事实只有一个写入者。
 5. 单文件尽量 < 400 行；注释简洁中文；长篇决策写文档；**不提交 Git**（只给提交词）。
 6. 改 `package.json` contributes.configuration 后必须 `npm run gen:settings`。
-7. 每块 `npm run compile` + `npm test` 全绿即可；**用户已明确说以后不要 npm run pack**（他自己 F5 编译测试），除非他明确要求打包。
+7. 每块改完跑 `npm run compile` + `npm test`，然后**必须 `npm run pack`**（用户 0.0.41 起要求以后每次都要打包）；pack 后需完全退出 codium 重开。
 8. **不要用 grep 直接扫 codium 21MB 单行 workbench.desktop.main.js 打印大段匹配**（卡前端）；用 Python 切片小窗口读。
 9. 用户语音转文字常把「会话」转成「绘画」——一律按**会话**理解、文案也写会话。
 10. 用户讨厌：`as`、重复类型、`?` 滥用、静默失败、写死魔数、长注释、重复造轮子（先查 pi 原生能力）、不验证就假设可行。
@@ -383,6 +383,15 @@ scripts/
 - **聊天面板语法高亮**：`webview-src/TS/chat/highlight.ts` 用 Shiki；主题由 `src/pi/theme-loader.ts` 读取当前 VS Code 主题并随 `theme` 消息下发（兜底 dark-plus/light-plus），所以高亮颜色目前自动跟随 VS Code 主题，没有独立设置；需要时可加独立代码主题/颜色覆盖。
 - **终端 pi TUI**：Markdown 渲染/语法高亮是 pi 原生（不是本扩展）；颜色来自 pi 主题的 `syntax*` / `md*` token，默认 `system` 主题从终端 ANSI 颜色推导；可通过 `/settings` 或 pi settings 的 `theme`、自定义 `<agent-dir>/themes/*.json` 调整。
 
+### 3.17 评论线程操作按钮移到标题栏（0.0.41）
+
+- 根因：`pi-bridge.proposalAccept / proposalReject` 原先挂在 `comments/commentThread/context`，VS Code 会把它们渲染成回复框的 form actions；回复框空内容失焦会自动收起 `.comment-form-container.expand`，按钮在 `click` 到达前就被隐藏，导致点击外面或点这两个按钮都“收起来”，按钮失效。
+- 修复：`comments/commentThread/context` 只保留 `proposalReply`（回复提交命令）；`proposalAccept / proposalReject` 移到 `comments/commentThread/title` 标题栏 action bar，并补 `icon: $(check) / $(close)`（标题栏按图标渲染，带 tooltip 标题）。
+- 权限条件保持：接受只在 `commentThread == pi-bridge-proposal-ready` 显示；拒绝控制器下始终显示。单提案兜底仍用 `proposal.getCurrentProposalId()`。
+- 注释更新：`src/view/proposal-comments.ts` 说明不要把操作按钮放进回复框 form actions，避免回归。
+- 剧本帧同样修复：VS Code 默认 `comments.maxHeight=true` 给评论正文加 `.comment-body-max-height { max-height: 20em }` 内滚容器；`TourPlayer.buildBody` 原来把「上一帧/下一帧/退出」链接追加在长讲解末尾，被 20em 截断后滚不出来也点不到。现在正文只放讲解，翻页/退出移到 `comments/commentThread/title`（补图标 `arrow-left/arrow-right/close`）；线程 `contextValue` 按帧位置设 `pi-bridge-tour-single/first/mid/last`，标题栏按 `when` 隐藏不存在的上一帧/下一帧。
+- 评论正文不截断：VS Code 的 20em 限制来自官方配置 `comments.maxHeight`（boolean，默认 true，没有“数值”可调；false = 取消限高随编辑器展开）。`TourPlayer.ensureCommentBodyUncapped()` 在播放前自动把 `comments.maxHeight` 写入用户设置 false，用户无需找配置；工作区显式覆盖 true 时只告警、不改项目文件。注意这是 VS Code 全局设置，会影响所有评论区，但可彻底消除内滚截断。
+
 ---
 
 ## 4. 当前配置要点（用户环境）
@@ -404,9 +413,9 @@ scripts/
 
 - `npm run compile`（10 步，**mermaid 入口在 `scripts/f5/build-webview-ts.mjs` 中必须启用**，产出 `dist/webview/mermaid.js`）
 - `npm test`（199 项：本地模型不可达时 1 项跳过；node:sqlite 会打 ExperimentalWarning，正常）
-- **不自动 `npm run pack`**：用户自己 F5 编译测试；只有他明确要求时才 pack（pack 后需完全退出 codium 重开）
+- **每次改完都要 `npm run pack`**（0.0.41 起）；pack 后需完全退出 codium 重开
 - `npm run test:e2e:proposal`（真实 pi，vs_pause 包装 vs_propose）
-- `docs/HANDOFF.md` 需要持续更新；打包只跑 `npm run pack`（用户明确要求时）
+- `docs/HANDOFF.md` 需要持续更新；每次改完打包只跑 `npm run pack`
 - `npm run test:e2e:tool-cache`
 - 诊断脚本：`/home/liuqingxue/workspace/diag-tool-detail-prompts.mjs --with-plugin`、`diag-proposal-decision.mjs [--trigger]`
 
@@ -414,7 +423,7 @@ scripts/
 
 ## 6. 待办 / 已知限制
 
-- 提案评论线程按钮布局的 VS Code API 限制（稳定 Comments API 无法左右分组；`comments/comment/editorActions` 是 proposed 被忽略；标题栏只能 16px 图标）——用户已接受，不再折腾。
+- 评论线程按钮布局（提案 + 剧本）：操作按钮一律放 `comments/commentThread/title`（标题栏只能 16px 图标）。**不要把关键按钮放进 `comments/commentThread/context` form actions 或评论正文**：前者空回复失焦会收起并在 click 前消失；后者被 VS Code 默认 20em `max-height` 内滚截断。
 - 实时消息估算仅在前端计算；webview 销毁/配置重画时通过 `snapshot-estimates.ts` 用快照补；未写入 SQLite（历史读取时才缓存）。若要“实时也入缓存”可后续让宿主计算。
 - 会话面板多选暂只选择 + 右键批量导出/删除/复制路径；没有面板工具栏批量动作按钮，用户说“先只做选择/右键批量”。
 - 设置面板 `renderSettings` 每次全量重建（保留 collapsedState/scroll）；如需更细粒度可改增量更新。

@@ -316,8 +316,9 @@ export class ProposalComments implements vscode.Disposable {
         if (this.invalid) {
             md.appendMarkdown(`$(error) ${this.invalid}\n\n`);
         }
-        // 接受/拒绝/自动请求开关都在评论线程标题栏（comments/commentThread/title），
-        // 与正文滚动区剥离；正文只放说明 + 文件位置 + diff。
+        // 接受/拒绝在评论线程标题栏（comments/commentThread/title），
+        // 不放回复框 form actions：空回复失焦会收起回复框，按钮会在 click 前消失。
+        // 正文只放说明 + 文件位置 + diff。
         const diff = buildDiff(p.oldText, p.newText);
         const diffLines = [
             ...diff.removed.map((l) => `- ${l}`),

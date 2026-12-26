@@ -65,11 +65,13 @@
       },
       {
         "command": "pi-bridge.proposalAccept",
-        "title": "接受提案"
+        "title": "接受提案",
+        "icon": "$(check)"
       },
       {
         "command": "pi-bridge.proposalReject",
-        "title": "拒绝提案"
+        "title": "拒绝提案",
+        "icon": "$(close)"
       },
       {
         "command": "pi-bridge.proposalReply",
@@ -83,17 +85,20 @@
       {
         "command": "pi-bridge.tourNext",
         "title": "剧本下一帧",
-        "category": "pi-bridge"
+        "category": "pi-bridge",
+        "icon": "$(arrow-right)"
       },
       {
         "command": "pi-bridge.tourPrev",
         "title": "剧本上一帧",
-        "category": "pi-bridge"
+        "category": "pi-bridge",
+        "icon": "$(arrow-left)"
       },
       {
         "command": "pi-bridge.tourStop",
         "title": "停止播放剧本",
-        "category": "pi-bridge"
+        "category": "pi-bridge",
+        "icon": "$(close)"
       },
       {
         "command": "pi-bridge.insertSelectionToInput",
@@ -780,16 +785,6 @@
           "command": "pi-bridge.proposalReply",
           "when": "commentController == pi-bridge-proposal",
           "group": "inline@1"
-        },
-        {
-          "command": "pi-bridge.proposalReject",
-          "when": "commentController == pi-bridge-proposal",
-          "group": "inline@2"
-        },
-        {
-          "command": "pi-bridge.proposalAccept",
-          "when": "commentController == pi-bridge-proposal && commentThread == pi-bridge-proposal-ready",
-          "group": "inline@3"
         }
       ],
       "editor/context": [
@@ -803,6 +798,33 @@
         {
           "command": "pi-bridge.insertSelectionToInput",
           "group": "1_pi@1"
+        }
+      ],
+      "comments/commentThread/title": [
+        {
+          "command": "pi-bridge.proposalReject",
+          "when": "commentController == pi-bridge-proposal",
+          "group": "inline@1"
+        },
+        {
+          "command": "pi-bridge.proposalAccept",
+          "when": "commentController == pi-bridge-proposal && commentThread == pi-bridge-proposal-ready",
+          "group": "inline@2"
+        },
+        {
+          "command": "pi-bridge.tourPrev",
+          "when": "commentController == pi-bridge-tour && commentThread != pi-bridge-tour-first",
+          "group": "1_tour@1"
+        },
+        {
+          "command": "pi-bridge.tourNext",
+          "when": "commentController == pi-bridge-tour && commentThread != pi-bridge-tour-last",
+          "group": "1_tour@2"
+        },
+        {
+          "command": "pi-bridge.tourStop",
+          "when": "commentController == pi-bridge-tour",
+          "group": "1_tour@3"
         }
       ]
     },
