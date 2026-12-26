@@ -24,7 +24,7 @@ import type { PiClient } from "../../pi/client.js";
 import type { ChatState } from "../chat/state.js";
 import { messagesToPatches, type ReplayMessage } from "../../bridge/replay.js";
 import { computeReplayEstimates } from "../../bridge/replay-estimate.js";
-import { EstimateStore } from "../../bridge/estimate-store.js";
+import { EstimateCacheService } from "./estimate-cache.js";
 import { emptySessionUsage, readSessionFile } from "../../bridge/session-file.js";
 import { bashCallsOfMessages, pushCmdSummaries } from "../../bridge/cmd-summary.js";
 import { resolveSessionRoot } from "../../pi/settings.js";
@@ -57,8 +57,8 @@ export class SessionController implements vscode.Disposable {
     private readonly store: SessionStore;
     private readonly panel: SessionPanel;
     private readonly actions: SessionActions;
-    /** token 估算的 SQLite 缓存（失败时为 null，纯内存估算照常） */
-    private readonly estimateStore: EstimateStore | null;
+    /** token 估算缓存服务（打开失败时内部降级为无缓存，纯内存估算照常） */
+    private readonly estimateCache: EstimateCacheService;
     /** 面板消息处理器(actions 建好之后才赋值 → 用可变字段) */
     private handlePanelMessage: (kind: string, payload?: unknown) => void = () => {};
     private readonly settingsSub: () => void;
@@ -70,15 +70,10 @@ export class SessionController implements vscode.Disposable {
         this.store.setRoot(resolveSessionRoot(vsSettings.get("pi-bridge.launchArgs")));
         this.store.setExtraDirs(vsSettings.get("pi-bridge.sessions.extraDirs"));
 
-        try {
-            const dbPath = path.join(deps.context.globalStorageUri.fsPath, "token-estimates.sqlite");
-            this.estimateStore = new EstimateStore(dbPath);
-            const removed = this.estimateStore.pruneMissing();
-            if (removed > 0) log.info(`估算缓存启动清理:${removed} 个已删除会话`);
-        } catch (err) {
-            log.warn(`估算缓存不可用(改用无缓存):${err instanceof Error ? err.message : String(err)}`);
-            this.estimateStore = null;
-        }
+        const storageDir = deps.context.globalStorageUri?.fsPath ?? null;
+        this.estimateCache = new EstimateCacheService(
+            storageDir ? path.join(storageDir, "token-estimates.sqlite") : null,
+        );
 
         this.panel = new SessionPanel(deps.extensionUri, (kind, payload) => {
             this.handlePanelMessage(kind, payload);
@@ -98,11 +93,7 @@ export class SessionController implements vscode.Disposable {
             clearCurrent: () => this.clearCurrent(),
             runtime: deps.runtime,
             applyPendingSession: () => this.applyPendingSession(),
-            pruneEstimateCache: () => {
-                if (!this.estimateStore) return;
-                const removed = this.estimateStore.pruneMissing();
-                if (removed > 0) log.info(`估算缓存清理完成:${removed} 个已删除会话`);
-            },
+            pruneEstimateCache: () => this.estimateCache.pruneMissing(),
         });
 
         this.handlePanelMessage = createSessionHost({ actions: this.actions });
@@ -119,11 +110,7 @@ export class SessionController implements vscode.Disposable {
 
     dispose(): void {
         this.settingsSub();
-        try {
-            this.estimateStore?.close();
-        } catch {
-            /* ignore */
-        }
+        this.estimateCache.close();
     }
 
     // ═══════════════════════════════════════════════════════
@@ -281,7 +268,7 @@ export class SessionController implements vscode.Disposable {
         // 历史重放的块级 token 估算（读 SQLite 缓存 / 补算缺失块）
         const estimates = computeReplayEstimates(messages, {
             sessionPath: cachePath,
-            store: this.estimateStore,
+            store: this.estimateCache.store,
             prices: getModelPrices(),
         });
         // 走 ChatState.applySilent: 与实时流同一条状态规则, 但不逐条广播 patch

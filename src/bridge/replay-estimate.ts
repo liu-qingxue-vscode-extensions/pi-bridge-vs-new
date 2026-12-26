@@ -10,7 +10,7 @@
  */
 import type { EstimateData, ModelPrice } from "../../pub-type/backend-chat-msg/estimate.js";
 import type { ReplayMessage } from "./replay.js";
-import type { EstimateStore, CachedEstimateRow } from "./estimate-store.js";
+import type { EstimateCache, CachedEstimateRow } from "./estimate/types.js";
 import { parseSystemContext } from "./system-context.js";
 import {
     emptyCounts,
@@ -58,7 +58,7 @@ function partsOf(content: unknown): PartView[] {
 
 export interface ReplayEstimateOptions {
     sessionPath: string | null;
-    store: EstimateStore | null;
+    store: EstimateCache | null;
     prices: Map<string, ModelPrice>;
 }
 
@@ -138,50 +138,42 @@ export function computeReplayEstimates(
         return counts;
     };
 
+    /** 下一次模型回答的价格（输入块/工具结果按它算输入费用） */
+    const nextInputPrice = (msgIndex: number): ModelPrice | null => {
+        const next = nextAssistant(messages, msgIndex);
+        return findPrice(opts.prices, next?.model, next?.provider);
+    };
+
+    /** 输入类气泡（用户/自定义/系统/工具结果）：只产 input token + 输入费用 */
+    const estimateInput = (msgIndex: number, blockKey: string, text: string, compute: () => number): number => {
+        const counts = countsFor(msgIndex, blockKey, text, () => {
+            const c = emptyCounts();
+            c.input = compute();
+            return c;
+        });
+        return counts.input;
+    };
+
     for (let i = 0; i < messages.length; i++) {
         const msg = messages[i];
         if (!msg) continue;
         const role = msg.role;
 
-        if (role === "user") {
+        if (role === "user" || role === "custom") {
+            if (role === "custom" && msg.display === false) continue;
             const text = textFromContent(msg.content);
-            const counts = countsFor(i, "bubble", text, () => {
-                const c = emptyCounts();
-                c.input = estimateTokens(text);
-                return c;
-            });
-            const next = nextAssistant(messages, i);
-            const price = findPrice(opts.prices, next?.model, next?.provider);
-            out.message.set(i, makeEstimate({ input: counts.input, cost: estimateCost(counts.input, price, "input") }));
-            continue;
-        }
-
-        if (role === "custom") {
-            if (msg.display === false) continue;
-            const text = textFromContent(msg.content);
-            const counts = countsFor(i, "bubble", text, () => {
-                const c = emptyCounts();
-                c.input = estimateTokens(text);
-                return c;
-            });
-            const next = nextAssistant(messages, i);
-            const price = findPrice(opts.prices, next?.model, next?.provider);
-            out.message.set(i, makeEstimate({ input: counts.input, cost: estimateCost(counts.input, price, "input") }));
+            const input = estimateInput(i, "bubble", text, () => estimateTokens(text));
+            const price = nextInputPrice(i);
+            out.message.set(i, makeEstimate({ input, cost: estimateCost(input, price, "input") }));
             continue;
         }
 
         if (role === "system") {
             const sys = parseSystemContext(msg);
             if (!sys) continue;
-            const text = JSON.stringify(sys);
-            const counts = countsFor(i, "bubble", text, () => {
-                const c = emptyCounts();
-                c.input = estimateSystemTokens(sys);
-                return c;
-            });
-            const next = nextAssistant(messages, i);
-            const price = findPrice(opts.prices, next?.model, next?.provider);
-            out.message.set(i, makeEstimate({ input: counts.input, cost: estimateCost(counts.input, price, "input") }));
+            const input = estimateInput(i, "bubble", JSON.stringify(sys), () => estimateSystemTokens(sys));
+            const price = nextInputPrice(i);
+            out.message.set(i, makeEstimate({ input, cost: estimateCost(input, price, "input") }));
             continue;
         }
 
@@ -189,16 +181,10 @@ export function computeReplayEstimates(
             const callId = typeof msg.toolCallId === "string" ? msg.toolCallId : "";
             if (!callId) continue;
             const text = textFromContent(msg.content);
-            const counts = countsFor(i, "tool-in", text, () => {
-                const c = emptyCounts();
-                c.input = estimateTokens(text);
-                return c;
-            });
-            const next = nextAssistant(messages, i);
-            const price = findPrice(opts.prices, next?.model, next?.provider);
-            const inCost = estimateCost(counts.input, price, "input");
-            const combined = mergeToolEstimate(toolOut.get(callId), counts.input, inCost);
-            out.toolResult.set(callId, combined);
+            const input = estimateInput(i, "tool-in", text, () => estimateTokens(text));
+            const price = nextInputPrice(i);
+            const inCost = estimateCost(input, price, "input");
+            out.toolResult.set(callId, mergeToolEstimate(toolOut.get(callId), input, inCost));
             continue;
         }
 
@@ -209,30 +195,21 @@ export function computeReplayEstimates(
         const partEstimates: Array<EstimateData | null> = [];
         let partSeq = 0;
         for (const part of parts) {
-            if (part.type === "text") {
+            if (part.type === "text" || part.type === "thinking") {
                 const p = partSeq++;
-                const text = part.text;
-                const counts = countsFor(i, `part:${p}:text`, text, () => {
+                const isText = part.type === "text";
+                const text = isText ? part.text : part.thinking;
+                const blockKey = `part:${p}:${isText ? "text" : "thinking"}`;
+                const counts = countsFor(i, blockKey, text, () => {
                     const c = emptyCounts();
-                    c.output = estimateTokens(text);
+                    if (isText) c.output = estimateTokens(text);
+                    else c.thinking = estimateTokens(text);
                     return c;
                 });
+                const tokens = isText ? counts.output : counts.thinking;
                 const est = makeEstimate({
-                    output: counts.output,
-                    cost: estimateCost(counts.output, price, "output"),
-                });
-                partEstimates.push(est);
-            } else if (part.type === "thinking") {
-                const p = partSeq++;
-                const text = part.thinking;
-                const counts = countsFor(i, `part:${p}:thinking`, text, () => {
-                    const c = emptyCounts();
-                    c.thinking = estimateTokens(text);
-                    return c;
-                });
-                const est = makeEstimate({
-                    thinking: counts.thinking,
-                    cost: estimateCost(counts.thinking, price, "output"),
+                    ...(isText ? { output: tokens } : { thinking: tokens }),
+                    cost: estimateCost(tokens, price, "output"),
                 });
                 partEstimates.push(est);
             } else if (part.type === "toolCall") {
@@ -256,13 +233,6 @@ export function computeReplayEstimates(
             }
         }
         out.assistantParts.set(i, partEstimates);
-    }
-
-    // toolResult 可能早于/晚于 toolCall 处理后补齐合并结果
-    for (const [callId, outEst] of toolOut) {
-        if (out.toolResult.has(callId)) continue;
-        // 只给没有结果的工具块（例如中断了）先保留输出估算
-        void outEst;
     }
 
     if (canStore && opts.sessionPath && opts.store && rows.length > 0) {

@@ -47,8 +47,12 @@ src/
   bridge/
     format-backend.ts    pi 事件 → ChatPatch（含 message_start role=system/custom、message_end、setStatus→extStatus）
     replay.ts            历史消息 → ChatPatch（保留完整 usage/cost/durationMs、估算字段）
-    replay-estimate.ts   历史块级估算 + 缓存读取/写入；输入块按下一回答模型、输出块按本回答模型
-    estimate-store.ts    SQLite 估算缓存（node:sqlite，globalStorage/token-estimates.sqlite）
+    replay-estimate.ts   历史块级估算；只依赖 EstimateCache 窄端口（输入块按下一回答模型、输出块按本回答模型）
+    estimate/
+      types.ts           CachedEstimateRow + EstimateCache 端口（计算层不绑定 SQLite）
+      schema.ts          表 DDL + SCHEMA_VERSION/ESTIMATE_VERSION 分离 + withTransaction + 旧库迁移
+      store.ts           EstimateStore（SQLite 实现：CRUD/指纹校验/级联清理）
+      open.ts            openEstimateStore（损坏库隔离备份并重建）
     token-estimate.ts    共享纯估算函数（estimateTokens/cost/system/hash；后端与 webview 共用）
     session-file.ts      读会话 jsonl（活跃路径/压缩/完整历史；附加 entryId/provider）
     system-context.ts    role=system 解析
@@ -57,6 +61,7 @@ src/
     chat/ host.ts        ChatHost（sendProposalDecision 等）
          state.ts        ChatState 权威状态（bubbles/notices/statusOrder+statusTexts）
          index.ts        Chat webview view（focusInput 带 ready 等待）
+    session/estimate-cache.ts 估算缓存生命周期适配器（打开/恢复/启动清理/关闭/降级）
     proposal-comments.ts 提案评论线程（VS Code Comments API）
     settings/            设置在编辑器区面板（vscode-settings.ts 从 package.json 生成 VS Code 分组）
     session/             会话面板后端：actions.ts / controller.ts / host.ts / remove.ts / transfer.ts
@@ -84,7 +89,7 @@ webview-src/
 scripts/
   f5.mjs                 10 步 compile（含 mermaid-entry → dist/webview/mermaid.js 必须保留）
   test/run.mjs           node:test + esbuild + vscode-stub
-  test/token-estimate.test.ts / chat-state / format-backend / settings / replay / session-* 等（161）
+  test/token-estimate.test.ts / estimate-store.test.ts / chat-state / format-backend / settings / replay / session-* 等（188）
 ```
 
 ---
@@ -119,11 +124,14 @@ scripts/
 - **位置**：`.bubble-actions` 最右端；整个动作行 hover 才显示（按钮+估算同步出现）；`.bubble-estimate` 11px/同字色/`margin-left:auto`。
 - **时机**：实时流不在流式中算，等一次模型回答结束（`endBubble`）统一算；输入块（用户/自定义/系统/工具结果）用下一次模型回答的模型算输入费用；输出块用本次回答模型输出价；工具结果先显示输入 token，下一次回答后补费用。
 - **历史**：`computeReplayEstimates(messages,{sessionPath,store,prices})` 按消息/块生成估算；`messagesToPatches(messages, estimates)` 把 `estimate` 挂到 patch/块；快照块带 `estimate`；`snapshot-render` 显示；`snapshot-estimates.ts` 在快照重画时给实时消息补估算。
-- **SQLite 缓存** (`estimate-store.ts`, `node:sqlite`, Electron Node 24.21 可用)：
-  - 表 `meta(version)` / `sessions(path, updated_at)` / `block_estimates(session_path, entry_id, block_key, content_hash, input_tokens, output_tokens, thinking_tokens)`；`ESTIMATE_VERSION` 变更清库。
+- **SQLite 缓存** (`src/bridge/estimate/*`, `node:sqlite`, globalStorage/token-estimates.sqlite)：
+  - 表 `meta`（`schema_version` + `estimate_version`）/ `sessions(path, updated_at)` / `block_estimates(session_path, entry_id, block_key, content_hash, input_tokens, output_tokens, thinking_tokens)`。
   - 只缓存 token 数，不缓存费用（价格变化不影响）。
-  - 压缩视图/完整历史共用块缓存：只补缺失块；会话刷新时 `pruneMissing()` 按文件存在性级联删会话行；启动时也清一次。
-  - 缓存写失败不影响渲染。
+  - 版本分离：`SCHEMA_VERSION` 变化重建表；`ESTIMATE_VERSION` 变化只清派生行；旧库 `meta.version` 首次打开自动迁移（口径一致保留缓存），当前两者都是 1。
+  - 连接配置 WAL + `foreign_keys=ON` + `busy_timeout=5000`；写入走 `withTransaction`；`sessions.updated_at` 每次 put 刷新。
+  - 缓存损坏（SQLITE_CORRUPT / NOTADB）时 `openEstimateStore` 把旧库改名为 `.corrupt-<时间戳>` 并重建；其他错误照常降级为无缓存。
+  - 压缩视图/完整历史共用块缓存：只补缺失块；`pruneMissing()` 先筛掉存在文件再事务删缺失会话（级联删块）；启动时也清一次。
+  - 缓存读写失败不影响渲染。
 
 ### 3.3 Token 总结（真实 usage，0.0.24→0.0.29）
 
@@ -252,7 +260,7 @@ scripts/
 - **交互中断修复**（0.0.32）：`ChatHost.abort()` 改为**先 `interaction.interrupt()`** 回复所有待答交互 `cancelled`，再清队列并发 abort；修复交互阻塞 pi 时点发送转圈无效（原先 interrupt 在 finally，abort 会卡住）。
 - **正文 MD 代码块字号**（0.0.33）：新配置 `pi-bridge.font.code`（字号分类，默认 -1，相对主字号增减 px）；`style-config` 生成 `--pi-md-code-font-size`；只作用于 `.bubble.text .code-block`，并与自动缩放 `--code-scale` 相乘。
 - **CWD 兜底**（0.0.33）：`main.ts` 无工作区文件夹时 `cwd = os.homedir()`（显示为 ~），不再空字符串。
-- **估算缓存**：`ESTIMATE_VERSION` 已从 1 升到 2（旧缓存作废）；当前 DB 路径 `~/.config/VSCodium/User/globalStorage/liu-qingxue.pi-bridge-vs/token-estimates.sqlite`，已清空过一次，重开会话自动重算。
+- **估算缓存**：原文档曾误写 `ESTIMATE_VERSION` 升到 2，实际代码/库一直是 1；现拆成 `schema_version=1` 与 `estimate_version=1`，旧库首次打开自动迁移并保留现有缓存。DB 路径 `~/.config/VSCodium/User/globalStorage/liu-qingxue.pi-bridge-vs/token-estimates.sqlite`。
 - **Token 总结占比标红**：配置 `pi-bridge.style.tokenSummaryShareWarnPct`（Token 总结分类，默认 1，0–100）；超过阈值标题占比值与明细行标红；已有设置面板断言测试。
 - **用户扩展 my_pi_plugin（模式/路径权限）数据位置**：
   - 全局默认配置：`~/.pi/agent/session-status/modes.json`、`~/.pi/agent/session-status/dir.json`（插件在 `~/.pi/agent/extensions/my_pi_plugin/`）。
@@ -315,6 +323,19 @@ scripts/
   - AI 注入：session_start 首次注入 `audit-notice`（模式+全局路径规则，不含本次会话放宽；判断历史是否已有 audit-notice 跳过）；后续仅在 `/mode` 切换/重置、路径「放宽权限」时追加单次增量消息；无指纹/无 notified 字段。
   - 审核弹窗：工具/命令阶段 ask 选项「仅本次放行/拒绝」；路径阶段 ask 选项「仅本次放行/拒绝/放宽权限」；无 UI 默认拒绝。误判记住已砍掉；bash 路径提取当前为保守 token 提取（重定向+常见文件命令参数）。
   - 测试：`cd ~/Projects/pi-audit && npm test` 当前 15 项通过；配置/代码改动需重启 pi 后生效。
+
+### 3.12 估算缓存数据库结构自查（0.0.36 后）
+
+- **原问题**：`estimate-store.ts` 单体同时管 DDL、版本、prepared statements、CRUD、文件清理；schema 与估算口径共用一个 `meta.version`；坏库只抛错降级为永久无缓存；事务模板重复；`pruneMissing` 在写事务里做 fs 检查；计算层依赖具体 SQLite 类；controller 直接管 DB 路径/打开/清理。
+- **拆分结果**：
+  - `src/bridge/estimate/types.ts`：`CachedEstimateRow` + `EstimateCache` 窄端口（计算层只依赖读/批量写）。
+  - `src/bridge/estimate/schema.ts`：DDL、`SCHEMA_VERSION` / `ESTIMATE_VERSION` 分离、`configureDatabase`（WAL/foreign_keys/busy_timeout）、`withTransaction`、旧库迁移（保留同口径缓存，剔除 legacy `version`）。
+  - `src/bridge/estimate/store.ts`：`EstimateStore implements EstimateCache`，prepared statements CRUD、指纹校验、`updated_at` 冲突更新、`pruneMissing` 先筛选再事务删除；构造失败关闭连接。
+  - `src/bridge/estimate/open.ts`：`openEstimateStore`；仅对 SQLITE_CORRUPT(11)/NOTADB(26) 隔离备份重建，其他错误抛出。
+  - `src/view/session/estimate-cache.ts`：缓存生命周期服务（路径/恢复/启动清理/关闭/降级）；`SessionController` 不再直接碰 DB 细节。
+  - `src/bridge/replay-estimate.ts`：改依赖 `EstimateCache` 接口；合并重复的输入气泡估算分支，删除无效循环。
+  - 测试拆出 `scripts/test/estimate-store.test.ts`（CRUD/旧库迁移/口径失效/坏库重建），`token-estimate.test.ts` 聚焦纯估算与重放；总 188 项通过。
+- **未做/后续**：`sessions.updated_at` 目前只更新不做按时间淘汰；缓存容量上限/批量写入优化可后续需要时再加。
 
 ---
 

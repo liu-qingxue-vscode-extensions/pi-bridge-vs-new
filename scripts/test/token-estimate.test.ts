@@ -15,7 +15,7 @@ import {
     textFromContent,
     toolCallText,
 } from "../../src/bridge/token-estimate.js";
-import { EstimateStore } from "../../src/bridge/estimate-store.js";
+import { EstimateStore } from "../../src/bridge/estimate/store.js";
 import { computeReplayEstimates } from "../../src/bridge/replay-estimate.js";
 import { messagesToPatches, type ReplayMessage } from "../../src/bridge/replay.js";
 import { ChatState } from "../../src/view/chat/state.js";
@@ -49,29 +49,6 @@ test("estimateSystemTokens: 章节 + 工具声明 + 移除工具名都计入", (
 test("textFromContent / toolCallText", () => {
     assert.equal(textFromContent([{ type: "text", text: "a" }, { type: "image", data: "x" }, { type: "text", text: "b" }]), "ab");
     assert.equal(toolCallText("bash", { command: "ls" }), 'bash\n{"command":"ls"}');
-});
-
-test("EstimateStore: 写入/命中/指纹不符当未命中/刷新清理级联删块", () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pi-est-store-"));
-    const dbPath = path.join(tmp, "cache.sqlite");
-    const sessionFile = path.join(tmp, "session.jsonl");
-    fs.writeFileSync(sessionFile, "{}\n");
-    const store = new EstimateStore(dbPath);
-    try {
-        const hash = hashText("你好");
-        store.putMany(sessionFile, [
-            { entryId: "e1", blockKey: "bubble", contentHash: hash, counts: { input: 2, output: 0, thinking: 0 } },
-        ]);
-        assert.deepEqual(store.get(sessionFile, "e1", "bubble", hash), { input: 2, output: 0, thinking: 0 });
-        assert.equal(store.get(sessionFile, "e1", "bubble", "other-hash"), null);
-        assert.equal(store.countEntries(), 1);
-        fs.rmSync(sessionFile);
-        assert.equal(store.pruneMissing(), 1);
-        assert.equal(store.countEntries(), 0);
-    } finally {
-        store.close();
-        fs.rmSync(tmp, { recursive: true, force: true });
-    }
 });
 
 test("computeReplayEstimates: 输入块用下一次回答模型，输出块用本次回答模型；工具合并输入+输出", () => {
