@@ -81,3 +81,4 @@ scripts/
 - 自由按钮容器：`webview-src/TS/chat/cmdrail/`（rules / drag / render + 入口 cmdrail.ts；见 13-cmdrail-split.md）
 - Markdown：`webview-src/TS/chat/markdown/`（rules / stream / highlight / mermaid / events + 入口 markdown.ts；见 14-markdown-split.md）
 - 宿主→前端强类型发送：`src/view/chat/chat-post.ts`（`ChatPost` / `Chat.postRaw` 仅协议桥接；见 15-frontend-types-state.md）
+- 收尾纯规则：`model-picker/rules.ts`、`status-board/rules.ts`、`snapshot-render/rules.ts`（见 16-frontend-rules-finish.md）

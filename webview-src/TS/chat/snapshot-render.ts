@@ -31,17 +31,15 @@ import type { EstimateData } from "../../../pub-type/backend-chat-msg/estimate.j
 import { syncPadding } from "./input.js";
 import { createLogger } from "../log.js";
 import { BackMsg } from "../back-type.js";
+import {
+    findCompactedSplitIndex,
+    nextScrollAfterPrepend,
+    planSnapshotLoad,
+} from "./snapshot-render/rules.js";
 
 const log = createLogger("chat/snapshot");
 type Snapshot = BackMsg<"snapshot">["payload"];
 type Bubble = Snapshot["bubbles"][number];
-
-/** 超过这么多气泡才启用渐进加载 */
-const TAIL_FIRST_THRESHOLD = 40;
-/** 首批尾部渲染多少条(尽快先看到最新) */
-const TAIL_CHUNK = 16;
-/** 之后每次向头部前插多少条 */
-const HEAD_CHUNK = 40;
 
 let replayToken = 0;
 
@@ -53,14 +51,6 @@ function nextPaint(): Promise<void> {
             setTimeout(resolve, 0);
         }
     });
-}
-
-/** 找出"已压缩区段 → 未压缩区段"分界线应当插在哪个气泡之前(没有 = -1) */
-function findSplitIndex(bubbles: Bubble[]): number {
-    for (let i = 1; i < bubbles.length; i++) {
-        if (bubbles[i - 1].compacted === true && bubbles[i].compacted !== true) return i;
-    }
-    return -1;
 }
 
 /**
@@ -194,12 +184,13 @@ export function renderSnapshotBubbles(
     const token = ++replayToken;
     beginCodeFitBatch();
     const t0 = performance.now();
-    const splitIndex = findSplitIndex(bubbles);
+    const splitIndex = findCompactedSplitIndex(bubbles);
     const total = bubbles.length;
+    const plan = planSnapshotLoad(total);
     const fallback = computeSnapshotFallback(bubbles, ui.modelPrices);
 
     // ── 短快照: 保持同步渲染 ──
-    if (total <= TAIL_FIRST_THRESHOLD) {
+    if (!plan.progressive) {
         const wasAuto = ui.autoScroll;
         ui.autoScroll = false; // 批量建 DOM 期间不让每次 createBubble 都滚一次
         const frag = renderRange(bubbles, 0, total, splitIndex, cmdCache, fallback);
@@ -219,7 +210,7 @@ export function renderSnapshotBubbles(
     }
 
     // ── 长快照: 先尾部, 后头部, 持续底部锚定 ──
-    const tailFrom = Math.max(0, total - TAIL_CHUNK);
+    const tailFrom = plan.tailFrom;
     ui.autoScroll = false; // 建块期间抑制内部 scrollToBottom
     const tailFrag = renderRange(bubbles, tailFrom, total, splitIndex, cmdCache, fallback);
     messagesEl.appendChild(tailFrag);
@@ -231,10 +222,7 @@ export function renderSnapshotBubbles(
     updateStatusFromBubbles(bubbles);
     const tTail = performance.now();
 
-    const headRanges: { from: number; to: number }[] = [];
-    for (let end = tailFrom; end > 0; end -= HEAD_CHUNK) {
-        headRanges.push({ from: Math.max(0, end - HEAD_CHUNK), to: end });
-    }
+    const headRanges = plan.headRanges;
     log.info(
         `⏱ replay 分段:尾部 ${total - tailFrom}/${total} 条 ` +
             `${(tTail - t0).toFixed(0)}ms · 待加载头部 ${tailFrom} 条/${headRanges.length} 批`,
@@ -252,11 +240,15 @@ export function renderSnapshotBubbles(
             messagesEl.insertBefore(frag, messagesEl.firstChild);
             if (follow) {
                 // 用户在底部 → 继续钉在底部(最新内容保持可见)
-                messagesEl.scrollTop = messagesEl.scrollHeight - messagesEl.clientHeight;
+                messagesEl.scrollTop = nextScrollAfterPrepend(
+                    true, prevTop, messagesEl.scrollHeight, prevHeight, messagesEl.clientHeight,
+                );
                 ui.autoScroll = true;
             } else {
                 // 用户已往上翻 → 保持他正在看的那段内容不跳
-                messagesEl.scrollTop = prevTop + (messagesEl.scrollHeight - prevHeight);
+                messagesEl.scrollTop = nextScrollAfterPrepend(
+                    false, prevTop, messagesEl.scrollHeight, prevHeight, messagesEl.clientHeight,
+                );
                 ui.autoScroll = false;
             }
             await nextPaint();

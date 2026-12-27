@@ -18,7 +18,7 @@
 ## 5. 测试 / 验证
 
 - `npm run compile`（10 步，**mermaid 入口在 `scripts/f5/build-webview-ts.mjs` 中必须启用**，产出 `dist/webview/mermaid.js`）
-- `npm test`（245 项：本地模型不可达时 1 项跳过；node:sqlite 会打 ExperimentalWarning，正常）
+- `npm test`（256 项：本地模型不可达时 1 项跳过；node:sqlite 会打 ExperimentalWarning，正常）
 - **每次改完都要 `npm run pack`**（0.0.41 起）；pack 后需完全退出 codium 重开
 - `npm run test:e2e:proposal`（真实 pi，vs_pause 包装 vs_propose）
 - `docs/HANDOFF.md` 入口 + `docs/handoff/*.md` 分卷需要持续更新；每次改完打包只跑 `npm run pack`

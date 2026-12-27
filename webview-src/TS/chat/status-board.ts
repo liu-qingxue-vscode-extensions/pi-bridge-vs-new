@@ -15,14 +15,15 @@ import { statusBoardEmpty, statusBoardList } from "./dom.js";
 import { post } from "../post.js";
 import { appendAnsiInline, stripAnsi } from "./ansi.js";
 import { getStatusBlacklist, getStatusItems, getStatusPriority, isStatusBlacklisted } from "./ext-status.js";
-
-type Group = "locked" | "pending" | "disabled";
-interface StatusItem {
-    key: string;
-    text: string | null;
-    /** 当前 pi 是否上报过这个 statusKey（配置里持久化的 key 重载后可能暂未上报） */
-    present: boolean;
-}
+import {
+    insertAtSlot,
+    lockedOrderChanged,
+    mergeLockedPriority,
+    slotFromMids,
+    splitStatusGroups,
+    type StatusGroup as Group,
+    type StatusItemView as StatusItem,
+} from "./status-board/rules.js";
 
 const LOCKED_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
 const UNLOCKED_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.4-1.9"/></svg>`;
@@ -34,72 +35,13 @@ let dragRow: HTMLElement | null = null;
 let dropSlot = -1;
 let lockedGroupEl: HTMLElement | null = null;
 
-/**
- * 三块分组：
- *   · locked / disabled 由配置（priority / blacklist）常驻驱动——即使当前 pi 未上报该 key 也显示
- *   · pending 才是动态的（只来自当前已注册、已启用、未配置优先级的 status）
- */
-function splitGroups(
-    registered: { key: string; text: string | null }[],
-    priority: string[],
-    blacklist: string[],
-): Record<Group, StatusItem[]> {
-    const byKey = new Map(registered.map((it) => [it.key, it]));
-    const blacklistSet = new Set(blacklist);
-    const prioritySet = new Set(priority);
-
-    const toItem = (key: string): StatusItem => {
-        const hit = byKey.get(key);
-        return hit ? { key, text: hit.text, present: true } : { key, text: null, present: false };
-    };
-
-    const locked: StatusItem[] = [];
-    const seenLocked = new Set<string>();
-    for (const key of priority) {
-        if (seenLocked.has(key) || blacklistSet.has(key)) continue;
-        seenLocked.add(key);
-        locked.push(toItem(key));
-    }
-
-    const pending: StatusItem[] = [];
-    for (const it of registered) {
-        if (blacklistSet.has(it.key) || prioritySet.has(it.key)) continue;
-        pending.push({ key: it.key, text: it.text, present: true });
-    }
-
-    const disabled: StatusItem[] = [];
-    const seenDisabled = new Set<string>();
-    for (const key of blacklist) {
-        if (seenDisabled.has(key)) continue;
-        seenDisabled.add(key);
-        disabled.push(toItem(key));
-    }
-    // 防御：已注册但在黑名单集合中却没进配置数组的（正常不会出现）
-    for (const it of registered) {
-        if (blacklistSet.has(it.key) && !seenDisabled.has(it.key)) {
-            seenDisabled.add(it.key);
-            disabled.push({ key: it.key, text: it.text, present: true });
-        }
-    }
-    return { locked, pending, disabled };
-}
-
 function currentLockedKeys(): string[] {
-    return splitGroups(getStatusItems(), getStatusPriority(), getStatusBlacklist()).locked.map((x) => x.key);
+    return splitStatusGroups(getStatusItems(), getStatusPriority(), getStatusBlacklist()).locked.map((x) => x.key);
 }
 
 /** 提交可见 locked 顺序；保留未展示的 priority 项（黑名单/尚未注册的 key） */
 function commitLocked(newLocked: string[]): void {
-    const all = getStatusPriority();
-    const visibleSet = new Set(currentLockedKeys());
-    const preserved = all.filter((k) => !visibleSet.has(k));
-    const next: string[] = [];
-    const seen = new Set<string>();
-    for (const k of [...newLocked, ...preserved]) {
-        if (seen.has(k)) continue;
-        seen.add(k);
-        next.push(k);
-    }
+    const next = mergeLockedPriority(newLocked, getStatusPriority(), currentLockedKeys());
     post({ kind: "setStatusPriority", keys: next });
 }
 
@@ -131,8 +73,7 @@ function slotFromY(rows: HTMLElement[], clientY: number): number {
         const b = r.getBoundingClientRect();
         return b.top + b.height / 2;
     });
-    const found = mids.findIndex((m) => clientY < m);
-    return found < 0 ? rows.length : found;
+    return slotFromMids(mids, clientY);
 }
 
 function paintDrop(rows: HTMLElement[], slot: number): void {
@@ -161,12 +102,10 @@ function wireDropTarget(group: HTMLElement): void {
         const rows = lockedRowsExceptDrag();
         const slot = dropSlot >= 0 ? dropSlot : slotFromY(rows, e.clientY);
         const key = dragKey;
-        const next = rows.map((r) => r.dataset.key ?? "").filter(Boolean);
-        next.splice(Math.max(0, Math.min(slot, next.length)), 0, key);
+        const next = insertAtSlot(rows.map((r) => r.dataset.key ?? "").filter(Boolean), slot, key);
         const before = currentLockedKeys();
         cleanupDrag();
-        const changed = before.length !== next.length || before.some((k, i) => k !== next[i]);
-        if (changed) commitLocked(next);
+        if (lockedOrderChanged(before, next)) commitLocked(next);
     });
 }
 
@@ -249,7 +188,7 @@ function buildRow(item: StatusItem, group: Group): HTMLElement {
 export function renderStatusBoard(): void {
     cleanupDrag();
     const items = getStatusItems();
-    const groups = splitGroups(items, getStatusPriority(), getStatusBlacklist());
+    const groups = splitStatusGroups(items, getStatusPriority(), getStatusBlacklist());
     const total = groups.locked.length + groups.pending.length + groups.disabled.length;
     statusBoardList.textContent = "";
     statusBoardEmpty.hidden = total > 0;

@@ -18,6 +18,13 @@ import { post } from "../post.js";
 import { createLogger } from "../log.js";
 import { BackMsg } from "../back-type.js";
 import type { ThinkingLevel } from "../../../pub-type/frontend-msg.js";
+import {
+    computePopupPosition,
+    formatModelLabel,
+    formatPrice,
+    formatThinkingLabel,
+    priceForModel,
+} from "./model-picker/rules.js";
 
 type ModelInfo = BackMsg<"modelInfo">["payload"];
 const log = createLogger("chat/model-picker")
@@ -29,19 +36,9 @@ let pricePopEl: HTMLElement | null = null;
 /** 惰性价格请求的节流时间 */
 let lastPriceRequestAt = 0;
 
-function fmtPrice(v: number): string {
-    if (!Number.isFinite(v) || v === 0) return "0";
-    if (v < 0.001) return String(Number(v.toFixed(6)));
-    if (v < 1) return String(Number(v.toFixed(4)));
-    return String(Number(v.toFixed(2)));
-}
-
 function priceOf(info: ModelInfo | null) {
     if (!info) return null;
-    const model = info.model ?? "";
-    const provider = info.provider ?? "";
-    if (!model) return null;
-    return (provider ? ui.modelPrices[`${provider}/${model}`] : undefined) ?? ui.modelPrices[model] ?? null;
+    return priceForModel(info.model ?? "", info.provider ?? "", ui.modelPrices);
 }
 
 function hidePricePop(): void {
@@ -77,10 +74,10 @@ function buildPricePop(info: ModelInfo): HTMLElement {
     const price = priceOf(info);
     if (price) {
         // 顺序固定：输入 / 输出 / 缓存输入 / 缓存输出
-        addRow("输入", `¥${fmtPrice(price.input)}`);
-        addRow("输出", `¥${fmtPrice(price.output)}`);
-        addRow("缓存输入", `¥${fmtPrice(price.cacheRead)}`);
-        addRow("缓存输出", `¥${fmtPrice(price.cacheWrite)}`);
+        addRow("输入", `¥${formatPrice(price.input)}`);
+        addRow("输出", `¥${formatPrice(price.output)}`);
+        addRow("缓存输入", `¥${formatPrice(price.cacheRead)}`);
+        addRow("缓存输出", `¥${formatPrice(price.cacheWrite)}`);
     } else {
         addRow("价格", "未配置");
     }
@@ -101,13 +98,15 @@ function showPricePop(): void {
     const box = buildPricePop(currentModelInfo);
     document.body.appendChild(box);
 
-    const a = footModel.getBoundingClientRect();
-    const r = box.getBoundingClientRect();
-    box.style.left = `${Math.max(4, Math.min(a.left, window.innerWidth - r.width - 6))}px`;
-    box.style.top = `${Math.max(4, a.top - r.height - 6)}px`;
-    if (a.top - r.height - 6 < 4) {
-        box.style.top = `${Math.min(window.innerHeight - r.height - 6, a.bottom + 6)}px`;
-    }
+    const pos = computePopupPosition(
+        footModel.getBoundingClientRect(),
+        box.getBoundingClientRect(),
+        window.innerWidth,
+        window.innerHeight,
+        6,
+    );
+    box.style.left = `${pos.left}px`;
+    box.style.top = `${pos.top}px`;
     pricePopEl = box;
 }
 
@@ -187,15 +186,16 @@ function openPicker(anchor: HTMLElement, forWhat: "model" | "thinking", items: P
     }
     document.body.appendChild(box);
 
-    // 定位:底边贴住按钮顶边(向上弹 )
-    const a = anchor.getBoundingClientRect();
-    const r = box.getBoundingClientRect();
-    box.style.left = `${Math.max(4, Math.min(a.left, window.innerWidth - r.width - 6))}px`;
-    box.style.top = `${Math.max(4, a.top - r.height - 4)}px`;
-    // 如果上方空间不够 → 改向下弹(不至于被裁掉 )
-    if (a.top - r.height - 4 < 4) {
-        box.style.top = `${Math.min(window.innerHeight - r.height - 6, a.bottom + 4)}px`;
-    }
+    // 定位:底边贴住按钮顶边(向上弹；上方空间不够 → 改向下弹 )
+    const pos = computePopupPosition(
+        anchor.getBoundingClientRect(),
+        box.getBoundingClientRect(),
+        window.innerWidth,
+        window.innerHeight,
+        4,
+    );
+    box.style.left = `${pos.left}px`;
+    box.style.top = `${pos.top}px`;
     pickerEl = box;
     pickerFor = forWhat;
 }
@@ -262,7 +262,7 @@ export function setModelInfo(modelInfo: ModelInfo): void {
     const provider = modelInfo.provider ?? "";
     lastPriceRequestAt = 0;
     if (model) {
-        footModel.textContent = provider ? `${model} (${provider})` : model;
+        footModel.textContent = formatModelLabel(model, provider);
         footModel.removeAttribute("title");
         delete footModel.dataset.empty;
     } else {
@@ -275,7 +275,7 @@ export function setModelInfo(modelInfo: ModelInfo): void {
 
     const lv = modelInfo.thinkingLevel ?? "";
     if (lv) {
-        footThinking.textContent = `thinking: ${lv}`;
+        footThinking.textContent = formatThinkingLabel(lv);
         footThinking.title = `思考深度:${lv}\n点击切换`;
         delete footThinking.dataset.empty;
     } else {
