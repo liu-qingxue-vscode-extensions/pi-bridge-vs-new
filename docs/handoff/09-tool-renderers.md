@@ -38,4 +38,4 @@
   - 前端通过宿主推送的 `workspaceRoots` 消息 + `display-optimizer.isPathInsideWorkspace` 决定按钮是否存在。
   - 第一列按钮点击 → 前端发 `openFileAtLine { file, line, base, cwd }`；宿主 `editor-open.openFileAtLine` 解析真实文件（base 是文件时直接打开该文件，目录时 join）并 `showTextDocument` + `revealRange` 跳到行首。
   - 错误结果走通用结果；无匹配行/只有 notes 时保留原文（如 No matches found）；带 notes 时表格后显示 `.grep-note`。
-- 新增 `grep-parse.test.ts`；测试 215 项（214 通过，1 项本地模型不可达跳过）。
+- 新增 `grep-parse.test.ts`；测试 256 项（255 通过，1 项本地模型不可达跳过）。

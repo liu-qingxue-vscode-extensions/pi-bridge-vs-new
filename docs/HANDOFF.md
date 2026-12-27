@@ -3,9 +3,10 @@
 > 项目: `pi-bridge-vs-new`（把 pi 包装成 VS Code 扩展的重写版）
 > 旧仓: `/home/liuqingxue/Projects/pi-bridge-vs`（只当“要做哪些事”的参考，不照抄结构）
 > 功能清单: `docs/PORTING.md`；架构: `docs/ARCHITECTURE.md`
-> 当前提交: `fc5dd68 0.0.43`（提案按会话 JSONL 持久化恢复 + oldText 定位 + 视图/请求按钮 + 旧设置清理）
-> 前序提交: `eaef64e 0.0.42`（提案自动支持创建新文件）、`f5b42f7 0.0.41`（评论线程按钮移到标题栏 + 剧本讲解取消 20em 限高）、`85ce58e 0.0.40`（编辑器右键注入）、`238f333 0.0.39`
-> 工作区：有未提交改动（前端收尾规则单测）；256 项测试（255 通过，1 项本地模型不可达跳过）；**每次改动完成后都要 `npm run pack`**（0.0.41 起）；pack 后需完全退出 codium 重开
+> 当前提交: `0b531b2 0.0.50`（前端收尾规则单测；前端框架 7 波重构完成）
+> 前序提交: `9f64dcd 0.0.49`（前端协议类型收紧 + 状态契约）、`5a064d1 0.0.48`（Markdown 拆分）、`2873e39 0.0.47`（自由按钮容器拆分）、`70e5667 0.0.46`（输入区拆分）、`f4536b4 0.0.45`（通知面板拆分）、`649b83a 0.0.44`（前端协议层拆分）、`fc5dd68 0.0.43`
+> 工作区：仅本次记忆文档（`HANDOFF.md` + `docs/handoff/`）更新未提交；256 项测试（255 通过，1 项本地模型不可达跳过）；**每次改动完成后都要 `npm run pack`**（0.0.41 起）；pack 后需完全退出 codium 重开
+> **压缩前先读：`docs/handoff/00-memory.md`（重点记忆快照）**
 > 用户编辑器是 **codium**；装完必须**完全退出重开**，不能只 reload
 > 另一独立审核扩展: `/home/liuqingxue/Projects/pi-audit`；外部插件: `/home/liuqingxue/Projects/pi-tool-detail`（`tool_detail_get`）
 
@@ -29,11 +30,12 @@
 
 ## 文档分卷（docs/handoff/）
 
+- [00-memory.md](handoff/00-memory.md)：**压缩前记忆快照（当前状态/里程碑/坑/下一步）**
 - [01-structure.md](handoff/01-structure.md)：当前目录结构/模块职责
 - [02-features-base.md](handoff/02-features-base.md)：0.0.24 ~ 0.0.29 特性记录
 - [03-features-0.30-0.35.md](handoff/03-features-0.30-0.35.md)：0.0.30 ~ 0.0.35 特性与修复
 - [04-features-0.36-0.40.md](handoff/04-features-0.36-0.40.md)：0.0.36 ~ 0.0.40 特性记录
-- [05-proposals.md](handoff/05-proposals.md)：**提案系统（0.0.41 ~ 0.0.43，当前重点）**
+- [05-proposals.md](handoff/05-proposals.md)：提案系统（0.0.41 ~ 0.0.43）
 - [06-config-test-todo.md](handoff/06-config-test-todo.md)：配置 / 测试验证 / 待办与已知限制
 - [07-topbar-cost-pop.md](handoff/07-topbar-cost-pop.md)：顶部总花费增量飘点
 - [08-display-optimizer.md](handoff/08-display-optimizer.md)：前端路径/read 范围展示优化器

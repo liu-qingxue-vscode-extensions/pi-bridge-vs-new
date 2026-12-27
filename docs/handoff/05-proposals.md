@@ -1,4 +1,4 @@
-# 提案系统（0.0.41 ~ 0.0.43，当前重点）
+# 提案系统（0.0.41 ~ 0.0.43）
 
 
 - 根因：`pi-bridge.proposalAccept / proposalReject` 原先挂在 `comments/commentThread/context`，VS Code 会把它们渲染成回复框的 form actions；回复框空内容失焦会自动收起 `.comment-form-container.expand`，按钮在 `click` 到达前就被隐藏，导致点击外面或点这两个按钮都“收起来”，按钮失效。
