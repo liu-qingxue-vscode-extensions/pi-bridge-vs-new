@@ -5,7 +5,7 @@
 > 功能清单: `docs/PORTING.md`；架构: `docs/ARCHITECTURE.md`
 > 当前提交: `fc5dd68 0.0.43`（提案按会话 JSONL 持久化恢复 + oldText 定位 + 视图/请求按钮 + 旧设置清理）
 > 前序提交: `eaef64e 0.0.42`（提案自动支持创建新文件）、`f5b42f7 0.0.41`（评论线程按钮移到标题栏 + 剧本讲解取消 20em 限高）、`85ce58e 0.0.40`（编辑器右键注入）、`238f333 0.0.39`
-> 工作区：有未提交改动（输入区拆分 + 规则单测）；235 项测试（234 通过，1 项本地模型不可达跳过）；**每次改动完成后都要 `npm run pack`**（0.0.41 起）；pack 后需完全退出 codium 重开
+> 工作区：有未提交改动（自由按钮容器拆分 + 规则单测）；241 项测试（240 通过，1 项本地模型不可达跳过）；**每次改动完成后都要 `npm run pack`**（0.0.41 起）；pack 后需完全退出 codium 重开
 > 用户编辑器是 **codium**；装完必须**完全退出重开**，不能只 reload
 > 另一独立审核扩展: `/home/liuqingxue/Projects/pi-audit`；外部插件: `/home/liuqingxue/Projects/pi-tool-detail`（`tool_detail_get`）
 
@@ -41,5 +41,6 @@
 - [10-frontend-protocol.md](handoff/10-frontend-protocol.md)：前端协议层拆分（第一阶段）
 - [11-noticeboard-split.md](handoff/11-noticeboard-split.md)：通知面板拆分（第二阶段）
 - [12-input-split.md](handoff/12-input-split.md)：输入区拆分（第三阶段）
+- [13-cmdrail-split.md](handoff/13-cmdrail-split.md)：自由按钮容器拆分（第四阶段）
 
 > 每卷保持短小；新增实现细节请写进对应分卷，不要把所有内容再堆回本入口。

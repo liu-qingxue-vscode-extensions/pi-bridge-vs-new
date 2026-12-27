@@ -78,3 +78,4 @@ scripts/
 - 前端协议层：`webview-src/TS/chat/protocol/`（薄 apply 入口 + 领域 handler + 纯 rules + 单测；见 10-frontend-protocol.md）
 - 通知面板：`webview-src/TS/chat/noticeboard/`（items / panel / gestures / rules + 入口 noticeboard.ts；见 11-noticeboard-split.md）
 - 输入区：`webview-src/TS/chat/input/`（height / styles / gate / cwd / send / clipboard / rules + 入口 input.ts；见 12-input-split.md）
+- 自由按钮容器：`webview-src/TS/chat/cmdrail/`（rules / drag / render + 入口 cmdrail.ts；见 13-cmdrail-split.md）
