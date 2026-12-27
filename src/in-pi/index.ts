@@ -298,11 +298,11 @@ export default function (pi: ExtensionAPI): void {
             const inner = outcome.result;
             const isError = outcome.isError === true || inner.isError === true;
             const content = Array.isArray(inner.content) ? [...inner.content] : [];
-            if (!isError) {
-                content.push({
-                    type: "text",
-                    text: `已通过 ${PAUSE_TOOL_NAME} 包装执行 ${target}；本轮将在工具结果写入后暂停，等待用户处理。`,
-                });
+            const wrapperText = isError
+                ? null
+                : `已通过 ${PAUSE_TOOL_NAME} 包装执行 ${target}；本轮将在工具结果写入后暂停，等待用户处理。`;
+            if (wrapperText) {
+                content.push({ type: "text", text: wrapperText });
             }
             return {
                 content,
@@ -310,6 +310,7 @@ export default function (pi: ExtensionAPI): void {
                     wrappedTool: target,
                     innerIsError: isError,
                     innerDetails: inner.details ?? null,
+                    wrapperText,
                 },
                 ...(isError ? { isError: true } : { terminate: true }),
             };

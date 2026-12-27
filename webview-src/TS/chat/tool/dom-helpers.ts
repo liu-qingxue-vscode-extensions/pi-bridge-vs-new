@@ -5,6 +5,17 @@ import { applyBashFold, applyFold } from "../tool-fold.js";
 import { fitCodeBlocks } from "../code-fit.js";
 import { LEVEL_COLOR, levelOf } from "../cmd-levels.js";
 
+/** 工具气泡当前生效的渲染工具名（wrapper 透渲染时指向被包装工具） */
+export function effectiveTool(bubble: HTMLElement): string {
+    return bubble.dataset.renderTool || bubble.dataset.tool || "";
+}
+
+/** 改顶栏工具名（wrapper 透渲染用，如 vs_propose[vs_pause]） */
+export function setToolTitle(bubble: HTMLElement, label: string): void {
+    const el = bubble.querySelector<HTMLElement>(".head-label");
+    if (el) el.textContent = "🔧 " + label;
+}
+
 /** 写摘要行(字符串 或 一串元素 空则不占高度)*/
 export function setToolMeta(bubble: HTMLElement, content: string | HTMLElement[]): void {
     const el = bubble.querySelector(".tool-meta") as HTMLElement | null;
@@ -28,7 +39,7 @@ export function refold(bubble: HTMLElement): void {
     const collapsed = bubble.dataset.open !== "true" && !hoverOpen;
     const body = (bubble.querySelector(".tool-body") as HTMLElement | null) ?? bubble;
     body.classList.toggle("fold-collapsed", collapsed);
-    const tool = bubble.dataset.tool ?? "";
+    const tool = effectiveTool(bubble);
     if (tool === "bash") {
         // bash: 命令行行 + 输出行 = 一条整体行序列(命令和结果都在同一个块里裁头尾)
         applyBashFold(body, tool, collapsed);

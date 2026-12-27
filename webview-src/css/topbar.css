@@ -396,7 +396,7 @@ html { font-size: var(--pi-font-base); }
   font-variant-numeric: tabular-nums;
   text-shadow: 0 1px 3px rgba(0, 0, 0, .65), 0 0 8px rgba(240, 198, 116, .35);
   will-change: transform, opacity;
-  animation: cost-pop-float 3000ms cubic-bezier(.18, .72, .28, 1) forwards;
+  animation: cost-pop-float 4000ms cubic-bezier(.18, .72, .28, 1) forwards;
 }
 @keyframes cost-pop-float {
   0% {

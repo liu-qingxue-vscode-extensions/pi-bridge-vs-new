@@ -189,4 +189,16 @@ export type FrontendMessage =
     | { kind: "debug-ready" }
     // ??
     | { kind: "openInEditor"; callId: string }
+    // 工具结果里的文件:行号跳转（如 grep 表格第一列按钮）
+    | { kind: "openFileAtLine"; file: string; line: number; base?: string; cwd?: string }
+    // grep 结果按钮 → 在 VS Code 的「在文件中查找」里重跑（范围在宿主侧转成 filesToInclude）
+    | {
+        kind: "grepFindInFiles";
+        pattern: string;
+        path: string;
+        glob: string;
+        ignoreCase: boolean;
+        literal: boolean;
+        cwd: string;
+    }
     ;

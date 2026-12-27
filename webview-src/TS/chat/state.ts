@@ -84,4 +84,6 @@ export const ui = {
     cwd: "",
     /** B38:缩略形式(~/Projects/...,宿主算好)*/
     cwdShort: "",
+    /** VS Code 工作区根目录列表（宿主传；判断路径是否在工作区内） */
+    workspaceRoots: [] as string[],
 };

@@ -119,8 +119,8 @@ export function applyFold(container: HTMLElement, tool: string, collapsed: boole
     }
     if (!units.length) return;
 
-    // 清掉上一次的"已折叠"提示
-    container.querySelectorAll(".fold-more").forEach((e) => e.remove());
+    // 清掉上一次的"已折叠"提示（表格里提示包在 .fold-more-tr 中，要连行一起删）
+    container.querySelectorAll(".fold-more").forEach((e) => e.closest(".fold-more-tr")?.remove() ?? e.remove());
 
     const rule = rules[tool.toLowerCase()] ?? rules["*"];
 
@@ -147,9 +147,20 @@ export function applyFold(container: HTMLElement, tool: string, collapsed: boole
     if (hidden > 0) {
         const more = document.createElement("div");
         more.className = "fold-more";
-        more.textContent = segs.length
-            ? `...(已折叠 ${hidden} 处改动 · 点顶栏展开)`
-            : `...(已折叠 ${hidden} 项 · 点顶栏展开)`;
-        units[head]?.before(more);
+        const unit = units[head];
+        const isRow = unit?.tagName === "TR";
+        const word = segs.length ? " 处改动" : isRow ? " 行" : " 项";
+        more.textContent = `...(已折叠 ${hidden}${word} · 点顶栏展开)`;
+        if (unit && isRow) {
+            const tr = document.createElement("tr");
+            tr.className = "fold-more-tr";
+            const td = document.createElement("td");
+            td.colSpan = Math.max(1, unit.children.length);
+            td.appendChild(more);
+            tr.appendChild(td);
+            unit.before(tr);
+        } else {
+            unit?.before(more);
+        }
     }
 }

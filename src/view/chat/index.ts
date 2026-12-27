@@ -83,6 +83,7 @@ export class Chat implements vscode.WebviewViewProvider, vscode.Disposable {
                 case "ready":
                     // webview 重建时这里会再走一遍 → 首屏数据每次重放
                     log.info(`webview 就绪,cwd=${this.cwd || "(无)"}`);
+                    this.post("workspaceRoots", (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath));
                     this.post("styleVars", readStyleVars());
                     this.post("cwd", { path: this.cwd, short: compactHome(this.cwd) });
                     // 电池分母(模型 → contextWindow; 查不到前端显示 "?")

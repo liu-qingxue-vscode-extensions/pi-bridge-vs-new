@@ -60,6 +60,8 @@ export type ChatMessage =
     | { kind: "promptGate"; payload: { allowed?: boolean; reason?: string } }
     | { kind: "cmdSummary"; payload: { callId: string; commands: string[] } }
     | { kind: "cwd"; payload: { path?: string; short?: string } }
+    /** 当前 VS Code 工作区根目录（前端判断 grep 等范围是否在工作区内） */
+    | { kind: "workspaceRoots"; payload: string[] }
     | { kind: "agentState"; payload: "working" | "idle" }
     | {
         kind: "snapshot"; payload: {

@@ -33,6 +33,8 @@ import { ModelControls } from "./model-controls.js";
 import { ChatLifecycle } from "./lifecycle.js";
 import { AfterTurnAbort } from "./after-turn-abort.js";
 import type { PiAllEvent } from "../../types/pi-type.js";
+import { openFileAtLine } from "./editor-open.js";
+import { runGrepFindInFiles } from "./grep-search.js";
 
 const log = createVSLogger("chat-host");
 
@@ -119,6 +121,10 @@ export class ChatHost {
             case "requestSnapshot":
                 this.deps.post("snapshot", this.deps.chatState.snapshot());
                 return;
+            case "openFileAtLine":
+                return openFileAtLine(msg.file, msg.line, msg.base, msg.cwd);
+            case "grepFindInFiles":
+                return runGrepFindInFiles(msg);
             case "switchQueueMode":
                 return this.queue.switchMode(msg.id, msg.mode);
             case "clearQueue":

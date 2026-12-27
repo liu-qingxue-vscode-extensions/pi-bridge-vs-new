@@ -5,7 +5,7 @@ import { LANG_ALIAS } from "../highlight.js";
 import { renderMarkdown, scheduleHighlight } from "../render-kit.js";
 import { planFold } from "../tool-fold.js";
 import { scrollToBottom } from "../bubbles.js";
-import { ensureResultHost, refold } from "./dom-helpers.js";
+import { effectiveTool, ensureResultHost, refold } from "./dom-helpers.js";
 import { buildTextPart } from "./result-render.js";
 
 /** 建一个 code-block(行号从 startLine 开始编 尾部片段要接真实行号)*/
@@ -34,7 +34,7 @@ function makeCodeBlock(text: string, lang: string, startLine: number): HTMLEleme
 function buildFoldCode(bubble: HTMLElement, text: string, lang: string): HTMLElement {
     const body = text.replace(/\n$/, "");
     const lines = body.split("\n");
-    const tool = bubble.dataset.tool ?? "";
+    const tool = effectiveTool(bubble);
     const plan = planFold(tool, lines.length, true, tool === "bash");
 
     const host = document.createElement("div");
@@ -78,7 +78,7 @@ function buildFoldCode(bubble: HTMLElement, text: string, lang: string): HTMLEle
 function buildFoldMarkdown(bubble: HTMLElement, text: string): HTMLElement {
     const raw = text.replace(/\n$/, "");
     const lines = raw.split("\n");
-    const tool = bubble.dataset.tool ?? "";
+    const tool = effectiveTool(bubble);
     const plan = planFold(tool, lines.length, true, false);
 
     const host = document.createElement("div");
@@ -142,7 +142,7 @@ export function renderFileBody(bubble: HTMLElement, text: string, isError: boole
             scheduleHighlight();
         } else {
             // ③ 其他 / 出错 → 等宽纯文本
-            body.appendChild(buildTextPart(text, bubble.dataset.tool ?? ""));
+            body.appendChild(buildTextPart(text, effectiveTool(bubble)));
         }
     }
     refold(bubble);

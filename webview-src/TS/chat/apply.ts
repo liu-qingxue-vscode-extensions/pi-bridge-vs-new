@@ -494,6 +494,10 @@ export function setupHostBridge(): void {
                 }
                 return;
             }
+            case "workspaceRoots": {
+                ui.workspaceRoots = Array.isArray(data.payload) ? data.payload : [];
+                return;
+            }
             case "cwd":
                 showCwd(data.payload);
                 // B35:不再 setCurrentCwd

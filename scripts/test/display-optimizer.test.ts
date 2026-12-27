@@ -3,7 +3,12 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatReadRange, optimizeDisplayPath } from "../../webview-src/TS/display-optimizer.js";
+import {
+    formatReadRange,
+    isPathInsideWorkspace,
+    optimizeDisplayPath,
+    resolveAbsolutePath,
+} from "../../webview-src/TS/display-optimizer.js";
 
 test("optimizeDisplayPath: cwd 下用相对路径，否则绝对路径", () => {
     const cwd = "/home/liuqingxue/Projects/demo";
@@ -33,4 +38,16 @@ test("formatReadRange: offset/limit → 第 N-M 行 / 第 N 行起 / 前 N 行",
     assert.equal(formatReadRange({}), "");
     assert.equal(formatReadRange(null), "");
     assert.equal(formatReadRange({ offset: 0, limit: 5 }), "");
+});
+
+test("resolveAbsolutePath / isPathInsideWorkspace: 工作区范围判断", () => {
+    const roots = ["/home/liuqingxue/Projects/demo", "/tmp/other"];
+    assert.equal(resolveAbsolutePath("src/a.ts", "/home/liuqingxue/Projects/demo"), "/home/liuqingxue/Projects/demo/src/a.ts");
+    assert.equal(resolveAbsolutePath("/abs/a.ts", "/home/liuqingxue/Projects/demo"), "/abs/a.ts");
+    assert.equal(isPathInsideWorkspace("src/a.ts", "/home/liuqingxue/Projects/demo", roots), true);
+    assert.equal(isPathInsideWorkspace(".", "/home/liuqingxue/Projects/demo", roots), true);
+    assert.equal(isPathInsideWorkspace("../outside", "/home/liuqingxue/Projects/demo", roots), false);
+    assert.equal(isPathInsideWorkspace("/tmp/other/x", "/home/liuqingxue/Projects/demo", roots), true);
+    assert.equal(isPathInsideWorkspace("/etc/hosts", "/home/liuqingxue/Projects/demo", roots), false);
+    assert.equal(isPathInsideWorkspace("src/a.ts", "/home/liuqingxue/Projects/demo", []), false);
 });

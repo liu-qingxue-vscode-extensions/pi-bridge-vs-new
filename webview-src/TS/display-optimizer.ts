@@ -46,6 +46,24 @@ function isUnderCwd(target: string, cwd: string): boolean {
     return t === c || t.startsWith(cwdPrefix(c));
 }
 
+/** 相对于 baseDir 解析成规范化绝对路径（用于判断/跳转；不用于展示） */
+export function resolveAbsolutePath(filePath: string, cwd: string): string {
+    if (!filePath) return filePath;
+    const rawSlash = toSlash(filePath);
+    if (rawSlash.startsWith("~")) return filePath;
+    if (isAbsolutePath(filePath)) return normalizeAbsolute(filePath);
+    if (cwd && isAbsolutePath(cwd)) return normalizeAbsolute(normalizeAbsolute(cwd) + "/" + rawSlash);
+    return filePath;
+}
+
+/** 路径（按 cwd 解析后）是否位于任一工作区根目录内 */
+export function isPathInsideWorkspace(filePath: string, cwd: string, workspaceRoots: string[]): boolean {
+    const abs = resolveAbsolutePath(filePath, cwd);
+    if (!isAbsolutePath(abs) || !workspaceRoots.length) return false;
+    const norm = normalizeAbsolute(abs);
+    return workspaceRoots.some((root) => root && isAbsolutePath(root) && isUnderCwd(norm, normalizeAbsolute(root)));
+}
+
 /**
  * 展示用路径：
  *   · 绝对路径在 cwd 下 → 相对 cwd 的路径

@@ -319,3 +319,70 @@ html { font-size: var(--pi-font-base); }
 .diff-seg.fold-hidden {
   display: none;
 }
+
+/* ===== grep 结果表（两列：文件:行按钮 / 内容横向滚动） ===== */
+.grep-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, .25));
+  border-radius: 4px;
+  background: var(--vscode-textBlockQuote-background, transparent);
+}
+.grep-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: inherit;
+  line-height: 1.45;
+}
+.grep-table td {
+  padding: 2px 8px;
+  vertical-align: top;
+  white-space: pre;
+}
+.grep-row + .grep-row td {
+  border-top: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, .15));
+}
+.grep-loc {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  padding: 0 !important;
+  background: var(--vscode-textBlockQuote-background, var(--vscode-editor-background));
+  border-right: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, .25));
+  white-space: nowrap;
+}
+.grep-jump {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 2px 8px;
+  border: none;
+  background: transparent;
+  color: var(--vscode-textLink-foreground, var(--vscode-descriptionForeground));
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.grep-jump:hover {
+  text-decoration: underline;
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, .18));
+}
+.grep-content { color: var(--vscode-foreground); }
+.grep-table tr.fold-hidden { display: none; }
+.grep-table .fold-more-tr td {
+  padding: 2px 8px !important;
+  border-top: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, .15));
+  white-space: normal;
+}
+.grep-table .fold-more-tr .fold-more { padding: 0; }
+.grep-row.is-context .grep-content,
+.grep-row.is-context .grep-jump { opacity: .65; }
+.grep-note {
+  margin-top: 6px;
+  color: var(--vscode-descriptionForeground);
+  white-space: pre-wrap;
+  word-break: break-word;
+}

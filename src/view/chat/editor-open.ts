@@ -19,7 +19,7 @@
  */
 
 import * as vscode from "vscode";
-import { existsSync } from "fs";
+import { existsSync, statSync } from "fs";
 import { readFile } from "fs/promises";
 import * as path from "path";
 import type { SnapBlock as Block } from "../../types/back-type.js"
@@ -51,6 +51,41 @@ function argsToText(blk: Block): string {
         return JSON.stringify(args, null, 2);
     } catch {
         return String(args);
+    }
+}
+
+/** 打开文件并跳到指定行（grep 结果表按钮用；1-based 行号） */
+export async function openFileAtLine(
+    file: string,
+    line: number,
+    base?: string,
+    cwd?: string,
+): Promise<void> {
+    try {
+        if (!file) return;
+        let actual = file;
+        if (!path.isAbsolute(actual)) {
+            const baseAbs = path.resolve(cwd || process.cwd(), base && base.trim() ? base : ".");
+            let baseIsFile = false;
+            try {
+                baseIsFile = statSync(baseAbs).isFile();
+            } catch {
+                // 目标可能已被删除 → 走普通路径解析，打开时再报错
+            }
+            actual = baseIsFile ? baseAbs : path.resolve(baseAbs, actual);
+        }
+        const uri = vscode.Uri.file(actual);
+        const doc = await vscode.workspace.openTextDocument(uri);
+        const editor = await vscode.window.showTextDocument(doc, { preview: false });
+        const lineIndex = Math.max(0, Math.floor(line) - 1);
+        const pos = new vscode.Position(lineIndex, 0);
+        const range = new vscode.Range(pos, pos);
+        editor.selection = new vscode.Selection(pos, pos);
+        editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+    } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        log.warn(`打开文件失败(${file}:${line}): ${msg}`);
+        void vscode.window.showWarningMessage(`打开文件失败: ${file}:${line}`);
     }
 }
 

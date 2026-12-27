@@ -18,7 +18,7 @@ import { toggleBlockOpen } from "../hover-expand.js";
 import { showContextMenu } from "../context-menu.js";
 import { createLogger } from "../../log.js";
 import { post } from "../../post.js";
-import { refold, setToolMeta, setToolState, showCmdChips, showToolArgsRaw } from "./dom-helpers.js";
+import { refold, setToolMeta, setToolState, setToolTitle, showCmdChips, showToolArgsRaw } from "./dom-helpers.js";
 import { getDefaultToolRenderer, getToolRenderer } from "./registry.js";
 import type { ToolRenderContext } from "./types.js";
 import "./renderers/index.js"; // 注册内置渲染器
@@ -50,6 +50,7 @@ export function createToolBubble(callId: string, toolName?: string): HTMLElement
     if (actions) {
         const openBtn = document.createElement("button");
         openBtn.className = "head-action";
+        openBtn.dataset.toolAction = "editor";
         openBtn.title = "在编辑器中打开";
         openBtn.textContent = TEXT_OPEN;
         openBtn.addEventListener("click", (e) => {
@@ -137,6 +138,7 @@ function createContext(bubble: HTMLElement): ToolRenderContext {
         bubble,
         tool: bubble.dataset.tool ?? "",
         setMeta: (content) => setToolMeta(bubble, content),
+        setTitle: (label) => setToolTitle(bubble, label),
         showRaw: (raw, note) => showToolArgsRaw(bubble, raw, note),
         rawArgs: (fallback) => {
             const raw = bubble.querySelector<HTMLElement>(".tool-args")?.dataset.raw;
@@ -145,6 +147,31 @@ function createContext(bubble: HTMLElement): ToolRenderContext {
         refold: () => refold(bubble),
         setState: (state) => setToolState(bubble, state),
     };
+}
+
+/** 更新渲染器自定义的顶栏按钮（保留通用「编辑器」按钮；无动作则不显示） */
+function updateRendererActions(
+    bubble: HTMLElement,
+    ctx: ToolRenderContext,
+    renderer: ReturnType<typeof getToolRenderer>,
+    data: ToolData,
+): void {
+    const container = bubble.querySelector(".head-actions");
+    if (!container) return;
+    container.querySelectorAll("[data-renderer-action]").forEach((el) => el.remove());
+    const actions = renderer.actions?.(ctx, data) ?? [];
+    for (const action of actions) {
+        const btn = document.createElement("button");
+        btn.className = "head-action";
+        btn.dataset.rendererAction = action.id;
+        btn.textContent = action.label;
+        btn.title = action.title;
+        btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            action.onClick();
+        });
+        container.appendChild(btn);
+    }
 }
 
 /** 气泡 → 数据(弱引用:气泡销毁自动回收)*/
@@ -172,6 +199,10 @@ export function fillToolBubble(bubble: HTMLElement, patch: ToolData): void {
     const ctx = createContext(bubble);
     const renderer = getToolRenderer(ctx.tool);
     const fallback = getDefaultToolRenderer();
+    // 预处理：wrapper 等渲染器可先读完整 patch（args/details）再决定后续阶段
+    renderer.prepare?.(ctx, data);
+    // 顶栏动作（如 grep 的「在文件中查找」）
+    updateRendererActions(bubble, ctx, renderer, data);
 
     // ── 顺序有讲究 ──
     // ① 摘要行(只要有就画 与其它字段无关)
