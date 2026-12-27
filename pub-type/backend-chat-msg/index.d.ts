@@ -96,12 +96,7 @@ export type ChatMessage =
         kind: "theme"; payload: {
             name: string;
             kind: number;
-            theme?: {
-                name?: string;
-                type?: string;
-                colors?: Record<string, string>;
-                tokenColors?: unknown[];
-            }
+            theme?: unknown;
         }
     }
     | {

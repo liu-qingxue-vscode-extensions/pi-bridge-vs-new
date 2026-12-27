@@ -9,12 +9,13 @@ import { getEnabledModels, readModelCatalog, sortCatalog } from "../../pi/model-
 import { getModelPricesObject, readModelPrice } from "../../pi/model-limits.js";
 import { readVscodeSetting, writeVscodeSetting } from "../settings/vscode-settings.js";
 import { createVSLogger } from "../../logger.js";
+import type { ChatPost } from "./chat-post.js";
 
 const log = createVSLogger("chat-model");
 
 export interface ModelControlsDeps {
     pi: PiClient;
-    post: (kind: string, payload?: unknown) => void;
+    post: ChatPost;
     status: ChatStatus;
     sessions: SessionController;
 }

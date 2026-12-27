@@ -23,6 +23,8 @@ import { compactHome } from "../../utils/paths.js";
 import { getModelContextWindowsObject, getModelPricesObject } from "../../pi/model-limits.js";
 import { createVSLogger } from "../../logger.js";
 import type { FrontendMessage } from "../../../pub-type/frontend-msg.js";
+import type { ChatMessage } from "../../../pub-type/backend-chat-msg/index.js";
+import type { ChatPostArgs } from "./chat-post.js";
 
 const log = createVSLogger("chat");
 
@@ -100,7 +102,7 @@ export class Chat implements vscode.WebviewViewProvider, vscode.Disposable {
                     }
                     if (this.pendingFocus) {
                         this.pendingFocus = false;
-                        this.post("focusInput", null);
+                        this.post("focusInput");
                     }
                     return;
 
@@ -151,7 +153,7 @@ export class Chat implements vscode.WebviewViewProvider, vscode.Disposable {
         }
         this.view.show?.(true);
         if (this.webviewReady) {
-            this.post("focusInput", null);
+            this.post("focusInput");
         } else {
             this.pendingFocus = true;
         }
@@ -169,15 +171,21 @@ export class Chat implements vscode.WebviewViewProvider, vscode.Disposable {
         this.view.show?.(true);
         if (this.webviewReady) {
             this.post("insertToInput", { text });
-            this.post("focusInput", null);
+            this.post("focusInput");
         } else {
             this.pendingInsert = this.pendingInsert ? `${this.pendingInsert}\n${text}` : text;
             this.pendingFocus = true;
         }
     }
 
-    /** 扩展宿主 → 前端(view 不存在时静默丢弃) */
-    post(kind: string, payload: unknown): void {
+    /** 扩展宿主 → 前端（强类型：kind 与 payload 在编译期对齐；view 不存在时静默丢弃） */
+    post<K extends ChatMessage["kind"]>(kind: K, ...args: ChatPostArgs<K>): void {
+        const payload = args[0];
+        void this.view?.webview.postMessage({ kind, payload });
+    }
+
+    /** 协议桥接逃逸口（动态转发 BackendMessage 时使用，不用于静态业务调用） */
+    postRaw(kind: string, payload?: unknown): void {
         void this.view?.webview.postMessage({ kind, payload });
     }
 }

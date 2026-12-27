@@ -189,7 +189,7 @@ export function bashCallsOfBubbles(bubbles: { blocks: SnapBlock[] }[]): BashCall
 /** 批量解析并推 cmdSummary 给聊天页(宿主侧推, 前端只收字符串数组) */
 export async function pushCmdSummaries(
     calls: BashCall[],
-    post: (kind: string, payload: unknown) => void,
+    post: (kind: "cmdSummary", payload: { callId: string; commands: string[] }) => void,
 ): Promise<void> {
     for (const c of calls) {
         const commands = await extractCommands(c.command);

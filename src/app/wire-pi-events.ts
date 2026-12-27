@@ -147,7 +147,7 @@ export function wirePiEvents(deps: PiEventWiringDeps): void {
             const raw = event.args;
             const obj = raw && typeof raw === "object" ? (raw as { command?: unknown }) : null;
             if (typeof obj?.command === "string") {
-                void pushCmdSummaries([{ callId: event.toolCallId, command: obj.command }], chat.post.bind(chat));
+                void pushCmdSummaries([{ callId: event.toolCallId, command: obj.command }], (kind, payload) => chat.post(kind, payload));
             }
         }
         // 压缩条目落盘 ⇒ 界面跟着塌缩(摘要 + 保留段), 否则界面与 pi 上下文脱节
@@ -201,9 +201,9 @@ export function wirePiEvents(deps: PiEventWiringDeps): void {
             if (msg.kind === "patch") {
                 chatState.apply(msg.payload);
             } else if ("payload" in msg) {
-                chat.post(msg.kind, msg.payload);
+                chat.postRaw(msg.kind, msg.payload);
             } else {
-                chat.post(msg.kind, undefined);
+                chat.postRaw(msg.kind, undefined);
             }
         });
     });

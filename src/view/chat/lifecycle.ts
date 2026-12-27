@@ -12,12 +12,13 @@ import type { AgentRuntime } from "../../runtime/agent-runtime.js";
 import { getModelContextWindowsObject, getModelPricesObject } from "../../pi/model-limits.js";
 import { compactHome, expandHome } from "../../utils/paths.js";
 import { createVSLogger } from "../../logger.js";
+import type { ChatPost } from "./chat-post.js";
 
 const log = createVSLogger("chat-lifecycle");
 
 export interface ChatLifecycleDeps {
     pi: PiClient;
-    post: (kind: string, payload?: unknown) => void;
+    post: ChatPost;
     chatState: ChatState;
     status: ChatStatus;
     sessions: SessionController;

@@ -10,6 +10,8 @@
  *   UiReq 只需 method / title / options / placeholder,
  *   与 extension_ui_request 形状一致, 差别只在答复去处: 由本模块先分流
  */
+import type { ChatPost } from "../chat/chat-post.js";
+
 import type { UiReq } from "../../../pub-type/backend-interaction-msg.js";
 import type { UiRes } from "../interaction/index.js";
 import { buildCommandLine, newId, type CmdItem } from "./store.js";
@@ -28,7 +30,7 @@ export interface CommandPanelQueue {
 
 export interface CommandParamsDeps {
     interaction: CommandPanelQueue;
-    postChat: (kind: string, payload: unknown) => void;
+    postChat: ChatPost;
 }
 
 export interface CommandParams {

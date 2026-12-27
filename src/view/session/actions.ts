@@ -31,6 +31,7 @@ import { createSessionTransfer } from "./transfer.js";
 import { createSessionRemove } from "./remove.js";
 import type { ChatState } from "../chat/state.js";
 import type { AgentRuntime } from "../../runtime/agent-runtime.js";
+import type { ChatPost } from "../chat/chat-post.js";
 import { createVSLogger } from "../../logger.js";
 import { toErrorMessage } from "../../utils/fmt-err.js";
 import { compactHome } from "../../utils/paths.js";
@@ -47,7 +48,7 @@ export interface SessionActionsDeps {
     /** 权威聊天状态(reset / clearNotices / snapshot )*/
     chatState: ChatState;
     /** 推给聊天页(chatView.post )*/
-    postChat: (kind: string, payload?: unknown) => void;
+    postChat: ChatPost;
     /** 推给会话面板(sessionPanel.post )*/
     postPanel: (kind: string, payload: unknown) => void;
     /** 打开 / 切到会话面板(走三面板互斥协调器 )*/
@@ -193,7 +194,7 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
                 deps.clearCurrent();
                 chatState.reset();
                 chatState.clearNotices();
-                deps.postChat("noticesCleared", true);
+                deps.postChat("noticesCleared");
                 deps.postChat("snapshot", chatState.snapshot());
                 void deps.pushTitle("");
                 log.info("新建会话完成(pi 未启动, 保持懒启动)");
@@ -221,7 +222,7 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
             chatState.reset();
             chatState.clearNotices();
             await deps.replay();
-            deps.postChat("noticesCleared", true);
+            deps.postChat("noticesCleared");
             deps.postChat("snapshot", chatState.snapshot());
             // 标题更新:新会话还没名字
             void deps.pushTitle("");
@@ -320,7 +321,7 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
                 // 显示目标会话的 cwd 不是 pi 现在的(此刻 pi 还没切过去)
                 const shownCwd = info.cwd ?? pi.getCwd();
                 deps.postChat("cwd", { path: shownCwd, short: compactHome(shownCwd) });
-                deps.postChat("noticesCleared", true);
+                deps.postChat("noticesCleared");
                 deps.postChat("snapshot", chatState.snapshot());
                 // B35:会话列表走独立面板
                 void list();
@@ -384,7 +385,7 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
                 await deps.replay();
                 chatState.clearNotices();
                 deps.postChat("cwd", { path: pi.getCwd(), short: compactHome(pi.getCwd()) });
-                deps.postChat("noticesCleared", true);
+                deps.postChat("noticesCleared");
                 deps.postChat("snapshot", chatState.snapshot());
                 // 列表要重扫:新文件刚生成
                 await list();

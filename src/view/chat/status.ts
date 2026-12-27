@@ -17,8 +17,8 @@ import type { PiAllEvent } from "../../types/pi-type.js";
 import type { ThinkingLevel } from "../../../pub-type/frontend-msg.js";
 import { readPiDefaults } from "../../pi/settings.js";
 import type { SessionLiveState } from "../../bridge/session-file.js";
+import type { ChatPost } from "./chat-post.js";
 
-export type ChatPost = (kind: string, payload: unknown) => void;
 
 /** 运行时校验: settings.json 里的字符串是不是合法思考等级 */
 function toThinkingLevel(v: unknown): ThinkingLevel | null {

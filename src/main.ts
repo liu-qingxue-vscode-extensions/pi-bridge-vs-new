@@ -1,6 +1,7 @@
 import os from "node:os";
 import { vscode } from "./vscode.js"
-import { createVSLogger, initLogger } from "./logger.js"
+import { createVSLogger, initLogger } from "./logger.js";
+import type { ChatPost } from "./view/chat/chat-post.js";
 import { isInPiInjectionEnabled } from "./pi/in-pi-gate.js";
 import { Chat } from "./view/chat/index.js";
 import { ChatHost } from "./view/chat/host.js";
@@ -77,7 +78,7 @@ export function activate(context: vscode.ExtensionContext) {
         return { notices: readOne("notices"), status: readOne("status") };
     };
     let panelHeights = readPanelHeights();
-    const postToChat = (kind: string, payload?: unknown): void => chat.post(kind, payload);
+    const postToChat: ChatPost = (kind, ...args) => chat.post(kind, ...args);
     const piState = new PiStateTracker(postToChat);
     const chatState = new ChatState();
     chatState.setNoticeLimit(vsSettings.get("pi-bridge.notice.bufferSize"));
@@ -145,7 +146,7 @@ export function activate(context: vscode.ExtensionContext) {
     });
     const skillsActions = createSkillsActions({
         post: (kind, payload) => skillsPanel.post(kind, payload),
-        postChat: (kind, payload) => postToChat(kind, payload),
+        postChat: postToChat,
     });
     handleSkillsMessage = createSkillsHost({
         actions: skillsActions,

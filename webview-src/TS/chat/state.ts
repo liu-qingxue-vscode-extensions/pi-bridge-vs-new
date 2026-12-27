@@ -15,9 +15,43 @@
  *   本文件    = [UI 过程状态]("当前正在拼哪个气泡"这类纯前端细节)
  *               权威数据(气泡内容,通知)由 snapshot 重放 → 不在这里
  */
-import { UiNotice, ModelPrice } from "../back-type.js"
+import type { UiNotice, ModelPrice } from "../back-type.js";
 
-export const ui = {
+export interface UiState {
+    // 渲染模型
+    role: string;
+    bubble: HTMLElement | null;
+    lastThinkBubble: HTMLElement | null;
+    thinkStartAt: number;
+    pendingEl: HTMLElement | null;
+    retryNoticeEl: HTMLElement | null;
+    compactBubbleEl: HTMLElement | null;
+    // 行为开关
+    autoScroll: boolean;
+    userAborted: boolean;
+    // 设置派生
+    defaultThinkCollapsed: boolean;
+    defaultToolCollapsed: boolean;
+    showTokenSummary: boolean;
+    tokenSummaryHoverExpand: boolean;
+    tokenSummaryShareWarnPct: number;
+    inPiEnabled: boolean;
+    noticeAutoOpen: boolean;
+    noticeHeights: { notices: number | null; status: number | null };
+    noticePinned: boolean;
+    // 顶栏
+    modelLimits: Record<string, number>;
+    modelPrices: Record<string, ModelPrice>;
+    // 通知板
+    notices: UiNotice[];
+    panelExpanded: boolean;
+    noticeUnread: number;
+    cwd: string;
+    cwdShort: string;
+    workspaceRoots: string[];
+}
+
+export const ui: UiState = {
     // ── 渲染模型(每个内容段 = 一个独立气泡)──
     /** 当前消息角色(决定对齐) */
     role: "assistant" as string,

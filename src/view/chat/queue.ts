@@ -9,6 +9,7 @@ import type { QueueItemView } from "../../../pub-type/backend-chat-msg/index.js"
 import type { PiClient } from "../../pi/client.js";
 import { readVscodeSetting } from "../settings/vscode-settings.js";
 import { createVSLogger } from "../../logger.js";
+import type { ChatPost } from "./chat-post.js";
 
 const log = createVSLogger("chat-queue");
 
@@ -16,7 +17,7 @@ export type QueueDisposition = "queued" | "handled" | "started" | "unknown";
 
 export interface ChatQueueDeps {
     pi: PiClient;
-    post: (kind: string, payload?: unknown) => void;
+    post: ChatPost;
 }
 
 /** 队列元数据（pi 只存文本数组；这里维护每条来源/方式，供渲染与清空回填用户插话） */

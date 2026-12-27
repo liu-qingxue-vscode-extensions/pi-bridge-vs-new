@@ -61,7 +61,6 @@ function safe(name: string, fn: () => void): void {
 safe("input", setupInput);
 safe("footCwd", setupFoot);
 safe("reload", setupTop);
-safe("input", setupInput);
 safe("noticeBoard", setupNoticeBoard);
 safe("sessions", setupSessions);
 safe("compact", setupCompact);

@@ -9,6 +9,8 @@
  *   侧栏聊天页: push() 推 railCommands; newDraft/edit/remove/move/run 处理五个消息
  *   命令配置页: 内部由 createCommandHost 接住保存/取消
  */
+import type { ChatPost } from "../chat/chat-post.js";
+
 import * as vscode from "vscode";
 import { CommandPanel } from "./index.js";
 import { createCommandHost } from "./host.js";
@@ -37,7 +39,7 @@ export interface CommandControllerDeps {
     /** context.globalStorageUri.fsPath(图标存这里) */
     storageDir: string;
     /** 推给侧栏聊天页(railCommands / sendText) */
-    postChat: (kind: string, payload: unknown) => void;
+    postChat: ChatPost;
     /** 交互面板(独立窗口参数收集复用它的队列) */
     interaction: CommandPanelQueue;
     /** 磁盘绝对路径 → webview URI(视图未就绪时返回 "") */

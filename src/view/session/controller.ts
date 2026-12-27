@@ -29,6 +29,7 @@ import { resolveSessionRoot } from "../../pi/settings.js";
 import { scanSessionFile, shortIdOf } from "../../pi/session-scan.js";
 import { compactHome } from "../../utils/paths.js";
 import { vsSettings } from "../../vs-settings.js";
+import type { ChatPost } from "../chat/chat-post.js";
 import { createVSLogger } from "../../logger.js";
 import type { AgentRuntime } from "../../runtime/agent-runtime.js";
 import type { ChatStatus } from "../chat/status.js";
@@ -40,7 +41,7 @@ export interface SessionControllerDeps {
     context: vscode.ExtensionContext;
     pi: PiClient;
     chatState: ChatState;
-    postChat: (kind: string, payload?: unknown) => void;
+    postChat: ChatPost;
     focusChatInput: () => void;
     /** 打开/切到会话面板(来自 panel-switch, 负责与设置/技能互斥) */
     showPanel: () => void;
@@ -94,7 +95,7 @@ export class SessionController implements vscode.Disposable {
             pi: deps.pi,
             sessionStore: this.store,
             chatState: deps.chatState,
-            postChat: (kind, payload) => deps.postChat(kind, payload),
+            postChat: deps.postChat,
             postPanel: (kind, payload) => this.panel.post(kind, payload),
             showPanel: () => deps.showPanel(),
             closePanelAfterAction: () => this.closeAfterAction(),

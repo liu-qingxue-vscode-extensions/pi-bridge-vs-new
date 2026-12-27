@@ -8,8 +8,8 @@ import type { PiAllEvent } from "../../types/pi-type.js";
 import type { PiStateFacts } from "../../../pub-type/backend-chat-msg/index.js";
 import { initialPiStateFacts, reducePiState } from "../../bridge/pi-state.js";
 import { extractCommands } from "../../bridge/cmd-summary.js";
+import type { ChatPost } from "./chat-post.js";
 
-export type ChatPost = (kind: string, payload?: unknown) => void;
 
 export class PiStateTracker {
     private facts: PiStateFacts = initialPiStateFacts();

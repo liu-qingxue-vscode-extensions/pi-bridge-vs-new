@@ -35,13 +35,14 @@ import { AfterTurnAbort } from "./after-turn-abort.js";
 import type { PiAllEvent } from "../../types/pi-type.js";
 import { openFileAtLine } from "./editor-open.js";
 import { runGrepFindInFiles } from "./grep-search.js";
+import type { ChatPost } from "./chat-post.js";
 
 const log = createVSLogger("chat-host");
 
 export interface ChatHostDeps {
     pi: PiClient;
-    /** 把消息推给 chat 视图 */
-    post: (kind: string, payload?: unknown) => void;
+    /** 把消息推给 chat 视图（强类型协议） */
+    post: ChatPost;
     /** 当前模型/思考等级的缓存(listModels 高亮 / thinkingLevels 当前值都读它) */
     status: ChatStatus;
     /** 交互回复桥(侧栏的 [取消] / [前往]) */
@@ -140,7 +141,7 @@ export class ChatHost {
                 return;
             case "noticeClearAll":
                 this.deps.chatState.clearNotices();
-                this.deps.post("noticesCleared", undefined);
+                this.deps.post("noticesCleared");
                 return;
             case "newSession":
                 return this.deps.sessions.newSession();
@@ -265,7 +266,7 @@ export class ChatHost {
      */
     requireInPi(): boolean {
         if (isInPiInjectionEnabled()) return true;
-        this.deps.post("inPiGatePrompt", undefined);
+        this.deps.post("inPiGatePrompt");
         return false;
     }
 

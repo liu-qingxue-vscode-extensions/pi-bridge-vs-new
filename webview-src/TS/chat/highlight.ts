@@ -65,7 +65,6 @@ import make from "shiki/langs/make.mjs";
 import powershell from "shiki/langs/powershell.mjs";
 //my
 import { BackMsg } from "../back-type";
-type VsCodeTheme = NonNullable<BackMsg<"theme">["payload"]["theme"]>
 type Theme = BackMsg<"theme">["payload"]
 /** 语言别名 → shiki 的 id(用户/模型写什么都尽量认 )*/
 export const LANG_ALIAS: Record<string, string> = {
@@ -132,7 +131,7 @@ const LANGS = [
 let hlPromise: Promise<HighlighterCore | undefined> | undefined;
 
 
-let vsTheme: VsCodeTheme | undefined;
+let vsTheme: unknown;
 /** 主题变了就重建 highlighter (主题是注册进去的 )*/
 let themeToken = "";
 
@@ -147,10 +146,17 @@ export function applyTheme(payload: Theme): void {
 }
 
 /** 取当前主题名(给 shiki 用 没有就退回内置 )*/
+function themeNameOf(value: unknown): string | null {
+    if (!value || typeof value !== "object" || !("name" in value)) return null;
+    const name = value.name;
+    return typeof name === "string" && name ? name : null;
+}
+
 function themeName(): string {
     const isDarkMode = document.body.classList.contains("vscode-dark") ||
         document.body.classList.contains("vscode-high-contrast");
-    if (vsTheme?.name) return vsTheme.name;
+    const name = themeNameOf(vsTheme);
+    if (name) return name;
     return isDarkMode ? "dark-plus" : "light-plus";
 }
 

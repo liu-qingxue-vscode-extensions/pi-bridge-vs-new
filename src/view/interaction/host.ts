@@ -11,6 +11,8 @@
  *   notify / setStatus 等 → 交给 format 层(toChatPatch)变通知, handleEvent 返回 false
  *   内部请求(pi-bridge: 前缀, 给 in-pi 扩展用的) → 尚未接(见 docs/PORTING.md)
  */
+import type { ChatPost } from "../chat/chat-post.js";
+
 import * as vscode from "vscode";
 import { InteractionPanel, type UiRes } from "./index.js";
 import type { PiClient } from "../../pi/client.js";
@@ -39,7 +41,7 @@ export class InteractionHost {
         extensionUri: vscode.Uri,
         private readonly pi: PiClient,
         /** 向侧栏推消息(interactionHint) */
-        private readonly postChat: (kind: string, payload: unknown) => void,
+        private readonly postChat: ChatPost,
         /** 面板关闭后 → 焦点回聊天输入框 */
         onClosed: () => void,
     ) {

@@ -15,6 +15,7 @@ import { emptySessionUsage, readSessionFile } from "../../bridge/session-file.js
 import { bashCallsOfMessages, pushCmdSummaries } from "../../bridge/cmd-summary.js";
 import { getModelPrices } from "../../pi/model-limits.js";
 import { compactHome } from "../../utils/paths.js";
+import type { ChatPost } from "../chat/chat-post.js";
 import { createVSLogger } from "../../logger.js";
 
 const log = createVSLogger("session-replay");
@@ -22,7 +23,7 @@ const log = createVSLogger("session-replay");
 export interface SessionReplayDeps {
     pi: PiClient;
     chatState: ChatState;
-    postChat: (kind: string, payload?: unknown) => void;
+    postChat: ChatPost;
     status: ChatStatus;
     store: SessionStore;
     estimateCache: EstimateCacheService;
@@ -129,7 +130,7 @@ export class SessionReplay {
         this.deps.chatState.reset();
         await this.replay(file);
         this.deps.chatState.clearNotices();
-        this.deps.postChat("noticesCleared", true);
+        this.deps.postChat("noticesCleared");
         this.deps.postChat("snapshot", this.deps.chatState.snapshot());
     }
 

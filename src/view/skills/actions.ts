@@ -17,6 +17,8 @@
  *     postChat  → 推给[聊天页](insertToInput / sendText )
  *   (跟 panels/settings-post.ts 的工厂套路一致 见 B30 )
  */
+import type { ChatPost } from "../chat/chat-post.js";
+
 import * as vscode from "vscode";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -33,7 +35,7 @@ export interface SkillsActionsDeps {
     /** 推给技能面板(宿主侧 panel.post )*/
     post: (kind: string, payload: unknown) => void;
     /** 推给聊天页(chatView.post )*/
-    postChat: (kind: string, payload: unknown) => void;
+    postChat: ChatPost;
 }
 
 export interface SkillsActions {
