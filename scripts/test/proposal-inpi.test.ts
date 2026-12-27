@@ -98,6 +98,69 @@ test("vs_propose 直接注册给模型：成功生成提案条目, 但不带 ter
     }
 });
 
+test("vs_propose 自动识别不存在的文件为新建文件提案（无需 mode/startLine）", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pi-inpi-create-"));
+    const oldCwd = process.cwd();
+    process.chdir(tmp);
+    try {
+        const { tools, entries } = setup();
+        const tool = tools.get("vs_propose");
+        assert.ok(tool);
+        const res = await tool.execute(
+            "create1",
+            { file: "new-dir/new.ts", newText: "export const x = 1;\n", explanation: "新建文件" },
+            undefined,
+            undefined,
+            {},
+        );
+        assert.notEqual(res.isError, true);
+        assert.equal(entries.length, 1);
+        const p = parseProposalPayload(entries[0].data);
+        assert.ok(p);
+        assert.equal(p?.mode, "create");
+        assert.equal(p?.file, "new-dir/new.ts");
+        assert.equal(p?.oldText, "");
+        assert.equal(p?.newText, "export const x = 1;\n");
+        assert.equal(fs.existsSync(path.join(tmp, "new-dir/new.ts")), false, "in-pi 只提交提案，不直接写盘");
+    } finally {
+        process.chdir(oldCwd);
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
+});
+
+test("vs_propose 新文件提示：已有文件不传 startLine 报错；路径越界报错", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pi-inpi-create-err-"));
+    fs.writeFileSync(path.join(tmp, "a.ts"), "a\n", "utf8");
+    const oldCwd = process.cwd();
+    process.chdir(tmp);
+    try {
+        const { tools, entries } = setup();
+        const tool = tools.get("vs_propose");
+        assert.ok(tool);
+        const noStart = await tool.execute(
+            "edit1",
+            { file: "a.ts", newText: "x", explanation: "why" },
+            undefined,
+            undefined,
+            {},
+        );
+        assert.equal(noStart.isError, true);
+        assert.match(String(noStart.content[0]?.text ?? ""), /已存在.*startLine/);
+        const escape = await tool.execute(
+            "edit2",
+            { file: "../outside.ts", newText: "x", explanation: "why" },
+            undefined,
+            undefined,
+            {},
+        );
+        assert.equal(escape.isError, true);
+        assert.equal(entries.length, 0);
+    } finally {
+        process.chdir(oldCwd);
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
+});
+
 test("vs_propose 参数错误: 返回错误, 不创建提案, 不带 terminate", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pi-inpi-test2-"));
     fs.writeFileSync(path.join(tmp, "a.ts"), "a\nb\n", "utf8");

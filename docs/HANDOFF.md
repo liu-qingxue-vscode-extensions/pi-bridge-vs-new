@@ -3,10 +3,10 @@
 > 项目: `pi-bridge-vs-new`（把 pi 包装成 VS Code 扩展的重写版）
 > 旧仓: `/home/liuqingxue/Projects/pi-bridge-vs`（只当“要做哪些事”的参考，不照抄结构）
 > 功能清单: `docs/PORTING.md`；架构: `docs/ARCHITECTURE.md`
-> 当前提交: `85ce58e 0.0.40`（编辑器右键「pi-bridge-vs → 注入到输入框」）
-> 待提交: `0.0.41`（评论线程操作按钮移到标题栏：提案接受/拒绝 + 剧本上一帧/下一帧/退出，修复滚动/收起导致按钮不可达）
-> 前序提交: `238f333 0.0.39`（输入框滚动边界修复 + 交互页提交后延迟中断）、`178dfa6 0.0.38`（结构清理）、`f000dc3 0.0.37`（估算缓存数据库分层重构）、`168555d 0.0.36`、`c235a96 0.0.35`、`62a519b 0.0.34`、`6920373 0.0.33`
-> 工作区有未提交改动（0.0.41；199 项测试：本地模型不可达时 1 项跳过；**每次改动完成后都要 `npm run pack`**（0.0.41 起）；pack 后需完全退出 codium 重开）
+> 当前提交: `f5b42f7 0.0.41`（评论线程按钮移到标题栏 + 剧本讲解取消 20em 限高）
+> 待提交: `0.0.42`（提案自动支持创建新文件：文件不存在即新建提案，拒绝时删除创建出来的文件）
+> 前序提交: `85ce58e 0.0.40`（编辑器右键注入）、`238f333 0.0.39`（输入框滚动边界修复 + 交互页提交后延迟中断）、`178dfa6 0.0.38`（结构清理）、`f000dc3 0.0.37`（估算缓存数据库分层重构）、`168555d 0.0.36`
+> 工作区有未提交改动（0.0.42；202 项测试：本地模型不可达时 1 项跳过；**每次改动完成后都要 `npm run pack`**（0.0.41 起）；pack 后需完全退出 codium 重开）
 > 另一独立审核扩展: `/home/liuqingxue/Projects/pi-audit`（软链 `~/.pi/agent/extensions/pi-audit`）；旧 `my_pi_plugin` 已移到 `~/.pi/agent/extensions/.disabled/my_pi_plugin`
 > 用户编辑器是 **codium**；装完必须**完全退出重开**，不能只 reload
 > 外部插件: `/home/liuqingxue/Projects/pi-tool-detail`（包 `pi-tool-detail` 2.0.0，工具名 `tool_detail_get`；提交 `6fafeaa`，已软链到 `~/.pi/agent/extensions/pi-tool-detail`）
@@ -392,6 +392,14 @@ scripts/
 - 剧本帧同样修复：VS Code 默认 `comments.maxHeight=true` 给评论正文加 `.comment-body-max-height { max-height: 20em }` 内滚容器；`TourPlayer.buildBody` 原来把「上一帧/下一帧/退出」链接追加在长讲解末尾，被 20em 截断后滚不出来也点不到。现在正文只放讲解，翻页/退出移到 `comments/commentThread/title`（补图标 `arrow-left/arrow-right/close`）；线程 `contextValue` 按帧位置设 `pi-bridge-tour-single/first/mid/last`，标题栏按 `when` 隐藏不存在的上一帧/下一帧。
 - 评论正文不截断：VS Code 的 20em 限制来自官方配置 `comments.maxHeight`（boolean，默认 true，没有“数值”可调；false = 取消限高随编辑器展开）。`TourPlayer.ensureCommentBodyUncapped()` 在播放前自动把 `comments.maxHeight` 写入用户设置 false，用户无需找配置；工作区显式覆盖 true 时只告警、不改项目文件。注意这是 VS Code 全局设置，会影响所有评论区，但可彻底消除内滚截断。
 
+### 3.18 提案自动支持创建新文件（0.0.42）
+
+- 模型无需额外 mode 参数，`vs_propose` 自动判定：`file` 已存在 → 行级编辑（必须给 `startLine`）；`file` 不存在（ENOENT）→ 新建文件提案（`newText` 为新文件完整内容，忽略 startLine/endLine）。
+- 工具描述/promptGuidelines 已写清：新建文件也走 `vs_propose`、不要用 `write` 直接落盘；宿主会先创建文件供编辑器中评论线程审核；接受保留文件，拒绝删除新建文件。
+- `ProposalPayload.mode: "edit" | "create"`（内部字段；旧条目无 mode 兼容为 edit）；`create` 的 startLine/endLine 固定 1/1、oldText 为空、baseHash 为新内容哈希；`applyProposal` 对 create 拒绝按行替换；决策消息区分新文件已创建/已删除。
+- 宿主 `ProposalComments`：`show(create)` 先 `createDirectory + writeFile` 创建真实文件再挂评论线程（校验文件不存在）；`accept` 保留文件并保存未保存改动；`reject` / 被新提案替换时删除创建出来的文件；create 不做编辑哈希失效判定。
+- 加 `path.relative` 工作区越界校验；新增提案测试覆盖新建草稿/自动判定/既有文件缺 startLine 报错/路径越界；测试 202 项（201 通过，1 项本地模型不可达跳过）。
+
 ---
 
 ## 4. 当前配置要点（用户环境）
@@ -412,7 +420,7 @@ scripts/
 ## 5. 测试 / 验证
 
 - `npm run compile`（10 步，**mermaid 入口在 `scripts/f5/build-webview-ts.mjs` 中必须启用**，产出 `dist/webview/mermaid.js`）
-- `npm test`（199 项：本地模型不可达时 1 项跳过；node:sqlite 会打 ExperimentalWarning，正常）
+- `npm test`（202 项：本地模型不可达时 1 项跳过；node:sqlite 会打 ExperimentalWarning，正常）
 - **每次改完都要 `npm run pack`**（0.0.41 起）；pack 后需完全退出 codium 重开
 - `npm run test:e2e:proposal`（真实 pi，vs_pause 包装 vs_propose）
 - `docs/HANDOFF.md` 需要持续更新；每次改完打包只跑 `npm run pack`

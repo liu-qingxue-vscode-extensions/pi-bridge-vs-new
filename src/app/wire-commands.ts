@@ -45,7 +45,7 @@ export function wireCommands(deps: CommandWiringDeps): vscode.Disposable[] {
         vscode.commands.registerCommand("pi-bridge.proposalReject", (arg: unknown) => {
             if (!chatHost.requireInPi()) return;
             const id = commandProposalId(arg) ?? proposal.getCurrentProposalId();
-            if (id) proposal.reject(id);
+            if (id) void proposal.reject(id);
         }),
         vscode.commands.registerCommand("pi-bridge.proposalReply", (reply: vscode.CommentReply) => {
             if (!chatHost.requireInPi()) return;

@@ -19,7 +19,6 @@ import {
     PROPOSAL_ENTRY_CUSTOM_TYPE,
     PROPOSE_TOOL_NAME,
     formatProposalDecision,
-    hashText,
     makeProposalDraft,
     parseProposalDecisionRequest,
     type ProposalPayload,
@@ -29,7 +28,7 @@ export const PAUSE_TOOL_NAME = "vs_pause";
 
 interface ProposeArgs {
     file: string;
-    startLine: number;
+    startLine?: number;
     endLine?: number;
     newText: string;
     explanation: string;
@@ -48,25 +47,35 @@ export default function (pi: ExtensionAPI): void {
         name: PROPOSE_TOOL_NAME,
         label: "VS Propose (needs review)",
         description:
-            "向 VS Code 提交一份行级代码修改提案，由用户审核后才真正写入文件。" +
-            "file 为相对工作区根目录的路径；startLine/endLine 为 1-based 行号（含端点）；" +
-            "newText 是替换后的整段文本（空串表示删除这些行）；explanation 写给用户看为什么这么改。" +
+            "向 VS Code 提交一份代码提案，由用户审核。自动支持修改现有文件和创建新文件：" +
+            "file 为相对工作区根目录的路径。" +
+            "① 文件已存在 → 行级修改：startLine/endLine 为 1-based 行号（含端点），" +
+            "newText 是替换后的整段文本（空串表示删除这些行）；" +
+            "② 文件不存在 → 自动视为新建文件：不需要提供 startLine/endLine，" +
+            "newText 必须是新文件的完整内容；宿主会先把文件创建出来供用户审核，" +
+            "用户接受则保留文件，拒绝则删除这个新建文件。" +
+            "explanation 写给用户看为什么这么改。" +
             "提交成功后会像普通工具一样返回，本轮继续执行、不会暂停；" +
             "只有需要停下来等待用户审核时，才用 vs_pause 包装调用本工具。" +
             "一次只提交一个提案（新提案会替换旧的未处理提案）。" +
             "用户之后在评论里讨论时，正常回答即可，不需要再调用本工具。" +
             "等待用户对提案做出反应，无论是接受还是拒绝，你都会收到明确反馈,没收到=还没处理",
-        promptSnippet: "vs_propose: submit a line-range code change proposal for user review",
+        promptSnippet: "vs_propose: submit a code change proposal (edits existing file or creates a new file automatically)",
         promptGuidelines: [
+            "要创建新文件时直接调用 vs_propose：传一个不存在的 file 路径和完整 newText，不要传 startLine/endLine；不要用 write 工具直接创建，新建文件也要走提案审核。",
             "提交提案后如需立即停下来等待用户审核，用 vs_pause 包装 vs_propose；直接调用 vs_propose 不会暂停，会继续后续步骤。",
         ],
         parameters: Type.Object({
             file: Type.String({ description: "相对于工作区根目录的文件路径" }),
-            startLine: Type.Number({ description: "起始行号（1-based，含）" }),
-            endLine: Type.Optional(
-                Type.Number({ description: "结束行号（1-based，含）；不填=只替换 startLine 这一行" }),
+            startLine: Type.Optional(
+                Type.Number({ description: "起始行号（1-based，含）；仅修改现有文件时必填；新建文件不需要" }),
             ),
-            newText: Type.String({ description: "替换后的整段文本；空串=删除选中的行" }),
+            endLine: Type.Optional(
+                Type.Number({ description: "结束行号（1-based，含）；不填=只替换 startLine 这一行；新建文件不需要" }),
+            ),
+            newText: Type.String({
+                description: "修改现有文件=替换后的整段文本（空串=删除选中的行）；新建文件=新文件的完整内容",
+            }),
             explanation: Type.String({ description: "为什么这样改，显示给用户审核" }),
         }),
         async execute(
@@ -84,29 +93,69 @@ export default function (pi: ExtensionAPI): void {
                     isError: true,
                 };
             }
-            const abs = path.resolve(process.cwd(), file);
-            let raw: string;
+            const root = process.cwd();
+            const abs = path.resolve(root, file);
+            const rel = path.relative(root, abs);
+            if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) {
+                return {
+                    content: [{ type: "text", text: "提案未创建: file 必须位于工作区根目录内" }],
+                    details: {},
+                    isError: true,
+                };
+            }
+
+            // 自动判定：读不到（ENOENT）→ 新建文件；读得到 → 行级修改
+            let raw: string | undefined;
+            let isCreate = false;
             try {
                 raw = readFileSync(abs, "utf8");
             } catch (err) {
+                const code = (err as NodeJS.ErrnoException | null)?.code;
+                if (code === "ENOENT") isCreate = true;
+                else {
+                    return {
+                        content: [{ type: "text", text: `提案未创建: 读不到文件 ${file}: ${String(err)}` }],
+                        details: {},
+                        isError: true,
+                    };
+                }
+            }
+            if (!isCreate && params.startLine === undefined) {
                 return {
-                    content: [{ type: "text", text: `提案未创建: 读不到文件 ${file}: ${String(err)}` }],
+                    content: [
+                        {
+                            type: "text",
+                            text:
+                                `提案未创建: 文件 ${file} 已存在，编辑现有文件必须提供 startLine；` +
+                                "只有目标文件不存在时才会自动按新建文件处理",
+                        },
+                    ],
                     details: {},
                     isError: true,
                 };
             }
 
             const proposalId = `p-${Date.now().toString(36)}-${(proposalSeq++).toString(36)}`;
-            const draft = makeProposalDraft({
-                proposalId,
-                file,
-                startLine: Number(params.startLine),
-                endLine: params.endLine === undefined ? undefined : Number(params.endLine),
-                newText: typeof params.newText === "string" ? params.newText : "",
-                explanation: typeof params.explanation === "string" ? params.explanation : "",
-                raw,
-                at: Date.now(),
-            });
+            const draft = isCreate
+                ? makeProposalDraft({
+                      proposalId,
+                      mode: "create",
+                      file,
+                      newText: typeof params.newText === "string" ? params.newText : "",
+                      explanation: typeof params.explanation === "string" ? params.explanation : "",
+                      at: Date.now(),
+                  })
+                : makeProposalDraft({
+                      proposalId,
+                      mode: "edit",
+                      file,
+                      startLine: Number(params.startLine),
+                      endLine: params.endLine === undefined ? undefined : Number(params.endLine),
+                      newText: typeof params.newText === "string" ? params.newText : "",
+                      explanation: typeof params.explanation === "string" ? params.explanation : "",
+                      raw: raw ?? "",
+                      at: Date.now(),
+                  });
             if (!draft.ok) {
                 return {
                     content: [{ type: "text", text: `提案未创建: ${draft.error}` }],
@@ -117,17 +166,20 @@ export default function (pi: ExtensionAPI): void {
 
             const payload: ProposalPayload = draft.proposal;
             pi.appendEntry(PROPOSAL_ENTRY_CUSTOM_TYPE, payload);
+            const target =
+                payload.mode === "create"
+                    ? `${file}（新建文件）`
+                    : `${file}:${payload.startLine}-${payload.endLine}`;
             return {
                 content: [
                     {
                         type: "text",
                         text:
-                            `提案 ${proposalId} 已提交，等待用户在 VS Code 中审核` +
-                            `（${file}:${payload.startLine}-${payload.endLine}）。` +
+                            `提案 ${proposalId} 已提交，等待用户在 VS Code 中审核（${target}）。` +
                             `需要暂停等待用户时用 vs_pause 包装；用户之后讨论时正常回答即可。`,
                     },
                 ],
-                details: { proposalId, baseHash: hashText(raw) },
+                details: { proposalId, baseHash: payload.baseHash },
             };
         },
     });

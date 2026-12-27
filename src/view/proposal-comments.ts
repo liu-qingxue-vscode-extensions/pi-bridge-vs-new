@@ -83,23 +83,56 @@ export class ProposalComments implements vscode.Disposable {
     /** 新提案到达：替换旧提案并展示评论线程 */
     async show(p: ProposalPayload): Promise<void> {
         const seq = ++this.showSeq;
+        // 被新提案替换掉的旧「新建文件」提案：如果目标不是同一文件，清理掉它创建的文件
+        const old = this.current;
+        if (old && old.mode === "create" && !(p.mode === "edit" && p.file === old.file)) {
+            await this.removeCreatedFile(old);
+        }
         this.disposeThread();
         this.current = p;
 
         const uri = vscode.Uri.file(this.absPath(p.file));
+        if (p.mode === "create") {
+            // 新建文件提案：先把文件建出来，评论线程才能挂在真实文件上审核
+            let exists = false;
+            try {
+                await vscode.workspace.fs.stat(uri);
+                exists = true;
+            } catch {
+                // 不存在才创建
+            }
+            if (exists) {
+                log.warn(`新建文件提案目标已存在: ${p.file}`);
+                void vscode.window.showWarningMessage(`新建文件提案失败：文件已存在 ${p.file}`);
+                this.current = null;
+                return;
+            }
+            try {
+                await vscode.workspace.fs.createDirectory(vscode.Uri.file(path.dirname(this.absPath(p.file))));
+                await vscode.workspace.fs.writeFile(uri, Buffer.from(p.newText, "utf8"));
+            } catch (err) {
+                log.warn(`创建提案文件失败 ${p.file}: ${errText(err)}`);
+                void vscode.window.showWarningMessage(`创建提案文件失败: ${p.file}`);
+                this.current = null;
+                return;
+            }
+        }
+
         let doc: vscode.TextDocument;
         try {
             doc = await vscode.workspace.openTextDocument(uri);
         } catch (err) {
             log.warn(`打开提案文件失败 ${p.file}: ${errText(err)}`);
             void vscode.window.showWarningMessage(`打开提案文件失败: ${p.file}`);
+            if (p.mode === "create") await this.removeCreatedFile(p);
             return;
         }
         if (seq !== this.showSeq || !this.current || this.current.proposalId !== p.proposalId) return;
 
         this.docUri = uri;
         const raw = doc.getText();
-        if (hashText(raw) !== p.baseHash) {
+        // create 的 baseHash 是提案内容；用户改动新文件仍可接受，不做失效判定
+        if (p.mode === "edit" && hashText(raw) !== p.baseHash) {
             this.invalid = "文件内容已变化，此提案可能已失效";
         }
 
@@ -114,7 +147,11 @@ export class ProposalComments implements vscode.Disposable {
         this.thread = thread;
         this.refreshThread();
 
-        log.info(`收到提案 ${p.proposalId}: ${p.file}:${p.startLine}-${p.endLine}`);
+        log.info(
+            p.mode === "create"
+                ? `收到新建文件提案 ${p.proposalId}: ${p.file}`
+                : `收到提案 ${p.proposalId}: ${p.file}:${p.startLine}-${p.endLine}`,
+        );
 
         // 自动跳到提案位置（设置 off = 不跳）
         if (vsSettings.get("pi-bridge.proposal.autoReveal") !== "off") {
@@ -176,6 +213,20 @@ export class ProposalComments implements vscode.Disposable {
         const p = this.current;
         if (!p || p.proposalId !== proposalId) return;
         const uri = vscode.Uri.file(this.absPath(p.file));
+        if (p.mode === "create") {
+            try {
+                const doc = await vscode.workspace.openTextDocument(uri);
+                if (doc.isDirty) await doc.save();
+            } catch (err) {
+                log.warn(`接受新建文件提案失败(${p.proposalId}): ${errText(err)}`);
+                void vscode.window.showWarningMessage(`接受提案失败: 新建文件已不存在或被移动`);
+                return;
+            }
+            log.info(`提案 ${p.proposalId} 已接受，保留新建文件 ${p.file}`);
+            this.emitDecision(p, "accepted");
+            this.finish();
+            return;
+        }
         try {
             const doc = await vscode.workspace.openTextDocument(uri);
             const raw = doc.getText();
@@ -220,11 +271,12 @@ export class ProposalComments implements vscode.Disposable {
         }
     }
 
-    /** 拒绝：只关闭线程，不写文件 */
-    reject(proposalId: string): void {
+    /** 拒绝：关闭线程；新建文件提案会同时删除创建出来的文件 */
+    async reject(proposalId: string): Promise<void> {
         const p = this.current;
         if (!p || p.proposalId !== proposalId) return;
         log.info(`提案 ${p.proposalId} 已拒绝`);
+        if (p.mode === "create") await this.removeCreatedFile(p);
         this.emitDecision(p, "rejected");
         this.finish();
     }
@@ -243,6 +295,7 @@ export class ProposalComments implements vscode.Disposable {
     private emitDecision(p: ProposalPayload, decision: "accepted" | "rejected"): void {
         const d: ProposalDecision = {
             proposalId: p.proposalId,
+            mode: p.mode,
             decision,
             file: p.file,
             startLine: p.startLine,
@@ -275,9 +328,29 @@ export class ProposalComments implements vscode.Disposable {
         if (t) t.dispose();
     }
 
+    /** 删除新建文件提案创建出来的文件（拒绝或被替换时调用） */
+    private async removeCreatedFile(p: ProposalPayload): Promise<void> {
+        const uri = vscode.Uri.file(this.absPath(p.file));
+        try {
+            await vscode.workspace.fs.stat(uri);
+        } catch {
+            return; // 文件已不存在（用户手动删了），无需再删
+        }
+        try {
+            await vscode.workspace.fs.delete(uri, { useTrash: false });
+            log.info(`已删除新建文件 ${p.file}`);
+        } catch (err) {
+            log.warn(`删除新建文件失败 ${p.file}: ${errText(err)}`);
+            void vscode.window.showWarningMessage(`删除新建文件失败: ${p.file}`);
+        }
+    }
+
     private refreshThread(): void {
         if (!this.thread || !this.current) return;
-        this.thread.label = `${this.current.file}:${this.current.startLine}-${this.current.endLine}`;
+        this.thread.label =
+            this.current.mode === "create"
+                ? `${this.current.file} · 新建文件`
+                : `${this.current.file}:${this.current.startLine}-${this.current.endLine}`;
         this.thread.contextValue = `pi-bridge-proposal-${this.invalid ? "invalid" : "ready"}`;
         this.thread.comments = this.buildComments();
     }
@@ -310,8 +383,12 @@ export class ProposalComments implements vscode.Disposable {
         if (!p) return md;
 
         md.appendMarkdown(`**${p.explanation || "(没有说明)"}**\n\n`);
-        const lineLabel = p.startLine === p.endLine ? `${p.startLine}` : `${p.startLine}-${p.endLine}`;
-        md.appendMarkdown(`\`${p.file}:${lineLabel}\`\n\n`);
+        if (p.mode === "create") {
+            md.appendMarkdown(`新建文件 \`${p.file}\`\n\n`);
+        } else {
+            const lineLabel = p.startLine === p.endLine ? `${p.startLine}` : `${p.startLine}-${p.endLine}`;
+            md.appendMarkdown(`\`${p.file}:${lineLabel}\`\n\n`);
+        }
 
         if (this.invalid) {
             md.appendMarkdown(`$(error) ${this.invalid}\n\n`);
@@ -330,7 +407,7 @@ export class ProposalComments implements vscode.Disposable {
 
     private revalidate(doc: vscode.TextDocument): void {
         const p = this.current;
-        if (!p || this.applying) return;
+        if (!p || this.applying || p.mode === "create") return;
         const ok = hashText(doc.getText()) === p.baseHash;
         const next = ok ? undefined : "文件内容已变化，此提案已失效（请让 AI 重新提交）";
         if (next === this.invalid) return;

@@ -16,32 +16,37 @@ export const PROPOSAL_ENTRY_CUSTOM_TYPE = "vs-proposal";
 /** 模型直接调用的提案工具名 */
 export const PROPOSE_TOOL_NAME = "vs_propose";
 
+/** 提案类型：edit=行级替换现有文件；create=新建文件（newText 为完整内容） */
+export type ProposalMode = "edit" | "create";
+
 export interface ProposalPayload {
     proposalId: string;
+    mode: ProposalMode;
     /** 相对于工作区根目录的文件路径 */
     file: string;
-    /** 1-based，两端包含 */
+    /** 1-based，两端包含（create 模式固定为 1/1） */
     startLine: number;
     endLine: number;
-    /** 被替换的原文（LF 归一化；用于展示 diff） */
+    /** 被替换的原文（LF 归一化；create 模式为空串） */
     oldText: string;
-    /** 替换后的整段文本（LF 归一化；空串 = 删除这些行） */
+    /** 替换后的整段文本（LF 归一化；create 模式为完整文件内容） */
     newText: string;
     explanation: string;
-    /** 创建时整个文件的哈希（LF 归一化后 sha256） */
+    /** 创建时整个文件的哈希（LF 归一化后 sha256；create 为新内容哈希） */
     baseHash: string;
     at: number;
 }
 
 export interface ProposalDraftInput {
     proposalId: string;
+    mode?: ProposalMode;
     file: string;
-    startLine: number;
+    startLine?: number;
     endLine?: number;
     newText: string;
     explanation: string;
-    /** 创建那一刻读到的文件全文 */
-    raw: string;
+    /** 创建那一刻读到的文件全文（create 模式不需要） */
+    raw?: string;
     at: number;
 }
 
@@ -78,10 +83,35 @@ export function makeProposalDraft(input: ProposalDraftInput): DraftResult {
     const explanation = input.explanation.trim();
     if (!explanation) return { ok: false, error: "explanation 不能为空（必须告诉用户为什么这么改）" };
 
+    if (input.mode === "create") {
+        const newText = normalizeLf(input.newText ?? "");
+        return {
+            ok: true,
+            proposal: {
+                proposalId: input.proposalId,
+                mode: "create",
+                file,
+                startLine: 1,
+                endLine: 1,
+                oldText: "",
+                newText,
+                explanation,
+                baseHash: hashText(newText),
+                at: input.at,
+            },
+        };
+    }
+    if (typeof input.raw !== "string") return { ok: false, error: "raw 不能为空" };
+
     const lines = normalizeLf(input.raw).split("\n");
     const startLine = input.startLine;
     const endLine = input.endLine ?? input.startLine;
-    if (!Number.isInteger(startLine) || !Number.isInteger(endLine)) {
+    if (
+        typeof startLine !== "number" ||
+        !Number.isInteger(startLine) ||
+        typeof endLine !== "number" ||
+        !Number.isInteger(endLine)
+    ) {
         return { ok: false, error: "startLine / endLine 必须是整数行号（1-based）" };
     }
     if (startLine < 1 || endLine < startLine) {
@@ -96,6 +126,7 @@ export function makeProposalDraft(input: ProposalDraftInput): DraftResult {
         ok: true,
         proposal: {
             proposalId: input.proposalId,
+            mode: "edit",
             file,
             startLine,
             endLine,
@@ -108,9 +139,16 @@ export function makeProposalDraft(input: ProposalDraftInput): DraftResult {
     };
 }
 
+function parseMode(value: unknown): ProposalMode | null {
+    if (value === undefined) return "edit";
+    return value === "edit" || value === "create" ? value : null;
+}
+
 /** 运行时校验：把 entry.data(unknown) 收窄成 ProposalPayload；不合法返回 null */
 export function parseProposalPayload(value: unknown): ProposalPayload | null {
     const proposalId = field(value, "proposalId");
+    const mode = parseMode(field(value, "mode"));
+    if (!mode) return null;
     const file = field(value, "file");
     const startLine = field(value, "startLine");
     const endLine = field(value, "endLine");
@@ -130,6 +168,7 @@ export function parseProposalPayload(value: unknown): ProposalPayload | null {
     if (typeof at !== "number") return null;
     return {
         proposalId,
+        mode,
         file,
         startLine,
         endLine,
@@ -154,6 +193,9 @@ function replacementLines(newText: string): string[] {
  *   ⚠️ 只接受哈希未变的文件：提案是快速对象，文件变了直接判失效，不做模糊猜测
  */
 export function applyProposal(raw: string, p: ProposalPayload): ApplyResult {
+    if (p.mode === "create") {
+        return { ok: false, error: "新建文件提案没有旧内容可替换，不能按行级应用" };
+    }
     if (hashText(raw) !== p.baseHash) {
         return { ok: false, error: "文件在提案创建后已经变化，提案已失效，请让 AI 重新提交" };
     }
@@ -181,6 +223,7 @@ export const PROPOSAL_DECISION_INTERNAL_PREFIX = "pi-bridge-internal:proposal-de
 /** 用户对提案的最终决定（进入 LLM 上下文的结构化数据） */
 export interface ProposalDecision {
     proposalId: string;
+    mode: ProposalMode;
     decision: "accepted" | "rejected";
     file: string;
     startLine: number;
@@ -209,6 +252,8 @@ export function parseProposalDecisionRequest(value: unknown): ProposalDecisionRe
     const rawDecision = field(obj, "decision");
     if (typeof requestModel !== "boolean") return null;
     const proposalId = field(rawDecision, "proposalId");
+    const mode = parseMode(field(rawDecision, "mode"));
+    if (!mode) return null;
     const decision = field(rawDecision, "decision");
     const file = field(rawDecision, "file");
     const startLine = field(rawDecision, "startLine");
@@ -223,7 +268,7 @@ export function parseProposalDecisionRequest(value: unknown): ProposalDecisionRe
     if (typeof explanation !== "string") return null;
     if (typeof at !== "number" || !Number.isFinite(at)) return null;
     return {
-        decision: { proposalId, decision, file, startLine, endLine, explanation, at },
+        decision: { proposalId, mode, decision, file, startLine, endLine, explanation, at },
         requestModel,
     };
 }
@@ -231,9 +276,17 @@ export function parseProposalDecisionRequest(value: unknown): ProposalDecisionRe
 /** 生成给模型看的决策说明（简洁、不塞整段文件内容） */
 export function formatProposalDecision(d: ProposalDecision): string {
     const range = d.startLine === d.endLine ? `${d.startLine}` : `${d.startLine}-${d.endLine}`;
+    const target = d.mode === "create" ? `${d.file}（新文件）` : `${d.file}:${range}`;
     const action = d.decision === "accepted" ? "已接受" : "已拒绝";
-    const result = d.decision === "accepted" ? "文件已按提案修改并保存。" : "文件未修改。";
-    return `[提案决策]\nID: ${d.proposalId}\n用户${action}提案（${d.file}:${range}）。${result}`;
+    const result =
+        d.decision === "accepted"
+            ? d.mode === "create"
+                ? "新文件已创建并保存。"
+                : "文件已按提案修改并保存。"
+            : d.mode === "create"
+                ? "新文件已删除。"
+                : "文件未修改。";
+    return `[提案决策]\nID: ${d.proposalId}\n用户${action}提案（${target}）。${result}`;
 }
 
 /** 评论卡片里展示的简易 diff（渲染层自己加 - / + 前缀） */

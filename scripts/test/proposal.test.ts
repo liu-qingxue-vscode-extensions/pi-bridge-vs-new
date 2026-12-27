@@ -118,6 +118,45 @@ test("parseProposalPayload: 运行时校验; 非法返回 null", () => {
     assert.equal(parseProposalPayload({ ...p, baseHash: "" }), null);
 });
 
+test("create 提案：自动生成整文件草稿 / 解析 / diff / 决策格式", () => {
+    const p = draftOf("", {
+        mode: "create",
+        file: "src/new.ts",
+        startLine: undefined,
+        endLine: undefined,
+        newText: "export const x = 1;\n",
+    });
+    assert.equal(p.mode, "create");
+    assert.equal(p.startLine, 1);
+    assert.equal(p.endLine, 1);
+    assert.equal(p.oldText, "");
+    assert.equal(p.newText, "export const x = 1;\n");
+    assert.equal(p.baseHash, hashText(p.newText));
+    assert.deepEqual(parseProposalPayload(p), p);
+    assert.equal(parseProposalPayload({ ...p, mode: "bad" }), null);
+    assert.equal(applyProposal("", p).ok, false, "create 不能按行级 applyProposal");
+    assert.deepEqual(buildDiff(p.oldText, p.newText), { removed: [], added: ["export const x = 1;"] });
+
+    // 旧条目无 mode 时兼容为 edit
+    const edit = draftOf("a\n");
+    const legacy = { ...edit };
+    delete (legacy as Partial<ProposalPayload>).mode;
+    assert.equal(parseProposalPayload(legacy)?.mode, "edit");
+
+    const rejected = formatProposalDecision({
+        proposalId: "p-c",
+        mode: "create",
+        decision: "rejected",
+        file: "src/new.ts",
+        startLine: 1,
+        endLine: 1,
+        explanation: "新建",
+        at: 1,
+    });
+    assert.match(rejected, /src\/new\.ts（新文件）/);
+    assert.match(rejected, /新文件已删除/);
+});
+
 test("buildDiff 与提案工具名常量", () => {
     assert.deepEqual(buildDiff("old1\nold2", "new1\n"), { removed: ["old1", "old2"], added: ["new1"] });
     assert.deepEqual(buildDiff("", ""), { removed: [], added: [] });
@@ -129,6 +168,7 @@ test("buildDiff 与提案工具名常量", () => {
 test("提案决定请求：解析/格式化与非法输入校验", () => {
     const decision = {
         proposalId: "p-1",
+        mode: "edit" as const,
         decision: "accepted" as const,
         file: "a.ts",
         startLine: 2,
