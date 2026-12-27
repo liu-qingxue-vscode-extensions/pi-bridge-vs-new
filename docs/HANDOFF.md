@@ -4,9 +4,9 @@
 > 旧仓: `/home/liuqingxue/Projects/pi-bridge-vs`（只当“要做哪些事”的参考，不照抄结构）
 > 功能清单: `docs/PORTING.md`；架构: `docs/ARCHITECTURE.md`
 > 当前提交: `f5b42f7 0.0.41`（评论线程按钮移到标题栏 + 剧本讲解取消 20em 限高）
-> 待提交: `0.0.42`（提案自动支持创建新文件：文件不存在即新建提案，拒绝时删除创建出来的文件）
+> 待提交: `0.0.43`（提案视图/请求设置单按钮切换 + oldText 定位 + 会话 JSONL 持久化恢复）
 > 前序提交: `85ce58e 0.0.40`（编辑器右键注入）、`238f333 0.0.39`（输入框滚动边界修复 + 交互页提交后延迟中断）、`178dfa6 0.0.38`（结构清理）、`f000dc3 0.0.37`（估算缓存数据库分层重构）、`168555d 0.0.36`
-> 工作区有未提交改动（0.0.42；202 项测试：本地模型不可达时 1 项跳过；**每次改动完成后都要 `npm run pack`**（0.0.41 起）；pack 后需完全退出 codium 重开）
+> 工作区有未提交改动（0.0.43；205 项测试：本地模型不可达时 1 项跳过；**每次改动完成后都要 `npm run pack`**（0.0.41 起）；pack 后需完全退出 codium 重开）
 > 另一独立审核扩展: `/home/liuqingxue/Projects/pi-audit`（软链 `~/.pi/agent/extensions/pi-audit`）；旧 `my_pi_plugin` 已移到 `~/.pi/agent/extensions/.disabled/my_pi_plugin`
 > 用户编辑器是 **codium**；装完必须**完全退出重开**，不能只 reload
 > 外部插件: `/home/liuqingxue/Projects/pi-tool-detail`（包 `pi-tool-detail` 2.0.0，工具名 `tool_detail_get`；提交 `6fafeaa`，已软链到 `~/.pi/agent/extensions/pi-tool-detail`）
@@ -400,6 +400,50 @@ scripts/
 - 宿主 `ProposalComments`：`show(create)` 先 `createDirectory + writeFile` 创建真实文件再挂评论线程（校验文件不存在）；`accept` 保留文件并保存未保存改动；`reject` / 被新提案替换时删除创建出来的文件；create 不做编辑哈希失效判定。
 - 加 `path.relative` 工作区越界校验；新增提案测试覆盖新建草稿/自动判定/既有文件缺 startLine 报错/路径越界；测试 202 项（201 通过，1 项本地模型不可达跳过）。
 
+### 3.19 提案评论正文「说明 / Diff」互斥 tab（0.0.43）
+
+- 撤销上一版自造的 `TextEditorDecorationType after` 行内预览（把多行新增用 `⏎` 拼成一行，效果错误；VS Code 公开 API 没有普通文本编辑器的真正 inline diff，内部 chat editing/inline chat diff 未开放，`customEditorDiffs` 是 proposed 且仅 custom editor）。
+- `ProposalComments` 正文只放一个切换链接（Markdown command link + `isTrusted.enabledCommands`）：文案显示当前视图与下一次切换目标，点击通过 `pi-bridge.proposalToggleView` 在 `说明` / `Diff` 之间来回互斥切换，同一评论线程内更新，不额外打开 diff 标签。
+- Diff 视图恢复完整 `diff` 代码块；说明视图只显示 explanation；顶部保留文件位置/新建文件标记；接受/拒绝仍在标题栏。
+- 删除 `src/view/proposal-decorations.ts` 及 `buildProposalDecorationPlan` 相关代码/测试。
+- 测试 202 项（201 通过，1 项本地模型不可达跳过）。
+
+### 3.20 提案支持 oldText 唯一定位（0.0.43）
+
+- 现有文件编辑支持两种定位方式（二选一，不可同时给）：
+  - `oldText`：要替换的原文片段（LF 归一化后精确匹配，必须全文件唯一）；找不到或匹配到多处直接报错，提示补更多上下文；`newText` 替换该片段。
+  - `startLine/endLine`：1-based 行范围（`endLine` 可省）；`newText` 替换整段行（空串删除）。
+- `vs_propose` 参数新增 `oldText?`，在 in-pi 当场校验唯一性；工具描述/promptGuidelines 已写清优先用 oldText（不用记行号）、歧义直接报错、不要与行号混用。
+- `ProposalPayload` 新增 `locate: "range" | "text"`（旧条目缺失兼容为 range）；`locate=text` 的 `oldText` 存匹配原文、`startLine/endLine` 为匹配覆盖范围，`applyProposal` 按唯一原文精确替换并保留文件 EOL（CRLF/LF）。
+- 新增 `locateProposalText()` 纯函数与测试（唯一/多行/CRLF/重复/缺失/空串），in-pi 测试新增 oldText 成功/重复报错/缺失报错/与行号混用报错；测试 204 项（203 通过，1 项本地模型不可达跳过）。
+
+### 3.21 提案讨论展示规则（0.0.43）
+
+- 评论正文的讨论内容只在 `Diff` 视图显示；切到 `说明` 视图时只保留提案讲解，不显示讨论。
+- 讨论自动展示**当前最新一轮**：`handleReply` 新提问 / `answerPendingDiscussion` 回答到达时自动把视图切回 `Diff` 并刷新；历史轮次仍保留在内存 `discussion` 里（模型上下文不受影响，界面只显示最后一轮）。
+- 未回答完的提问只显示提问；回答回填后同一轮自动补齐「你 + Pi」两条。
+
+### 3.22 提案按钮与旧设置清理（0.0.43）
+
+- 删除两个旧提案设置：`pi-bridge.proposal.autoReveal`、`pi-bridge.proposal.revealNext`（从 package.json 移除并重跑 `npm run gen:settings`）；`ProposalComments.show` 现在总是自动跳到目标位置。
+- 保留 `pi-bridge.proposal.requestOnDecision`，把控制放到提案评论正文：视图切换按钮后面新增一个按钮，点击写回该设置（`writeVscodeSetting`），文案是**动作指向**：
+  - 当前开启（决策后立刻发请求）→ 显示「决策后不自动发请求」
+  - 当前关闭（只注入上下文）→ 显示「决策后立即发请求」
+- 设置变化会触发评论线程刷新（`onDidChangeConfiguration` 监听）；按钮与视图切换同一行，命令 `pi-bridge.proposalToggleRequest`。
+- 讨论简化：`discussion` 从数组改为单个最新轮次（`DiscussionEntry | undefined` + `pendingAnswer`），不再保存/关心旧轮次；仍只在 Diff 视图显示。
+
+### 3.23 提案按会话持久化与恢复（0.0.43）
+
+- 单例是**会话级**：每个会话最多一个待审提案；切会话时只显示该会话自己的待审提案。
+- 存储直接复用 pi 会话 JSONL，不另存 sidecar：
+  - `vs-proposal`：pi.appendEntry 写入 `type=custom,customType=vs-proposal`
+  - `vs-proposal-decision`：pi.sendMessage 写入 `type=custom_message,details=ProposalDecision`
+  - 新增 `src/bridge/proposal-session.ts`：沿 parentId 活跃路径取最新 `vs-proposal`，若尚无同 ID 的 decision 则恢复；旧条目无 locate 兼容 range。
+- 恢复时机：会话加载/切换时（SessionReplay.replay → SessionController.onSessionDisplayed → ProposalComments.onSessionDisplayed）；空会话/新建/changeCwd 调 `clearCurrent` 清卡片；切走不删除已创建的新建文件（切回来可恢复），只有拒绝才删。
+- 实时提案到达时通过 `sessions.resolveActiveSessionFile()`（get_state / rendered / pending）绑定到当前会话；同会话替换旧 create 提案仍清理旧文件。
+- 恢复提案在 pi 未启动时接受/拒绝：`ChatHost.sendProposalDecision` 先 `applyPendingSession()` 并允许 pi 懒启动（用户动作触发），决定会写进会话 JSONL；本进程内 `decided` 集合兜底阻止落盘前恢复竞态。
+- 新增 `pendingProposalFromSessionText` 单测（未决/已决/最新替换/分支活跃路径/坏行）；测试 205 项（204 通过，1 项本地模型不可达跳过）。
+
 ---
 
 ## 4. 当前配置要点（用户环境）
@@ -420,7 +464,7 @@ scripts/
 ## 5. 测试 / 验证
 
 - `npm run compile`（10 步，**mermaid 入口在 `scripts/f5/build-webview-ts.mjs` 中必须启用**，产出 `dist/webview/mermaid.js`）
-- `npm test`（202 项：本地模型不可达时 1 项跳过；node:sqlite 会打 ExperimentalWarning，正常）
+- `npm test`（205 项：本地模型不可达时 1 项跳过；node:sqlite 会打 ExperimentalWarning，正常）
 - **每次改完都要 `npm run pack`**（0.0.41 起）；pack 后需完全退出 codium 重开
 - `npm run test:e2e:proposal`（真实 pi，vs_pause 包装 vs_propose）
 - `docs/HANDOFF.md` 需要持续更新；每次改完打包只跑 `npm run pack`

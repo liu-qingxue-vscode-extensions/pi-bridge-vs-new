@@ -74,6 +74,14 @@
         "icon": "$(close)"
       },
       {
+        "command": "pi-bridge.proposalToggleView",
+        "title": "提案：切换说明/Diff"
+      },
+      {
+        "command": "pi-bridge.proposalToggleRequest",
+        "title": "提案：切换决策后是否发请求"
+      },
+      {
         "command": "pi-bridge.proposalReply",
         "title": "发送评论"
       },
@@ -744,26 +752,6 @@
       {
         "title": "pi-bridge:代码提案",
         "properties": {
-          "pi-bridge.proposal.autoReveal": {
-            "type": "string",
-            "enum": [
-              "first",
-              "all",
-              "off"
-            ],
-            "enumDescriptions": [
-              "一批提案只跳到第一个",
-              "每个提案都跳",
-              "完全不自动跳"
-            ],
-            "default": "first",
-            "markdownDescription": "新提案到达时编辑器自动跳转：`first` 本批第一个 / `all` 每个 / `off` 不跳。"
-          },
-          "pi-bridge.proposal.revealNext": {
-            "type": "boolean",
-            "default": true,
-            "markdownDescription": "处理完当前提案后，若有待处理提案自动跳到下一个。"
-          },
           "pi-bridge.proposal.requestOnDecision": {
             "type": "boolean",
             "default": true,

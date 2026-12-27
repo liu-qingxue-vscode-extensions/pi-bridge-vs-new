@@ -47,6 +47,14 @@ export function wireCommands(deps: CommandWiringDeps): vscode.Disposable[] {
             const id = commandProposalId(arg) ?? proposal.getCurrentProposalId();
             if (id) void proposal.reject(id);
         }),
+        vscode.commands.registerCommand("pi-bridge.proposalToggleView", () => {
+            if (!chatHost.requireInPi()) return;
+            proposal.toggleView();
+        }),
+        vscode.commands.registerCommand("pi-bridge.proposalToggleRequest", () => {
+            if (!chatHost.requireInPi()) return;
+            void proposal.toggleRequestOnDecision();
+        }),
         vscode.commands.registerCommand("pi-bridge.proposalReply", (reply: vscode.CommentReply) => {
             if (!chatHost.requireInPi()) return;
             if (reply?.thread) proposal.handleReply(reply.thread, reply.text ?? "");

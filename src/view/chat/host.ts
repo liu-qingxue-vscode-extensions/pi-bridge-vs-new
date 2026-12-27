@@ -280,11 +280,9 @@ export class ChatHost {
     /** 接受/拒绝提案：通过内部 prompt 交给 in-pi 注入 custom message（不产生用户消息） */
     async sendProposalDecision(decision: ProposalDecision, requestModel: boolean): Promise<void> {
         if (!this.requireInPi()) return;
-        if (!this.deps.pi.isStarted()) {
-            log.warn("提案决定未发送: pi 未运行");
-            return;
-        }
         try {
+            // 恢复的提案在 pi 未启动时被决策：用户动作触发懒启动，并让它进入该会话
+            await this.deps.sessions.applyPendingSession();
             const req: ProposalDecisionRequest = { decision, requestModel };
             const message = PROPOSAL_DECISION_INTERNAL_PREFIX + JSON.stringify(req);
             const r = await this.deps.pi.send({ type: "prompt", message });

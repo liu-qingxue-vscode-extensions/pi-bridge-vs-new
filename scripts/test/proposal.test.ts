@@ -7,6 +7,7 @@ import {
     applyProposal,
     buildDiff,
     hashText,
+    locateProposalText,
     makeProposalDraft,
     parseProposalPayload,
     PROPOSE_TOOL_NAME,
@@ -16,6 +17,7 @@ import {
     parseProposalDecisionRequest,
     type ProposalPayload,
 } from "../../src/bridge/proposal.js";
+import { pendingProposalFromSessionText } from "../../src/bridge/proposal-session.js";
 
 function draftOf(raw: string, overrides: Partial<Parameters<typeof makeProposalDraft>[0]> = {}): ProposalPayload {
     const r = makeProposalDraft({
@@ -116,6 +118,68 @@ test("parseProposalPayload: 运行时校验; 非法返回 null", () => {
     assert.equal(parseProposalPayload(null), null);
     assert.equal(parseProposalPayload({ ...p, startLine: 0 }), null);
     assert.equal(parseProposalPayload({ ...p, baseHash: "" }), null);
+    assert.equal(parseProposalPayload({ ...p, locate: "bad" }), null);
+    const legacy = { ...p };
+    delete (legacy as Partial<ProposalPayload>).locate;
+    assert.equal(parseProposalPayload(legacy)?.locate, "range");
+});
+
+test("oldText 定位：唯一匹配生成 text 提案并精确替换（含多行/CRLF）", () => {
+    const raw = "a\nb\nc\n";
+    const loc = locateProposalText(raw, "b");
+    assert.equal(loc.ok, true);
+    if (loc.ok) {
+        assert.equal(loc.startLine, 2);
+        assert.equal(loc.endLine, 2);
+        assert.equal(loc.matched, "b");
+    }
+    const d = makeProposalDraft({
+        proposalId: "p-t",
+        mode: "edit",
+        locate: "text",
+        file: "a.ts",
+        oldText: "b",
+        newText: "B\nB2",
+        explanation: "按原文定位",
+        raw,
+        at: 1,
+    });
+    assert.equal(d.ok, true);
+    if (!d.ok) return;
+    assert.equal(d.proposal.locate, "text");
+    assert.equal(d.proposal.oldText, "b");
+    assert.equal(d.proposal.startLine, 2);
+    assert.equal(d.proposal.endLine, 2);
+    const r = applyProposal(raw, d.proposal);
+    assert.equal(r.ok, true);
+    if (r.ok) assert.equal(r.text, "a\nB\nB2\nc\n");
+
+    const crlf = "a\r\nb\r\nc\r\n";
+    const d2 = makeProposalDraft({
+        proposalId: "p-crlf",
+        mode: "edit",
+        locate: "text",
+        file: "a.ts",
+        oldText: "b\nc",
+        newText: "X\nY",
+        explanation: "多行",
+        raw: crlf,
+        at: 1,
+    });
+    assert.equal(d2.ok, true);
+    if (!d2.ok) return;
+    const r2 = applyProposal(crlf, d2.proposal);
+    assert.equal(r2.ok, true);
+    if (r2.ok) assert.equal(r2.text, "a\r\nX\r\nY\r\n");
+
+    const dup = locateProposalText("x\nx\n", "x");
+    assert.equal(dup.ok, false);
+    if (!dup.ok) assert.match(dup.error, /匹配到 2 处/);
+    const missing = locateProposalText("abc", "zzz");
+    assert.equal(missing.ok, false);
+    if (!missing.ok) assert.match(missing.error, /找不到/);
+    const empty = locateProposalText("abc", "  ");
+    assert.equal(empty.ok, false);
 });
 
 test("create 提案：自动生成整文件草稿 / 解析 / diff / 决策格式", () => {
@@ -155,6 +219,61 @@ test("create 提案：自动生成整文件草稿 / 解析 / diff / 决策格式
     });
     assert.match(rejected, /src\/new\.ts（新文件）/);
     assert.match(rejected, /新文件已删除/);
+});
+
+test("会话 JSONL 恢复：取活跃路径最新未决提案；决定后清除；分支按活跃路径", () => {
+    const p1 = draftOf("a\nb\n", { startLine: 1, endLine: 1, newText: "A" });
+    const p2 = draftOf("a\nb\n", { startLine: 2, endLine: 2, newText: "B" });
+    const custom = (p: ProposalPayload, id: string, parentId: string | null): string =>
+        JSON.stringify({ type: "custom", id, parentId, customType: "vs-proposal", data: p });
+    const decision = (proposalId: string, id: string, parentId: string | null): string =>
+        JSON.stringify({
+            type: "custom_message",
+            id,
+            parentId,
+            customType: "vs-proposal-decision",
+            details: {
+                proposalId,
+                mode: "edit",
+                decision: "accepted",
+                file: "src/a.ts",
+                startLine: 1,
+                endLine: 1,
+                explanation: "x",
+                at: 1,
+            },
+        });
+
+    assert.deepEqual(parseProposalPayload(p1)?.locate, "range");
+    assert.deepEqual(pendingProposalFromSessionText([custom(p1, "a", null)].join("\n")), p1);
+    assert.equal(
+        pendingProposalFromSessionText(
+            [custom(p1, "a", null), decision(p1.proposalId, "b", "a")].join("\n"),
+        ),
+        null,
+    );
+    assert.deepEqual(
+        pendingProposalFromSessionText(
+            [
+                custom(p1, "a", null),
+                decision(p1.proposalId, "b", "a"),
+                custom({ ...p2, proposalId: "p-2" }, "c", "b"),
+            ].join("\n"),
+        ),
+        { ...p2, proposalId: "p-2" },
+    );
+    // 活跃叶子 c 的父是 a（跳过 b 分支的决定）→ p1 仍未决
+    assert.deepEqual(
+        pendingProposalFromSessionText(
+            [
+                custom(p1, "a", null),
+                decision(p1.proposalId, "b", "a"),
+                custom({ ...p2, proposalId: "p-3" }, "c", "a"),
+            ].join("\n"),
+        ),
+        { ...p2, proposalId: "p-3" },
+    );
+    assert.equal(pendingProposalFromSessionText("not json\n{bad}\n"), null);
 });
 
 test("buildDiff 与提案工具名常量", () => {

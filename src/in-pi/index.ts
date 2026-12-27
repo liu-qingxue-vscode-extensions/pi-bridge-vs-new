@@ -30,6 +30,7 @@ interface ProposeArgs {
     file: string;
     startLine?: number;
     endLine?: number;
+    oldText?: string;
     newText: string;
     explanation: string;
 }
@@ -49,9 +50,12 @@ export default function (pi: ExtensionAPI): void {
         description:
             "向 VS Code 提交一份代码提案，由用户审核。自动支持修改现有文件和创建新文件：" +
             "file 为相对工作区根目录的路径。" +
-            "① 文件已存在 → 行级修改：startLine/endLine 为 1-based 行号（含端点），" +
-            "newText 是替换后的整段文本（空串表示删除这些行）；" +
-            "② 文件不存在 → 自动视为新建文件：不需要提供 startLine/endLine，" +
+            "① 文件已存在 → 修改现有文件，二选一定位方式（不要同时提供）：" +
+            "A) oldText：要替换的原文片段，必须与文件内容（含缩进/空行）完全一致，且在整个文件里唯一；" +
+            "找不到或匹配到多处会直接报错，newText 是替换这段原文的文本；" +
+            "B) startLine/endLine：1-based 行号范围（含端点，endLine 省略=只改 startLine 这一行），" +
+            "newText 是替换后的整段文本（空串表示删除这些行）。" +
+            "② 文件不存在 → 自动视为新建文件：不需要提供 startLine/endLine/oldText，" +
             "newText 必须是新文件的完整内容；宿主会先把文件创建出来供用户审核，" +
             "用户接受则保留文件，拒绝则删除这个新建文件。" +
             "explanation 写给用户看为什么这么改。" +
@@ -60,15 +64,26 @@ export default function (pi: ExtensionAPI): void {
             "一次只提交一个提案（新提案会替换旧的未处理提案）。" +
             "用户之后在评论里讨论时，正常回答即可，不需要再调用本工具。" +
             "等待用户对提案做出反应，无论是接受还是拒绝，你都会收到明确反馈,没收到=还没处理",
-        promptSnippet: "vs_propose: submit a code change proposal (edits existing file or creates a new file automatically)",
+        promptSnippet: "vs_propose: submit a code change proposal (oldText unique anchor or line range; missing file auto-creates)",
         promptGuidelines: [
-            "要创建新文件时直接调用 vs_propose：传一个不存在的 file 路径和完整 newText，不要传 startLine/endLine；不要用 write 工具直接创建，新建文件也要走提案审核。",
+            "修改现有文件优先用 oldText 定位（不用记行号）：传要替换的原文片段，注意缩进/空行完全一致且全文件唯一；也可以改用 startLine/endLine 行范围，但两者不能同时给。",
+            "oldText 找不到或匹配到多处会直接报错，此时补更多上下文使其唯一，不要猜行号。",
+            "要创建新文件时直接调用 vs_propose：传一个不存在的 file 路径和完整 newText，不要传 startLine/endLine/oldText；不要用 write 工具直接创建，新建文件也要走提案审核。",
             "提交提案后如需立即停下来等待用户审核，用 vs_pause 包装 vs_propose；直接调用 vs_propose 不会暂停，会继续后续步骤。",
         ],
         parameters: Type.Object({
             file: Type.String({ description: "相对于工作区根目录的文件路径" }),
+            oldText: Type.Optional(
+                Type.String({
+                    description:
+                        "修改现有文件时定位用：要替换的原文片段，必须与文件完全一致且全文件唯一；与 startLine/endLine 二选一；新建文件不需要",
+                }),
+            ),
             startLine: Type.Optional(
-                Type.Number({ description: "起始行号（1-based，含）；仅修改现有文件时必填；新建文件不需要" }),
+                Type.Number({
+                    description:
+                        "修改现有文件时定位用：起始行号（1-based，含）；与 oldText 二选一；新建文件不需要",
+                }),
             ),
             endLine: Type.Optional(
                 Type.Number({ description: "结束行号（1-based，含）；不填=只替换 startLine 这一行；新建文件不需要" }),
@@ -120,19 +135,35 @@ export default function (pi: ExtensionAPI): void {
                     };
                 }
             }
-            if (!isCreate && params.startLine === undefined) {
-                return {
-                    content: [
-                        {
-                            type: "text",
-                            text:
-                                `提案未创建: 文件 ${file} 已存在，编辑现有文件必须提供 startLine；` +
-                                "只有目标文件不存在时才会自动按新建文件处理",
-                        },
-                    ],
-                    details: {},
-                    isError: true,
-                };
+            if (!isCreate) {
+                const hasText = params.oldText !== undefined;
+                const hasRange = params.startLine !== undefined || params.endLine !== undefined;
+                if (hasText && hasRange) {
+                    return {
+                        content: [
+                            {
+                                type: "text",
+                                text: "提案未创建: oldText 与 startLine/endLine 二选一，不要同时提供",
+                            },
+                        ],
+                        details: {},
+                        isError: true,
+                    };
+                }
+                if (!hasText && params.startLine === undefined) {
+                    return {
+                        content: [
+                            {
+                                type: "text",
+                                text:
+                                    `提案未创建: 文件 ${file} 已存在，修改现有文件必须提供 oldText 或 startLine/endLine；` +
+                                    "只有目标文件不存在时才会自动按新建文件处理",
+                            },
+                        ],
+                        details: {},
+                        isError: true,
+                    };
+                }
             }
 
             const proposalId = `p-${Date.now().toString(36)}-${(proposalSeq++).toString(36)}`;
@@ -145,17 +176,30 @@ export default function (pi: ExtensionAPI): void {
                       explanation: typeof params.explanation === "string" ? params.explanation : "",
                       at: Date.now(),
                   })
-                : makeProposalDraft({
-                      proposalId,
-                      mode: "edit",
-                      file,
-                      startLine: Number(params.startLine),
-                      endLine: params.endLine === undefined ? undefined : Number(params.endLine),
-                      newText: typeof params.newText === "string" ? params.newText : "",
-                      explanation: typeof params.explanation === "string" ? params.explanation : "",
-                      raw: raw ?? "",
-                      at: Date.now(),
-                  });
+                : params.oldText !== undefined
+                    ? makeProposalDraft({
+                          proposalId,
+                          mode: "edit",
+                          locate: "text",
+                          file,
+                          oldText: typeof params.oldText === "string" ? params.oldText : "",
+                          newText: typeof params.newText === "string" ? params.newText : "",
+                          explanation: typeof params.explanation === "string" ? params.explanation : "",
+                          raw: raw ?? "",
+                          at: Date.now(),
+                      })
+                    : makeProposalDraft({
+                          proposalId,
+                          mode: "edit",
+                          locate: "range",
+                          file,
+                          startLine: Number(params.startLine),
+                          endLine: params.endLine === undefined ? undefined : Number(params.endLine),
+                          newText: typeof params.newText === "string" ? params.newText : "",
+                          explanation: typeof params.explanation === "string" ? params.explanation : "",
+                          raw: raw ?? "",
+                          at: Date.now(),
+                      });
             if (!draft.ok) {
                 return {
                     content: [{ type: "text", text: `提案未创建: ${draft.error}` }],
@@ -190,7 +234,7 @@ export default function (pi: ExtensionAPI): void {
         description:
             "包装执行另一个工具，并在它成功后暂停本轮：工具结果写入后不再请求下一轮模型，等待用户处理。" +
             "用法：tool 填写目标工具名，args 填写目标工具的参数对象；" +
-            "例如 { tool: \"vs_propose\", args: { file, startLine, endLine, newText, explanation } }。" +
+            "例如 { tool: \"vs_propose\", args: { file, oldText, newText, explanation } }（也可用 startLine/endLine 代替 oldText）。" +
             "直接调用目标工具不会暂停；只有通过 vs_pause 包装才会暂停。" +
             "目标工具失败时不暂停（返回错误，便于你继续修正）。" +
             "不能包装 vs_pause 自身；也不要拿它包装普通只读/编辑工具。" +

@@ -27,6 +27,8 @@ export interface SessionReplayDeps {
     store: SessionStore;
     estimateCache: EstimateCacheService;
     fullHistory: () => boolean;
+    /** 当前界面显示的会话文件变了（null=空会话/无会话）→ 用于恢复该会话的提案卡片 */
+    onSessionDisplayed?: (sessionPath: string | null) => void;
 }
 
 export class SessionReplay {
@@ -85,9 +87,11 @@ export class SessionReplay {
             }
         }
 
+        const shown = cachePath ?? this.deps.store.getRenderedFile() ?? this.deps.pi.getStateSnapshot()?.sessionFile ?? null;
         if (!messages || messages.length === 0) {
             log.debug("会话没有历史消息");
             this.deps.postChat("sessionUsage", emptySessionUsage());
+            this.deps.onSessionDisplayed?.(shown);
             return;
         }
         const estimates = computeReplayEstimates(messages, {
@@ -97,6 +101,7 @@ export class SessionReplay {
         });
         for (const patch of messagesToPatches(messages, estimates)) this.deps.chatState.applySilent(patch);
         void pushCmdSummaries(bashCallsOfMessages(messages), this.deps.postChat);
+        this.deps.onSessionDisplayed?.(shown);
     }
 
     /**

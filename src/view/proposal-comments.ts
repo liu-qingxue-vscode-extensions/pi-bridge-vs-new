@@ -1,17 +1,18 @@
 /**
- * proposal-comments - 单提案的编辑器 UI 与生命周期（纯内存，不落盘）
+ * proposal-comments - 提案的编辑器 UI 与生命周期（按会话恢复，宿主侧不另存副本）
  *
  * [规则]
- *   · 同一时刻只有一个提案：新提案直接替换旧提案（旧评论线程/讨论作废）
+ *   · 提案持久化在 pi 会话 JSONL（vs-proposal / vs-proposal-decision）；切会话时从会话文件恢复
+ *   · 每个会话最多一个待审提案：新提案直接替换同会话旧提案（旧评论线程/讨论作废）
  *   · 评论线程挂在真实文件的目标行范围上；创建时校验文件哈希，文件变了标失效
- *   · 讨论：评论里提问 → 宿主按普通 prompt 发给 pi；回答是普通 assistant 正文，
- *     宿主再把正文回填到这条评论线程（多轮讨论自然保留在正文/模型上下文里）
+ *   · 讨论：评论里提问 → 宿主按普通 prompt 发给 pi；只保留/显示最新一轮问答
  *   · 接受：扩展用 WorkspaceEdit 精确应用已审 diff（保留撤销），不用模型重做
  */
 import * as vscode from "vscode";
 import * as path from "node:path";
 import { createVSLogger } from "../logger.js";
-import { vsSettings } from "../vs-settings.js";
+import { readVscodeSetting, writeVscodeSetting } from "./settings/vscode-settings.js";
+import { readPendingProposal } from "../bridge/proposal-session.js";
 import {
     applyProposal,
     buildDiff,
@@ -44,14 +45,22 @@ function errText(err: unknown): string {
 export class ProposalComments implements vscode.Disposable {
     private readonly controller: vscode.CommentController;
     private readonly watchSub: vscode.Disposable;
+    private readonly configSub: vscode.Disposable;
     private thread: vscode.CommentThread | undefined;
     private docUri: vscode.Uri | undefined;
     private current: ProposalPayload | null = null;
     private invalid: string | undefined;
-    private discussion: DiscussionEntry[] = [];
-    private pendingAnswerIndex: number | null = null;
+    /** 只保留最新一轮讨论 */
+    private discussion: DiscussionEntry | undefined;
+    private pendingAnswer = false;
+    /** 当前卡片绑定的会话文件（每个会话最多一个待审提案） */
+    private boundSession: string | null = null;
+    /** 本进程内已决策的提案 id，防止决策落盘前的恢复竞态 */
+    private readonly decided = new Set<string>();
     private revalidateTimer: NodeJS.Timeout | undefined;
     private applying = false;
+    /** 评论正文当前视图：说明 / Diff（互斥 tab） */
+    private view: "diff" | "note" = "diff";
     /** 异步 show 的轮次（避免旧的 openTextDocument 回来覆盖新提案） */
     private showSeq = 0;
 
@@ -69,6 +78,9 @@ export class ProposalComments implements vscode.Disposable {
             if (this.revalidateTimer) clearTimeout(this.revalidateTimer);
             this.revalidateTimer = setTimeout(() => this.revalidate(e.document), 200);
         });
+        this.configSub = vscode.workspace.onDidChangeConfiguration((e) => {
+            if (e.affectsConfiguration("pi-bridge.proposal.requestOnDecision")) this.refreshThread();
+        });
     }
 
     private absPath(file: string): string {
@@ -80,16 +92,39 @@ export class ProposalComments implements vscode.Disposable {
         return this.current?.proposalId;
     }
 
+    /** 显示某会话的待审提案（会话加载/切换时从会话 JSONL 恢复） */
+    async onSessionDisplayed(sessionFile: string | null): Promise<void> {
+        if (sessionFile === this.boundSession) return;
+        this.boundSession = sessionFile;
+        this.disposeThread();
+        this.current = null;
+        this.discussion = undefined;
+        this.pendingAnswer = false;
+        this.invalid = undefined;
+        if (!sessionFile) return;
+        const pending = readPendingProposal(sessionFile);
+        if (!pending || this.decided.has(pending.proposalId)) return;
+        log.info(`从会话恢复待审提案 ${pending.proposalId}: ${pending.file}`);
+        await this.show(pending, sessionFile, { restore: true });
+    }
+
     /** 新提案到达：替换旧提案并展示评论线程 */
-    async show(p: ProposalPayload): Promise<void> {
+    async show(
+        p: ProposalPayload,
+        sessionFile: string | null = this.boundSession,
+        opts?: { restore?: boolean },
+    ): Promise<void> {
         const seq = ++this.showSeq;
-        // 被新提案替换掉的旧「新建文件」提案：如果目标不是同一文件，清理掉它创建的文件
+        const sameSession = sessionFile === this.boundSession;
+        // 同会话内被新提案替换掉的旧「新建文件」提案：如果目标不是同一文件，清理掉它创建的文件
         const old = this.current;
-        if (old && old.mode === "create" && !(p.mode === "edit" && p.file === old.file)) {
+        if (old && old.mode === "create" && sameSession && !(p.mode === "edit" && p.file === old.file)) {
             await this.removeCreatedFile(old);
         }
         this.disposeThread();
         this.current = p;
+        this.boundSession = sessionFile;
+        this.view = "diff";
 
         const uri = vscode.Uri.file(this.absPath(p.file));
         if (p.mode === "create") {
@@ -101,20 +136,22 @@ export class ProposalComments implements vscode.Disposable {
             } catch {
                 // 不存在才创建
             }
-            if (exists) {
+            if (exists && !opts?.restore) {
                 log.warn(`新建文件提案目标已存在: ${p.file}`);
                 void vscode.window.showWarningMessage(`新建文件提案失败：文件已存在 ${p.file}`);
                 this.current = null;
                 return;
             }
-            try {
-                await vscode.workspace.fs.createDirectory(vscode.Uri.file(path.dirname(this.absPath(p.file))));
-                await vscode.workspace.fs.writeFile(uri, Buffer.from(p.newText, "utf8"));
-            } catch (err) {
-                log.warn(`创建提案文件失败 ${p.file}: ${errText(err)}`);
-                void vscode.window.showWarningMessage(`创建提案文件失败: ${p.file}`);
-                this.current = null;
-                return;
+            if (!exists) {
+                try {
+                    await vscode.workspace.fs.createDirectory(vscode.Uri.file(path.dirname(this.absPath(p.file))));
+                    await vscode.workspace.fs.writeFile(uri, Buffer.from(p.newText, "utf8"));
+                } catch (err) {
+                    log.warn(`创建提案文件失败 ${p.file}: ${errText(err)}`);
+                    void vscode.window.showWarningMessage(`创建提案文件失败: ${p.file}`);
+                    this.current = null;
+                    return;
+                }
             }
         }
 
@@ -153,18 +190,36 @@ export class ProposalComments implements vscode.Disposable {
                 : `收到提案 ${p.proposalId}: ${p.file}:${p.startLine}-${p.endLine}`,
         );
 
-        // 自动跳到提案位置（设置 off = 不跳）
-        if (vsSettings.get("pi-bridge.proposal.autoReveal") !== "off") {
-            try {
-                const editor = await vscode.window.showTextDocument(doc, {
-                    preview: false,
-                    selection: new vscode.Range(firstLine, 0, firstLine, 0),
-                });
-                editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
-            } catch {
-                // 跳不过去不影响提案本身
-            }
+        // 新提案总是跳到目标位置（旧 autoReveal 设置已删除）
+        try {
+            const editor = await vscode.window.showTextDocument(doc, {
+                preview: false,
+                selection: new vscode.Range(firstLine, 0, firstLine, 0),
+            });
+            editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+        } catch {
+            // 跳不过去不影响提案本身
         }
+    }
+
+    /** 切换评论正文视图（说明 / Diff 互斥切换） */
+    toggleView(): void {
+        if (!this.current) return;
+        this.view = this.view === "diff" ? "note" : "diff";
+        this.refreshThread();
+    }
+
+    /** 切换决策后是否立刻发起模型请求（写回 VS Code 设置） */
+    async toggleRequestOnDecision(): Promise<void> {
+        const cur = readVscodeSetting("pi-bridge.proposal.requestOnDecision", true) === true;
+        try {
+            await writeVscodeSetting("pi-bridge.proposal.requestOnDecision", !cur);
+        } catch (err) {
+            log.error(`切换提案决策后请求设置失败: ${errText(err)}`);
+            void vscode.window.showWarningMessage(`切换设置失败: ${errText(err)}`);
+            return;
+        }
+        this.refreshThread();
     }
 
     /** 用户在评论线程里发了一条讨论问题 */
@@ -172,8 +227,10 @@ export class ProposalComments implements vscode.Disposable {
         if (!this.thread || thread !== this.thread || !this.current) return;
         const q = text.trim();
         if (!q) return;
-        this.discussion.push({ question: q });
-        this.pendingAnswerIndex = this.discussion.length - 1;
+        this.discussion = { question: q };
+        this.pendingAnswer = true;
+        // 只保留最新一轮；讨论只在 Diff 视图显示，新提问自动切到 Diff
+        this.view = "diff";
         this.refreshThread();
         log.info(`提案讨论提问: ${q.slice(0, 60)}`);
         try {
@@ -188,23 +245,24 @@ export class ProposalComments implements vscode.Disposable {
 
     /** 本轮被中断：丢弃尚未回答的讨论等待（避免下一轮回答错挂） */
     abortPendingDiscussion(): void {
-        if (this.pendingAnswerIndex === null) return;
-        this.pendingAnswerIndex = null;
+        if (!this.pendingAnswer) return;
+        this.pendingAnswer = false;
         log.info("提案讨论被中断，已清除等待中的回答");
     }
 
-    /** 一轮普通对话结束：把最后一条 assistant 正文回填到讨论线程 */
+    /** 一轮普通对话结束：把最后一条 assistant 正文回填到最新讨论轮次 */
     answerPendingDiscussion(text: string): void {
-        if (!this.current || this.pendingAnswerIndex === null) return;
-        const idx = this.pendingAnswerIndex;
-        this.pendingAnswerIndex = null;
-        const entry = this.discussion[idx];
+        if (!this.current || !this.pendingAnswer) return;
+        this.pendingAnswer = false;
+        const entry = this.discussion;
         const answer = text.trim();
         if (!entry || !answer) {
             log.warn("提案讨论结束但没有可回填的 assistant 文本");
             return;
         }
         entry.answer = answer;
+        // 回答到达：自动切到 Diff，展示当前最新讨论轮次
+        this.view = "diff";
         this.refreshThread();
     }
 
@@ -223,6 +281,7 @@ export class ProposalComments implements vscode.Disposable {
                 return;
             }
             log.info(`提案 ${p.proposalId} 已接受，保留新建文件 ${p.file}`);
+            this.decided.add(p.proposalId);
             this.emitDecision(p, "accepted");
             this.finish();
             return;
@@ -263,6 +322,7 @@ export class ProposalComments implements vscode.Disposable {
                 void vscode.window.showWarningMessage(`已修改但保存失败: ${errText(err)}`);
             }
             log.info(`提案 ${p.proposalId} 已接受并写入 ${p.file}`);
+            this.decided.add(p.proposalId);
             this.emitDecision(p, "accepted");
             this.finish();
         } catch (err) {
@@ -277,6 +337,7 @@ export class ProposalComments implements vscode.Disposable {
         if (!p || p.proposalId !== proposalId) return;
         log.info(`提案 ${p.proposalId} 已拒绝`);
         if (p.mode === "create") await this.removeCreatedFile(p);
+        this.decided.add(p.proposalId);
         this.emitDecision(p, "rejected");
         this.finish();
     }
@@ -287,6 +348,7 @@ export class ProposalComments implements vscode.Disposable {
         this.disposeThread();
         this.current = null;
         this.watchSub.dispose();
+        this.configSub.dispose();
         this.controller.dispose();
     }
 
@@ -322,8 +384,8 @@ export class ProposalComments implements vscode.Disposable {
         const t = this.thread;
         this.thread = undefined;
         this.docUri = undefined;
-        this.discussion = [];
-        this.pendingAnswerIndex = null;
+        this.discussion = undefined;
+        this.pendingAnswer = false;
         this.invalid = undefined;
         if (t) t.dispose();
     }
@@ -363,7 +425,9 @@ export class ProposalComments implements vscode.Disposable {
                 body: this.buildBody(),
             },
         ];
-        for (const d of this.discussion) {
+        // 讨论只显示在 Diff 视图；只保存/显示最新一轮
+        if (this.view === "diff" && this.discussion) {
+            const d = this.discussion;
             const q = new vscode.MarkdownString();
             q.appendText(d.question);
             out.push({ author: { name: "你" }, mode: vscode.CommentMode.Preview, body: q });
@@ -380,28 +444,40 @@ export class ProposalComments implements vscode.Disposable {
         const p = this.current;
         const md = new vscode.MarkdownString();
         md.supportThemeIcons = true;
+        md.isTrusted = {
+            enabledCommands: ["pi-bridge.proposalToggleView", "pi-bridge.proposalToggleRequest"],
+        };
         if (!p) return md;
 
-        md.appendMarkdown(`**${p.explanation || "(没有说明)"}**\n\n`);
+        const next = this.view === "diff" ? "说明" : "Diff";
+        const cur = this.view === "diff" ? "Diff" : "说明";
+        const requestOn = readVscodeSetting("pi-bridge.proposal.requestOnDecision", true) === true;
+        const requestLabel = requestOn ? "决策后不自动发请求" : "决策后立即发请求";
+        md.appendMarkdown(
+            `[当前：${cur} · 点此切到${next}](command:pi-bridge.proposalToggleView)` +
+                `  ·  [${requestLabel}](command:pi-bridge.proposalToggleRequest)\n\n`,
+        );
+
         if (p.mode === "create") {
             md.appendMarkdown(`新建文件 \`${p.file}\`\n\n`);
         } else {
             const lineLabel = p.startLine === p.endLine ? `${p.startLine}` : `${p.startLine}-${p.endLine}`;
             md.appendMarkdown(`\`${p.file}:${lineLabel}\`\n\n`);
         }
-
         if (this.invalid) {
             md.appendMarkdown(`$(error) ${this.invalid}\n\n`);
         }
-        // 接受/拒绝在评论线程标题栏（comments/commentThread/title），
-        // 不放回复框 form actions：空回复失焦会收起回复框，按钮会在 click 前消失。
-        // 正文只放说明 + 文件位置 + diff。
-        const diff = buildDiff(p.oldText, p.newText);
-        const diffLines = [
-            ...diff.removed.map((l) => `- ${l}`),
-            ...diff.added.map((l) => `+ ${l}`),
-        ];
-        if (diffLines.length) md.appendCodeblock(diffLines.join("\n"), "diff");
+        if (this.view === "note") {
+            md.appendMarkdown(`**${p.explanation || "(没有说明)"}**`);
+        } else {
+            const diff = buildDiff(p.oldText, p.newText);
+            const diffLines = [
+                ...diff.removed.map((l) => `- ${l}`),
+                ...diff.added.map((l) => `+ ${l}`),
+            ];
+            if (diffLines.length) md.appendCodeblock(diffLines.join("\n"), "diff");
+            else md.appendMarkdown("（无文本变化）");
+        }
         return md;
     }
 

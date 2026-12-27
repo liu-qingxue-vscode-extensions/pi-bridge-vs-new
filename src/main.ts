@@ -239,7 +239,7 @@ export function activate(context: vscode.ExtensionContext) {
     chat.onMessage = (msg) => chatHost.handle(msg);
     interaction.setInterruptAfterHandler(() => chatHost.armAbortAfterTurn());
 
-    // ── 单提案（纯内存，不落盘）：评论线程 + 讨论回填 ──
+    // ── 单提案（持久化在会话 JSONL）：评论线程 + 讨论回填 ──
     const proposal = new ProposalComments({
         root: cwd,
         onDiscuss: (text) => chatHost.sendPrompt(text),
@@ -248,6 +248,9 @@ export function activate(context: vscode.ExtensionContext) {
                 decision,
                 vsSettings.get("pi-bridge.proposal.requestOnDecision") === true,
             ),
+    });
+    sessions.setSessionDisplayedHandler((sessionPath) => {
+        void proposal.onSessionDisplayed(sessionPath);
     });
 
     // ── 第二块板子:调试板(显示 pi 的原始事件) ──

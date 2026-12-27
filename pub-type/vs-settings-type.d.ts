@@ -76,8 +76,6 @@ export interface SettingTypeMap {
   "pi-bridge.style.tokenSummaryShareWarnPct": number;
   "pi-bridge.interaction.autoClose": boolean;
   "pi-bridge.interaction.closeDelay": number;
-  "pi-bridge.proposal.autoReveal": "first" | "all" | "off";
-  "pi-bridge.proposal.revealNext": boolean;
   "pi-bridge.proposal.requestOnDecision": boolean;
 }
 
@@ -158,8 +156,6 @@ export interface SettingDefaultMap {
   "pi-bridge.style.tokenSummaryShareWarnPct": 1;
   "pi-bridge.interaction.autoClose": true;
   "pi-bridge.interaction.closeDelay": 600;
-  "pi-bridge.proposal.autoReveal": "first";
-  "pi-bridge.proposal.revealNext": true;
   "pi-bridge.proposal.requestOnDecision": true;
 }
 

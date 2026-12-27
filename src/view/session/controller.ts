@@ -62,6 +62,8 @@ export class SessionController implements vscode.Disposable {
     private readonly settingsSub: () => void;
     /** 累计用量刷新序号（异步回执乱序时只认最新一次） */
     private usageSeq = 0;
+    /** 当前界面显示的会话变更回调（提案卡片跟着会话恢复/清除） */
+    private displayedHandler: ((sessionPath: string | null) => void) | undefined;
 
     constructor(private readonly deps: SessionControllerDeps) {
         this.store = new SessionStore(deps.context);
@@ -81,6 +83,7 @@ export class SessionController implements vscode.Disposable {
             store: this.store,
             estimateCache: this.estimateCache,
             fullHistory: () => vsSettings.get("pi-bridge.sessions.showFullHistory"),
+            onSessionDisplayed: (sessionPath) => this.displayedHandler?.(sessionPath),
         });
 
         this.panel = new SessionPanel(deps.extensionUri, (kind, payload) => {
@@ -119,6 +122,28 @@ export class SessionController implements vscode.Disposable {
     dispose(): void {
         this.settingsSub();
         this.estimateCache.close();
+    }
+
+    /** 设置当前界面显示会话变化的回调（main 装配后调用） */
+    setSessionDisplayedHandler(fn: (sessionPath: string | null) => void): void {
+        this.displayedHandler = fn;
+    }
+
+    /** 取 pi 当前活跃会话文件（live 提案到达时用来绑定会话） */
+    async resolveActiveSessionFile(): Promise<string | null> {
+        if (!this.deps.pi.isStarted()) {
+            return this.store.getPendingSession() ?? this.store.getRenderedFile();
+        }
+        try {
+            const r = await this.deps.pi.send({ type: "get_state" });
+            if (r.success && r.command === "get_state") {
+                const file = r.data.sessionFile;
+                if (typeof file === "string" && file) return file;
+            }
+        } catch (err) {
+            log.warn(`取活跃会话文件失败: ${errText(err)}`);
+        }
+        return this.deps.pi.getStateSnapshot()?.sessionFile ?? this.store.getRenderedFile() ?? null;
     }
 
     // ═══════════════════════════════════════════════════════
@@ -264,6 +289,7 @@ export class SessionController implements vscode.Disposable {
     clearCurrent(): void {
         this.store.setPendingSession(null);
         this.store.setRenderedFile(null);
+        this.displayedHandler?.(null);
         // 未启动时挂的 --session 也要清掉(否则下一条普通消息会莫名回到旧会话)
         this.deps.pi.setBootSession(null);
         // 空会话 = 不再绑定某个预览会话; pi 没启动时显示默认模型(新会话的默认)

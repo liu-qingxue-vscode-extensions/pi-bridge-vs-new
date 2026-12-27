@@ -102,7 +102,10 @@ export function wirePiEvents(deps: PiEventWiringDeps): void {
                 if (!chatHost.requireInPi()) {
                     log.warn("in-pi 注入已关闭，忽略收到的提案条目");
                 } else {
-                    void proposal.show(payload);
+                    void (async () => {
+                        const sessionFile = await sessions.resolveActiveSessionFile();
+                        await proposal.show(payload, sessionFile);
+                    })();
                 }
             } else log.warn("收到 vs-proposal 自定义条目但数据不合法，已忽略");
         }

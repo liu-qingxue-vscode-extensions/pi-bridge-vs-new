@@ -79,7 +79,5 @@ export const settingDefaults: SettingTypeMap = {
   "pi-bridge.style.tokenSummaryShareWarnPct": 1,
   "pi-bridge.interaction.autoClose": true,
   "pi-bridge.interaction.closeDelay": 600,
-  "pi-bridge.proposal.autoReveal": "first",
-  "pi-bridge.proposal.revealNext": true,
   "pi-bridge.proposal.requestOnDecision": true,
 };

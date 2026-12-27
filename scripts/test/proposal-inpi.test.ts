@@ -98,6 +98,70 @@ test("vs_propose 直接注册给模型：成功生成提案条目, 但不带 ter
     }
 });
 
+test("vs_propose 用 oldText 定位现有文件：唯一匹配成功，重复/缺失/混用报错", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pi-inpi-text-"));
+    fs.writeFileSync(path.join(tmp, "a.ts"), "line1\nline2\nline3\n", "utf8");
+    fs.writeFileSync(path.join(tmp, "dup.ts"), "x\nx\n", "utf8");
+    const oldCwd = process.cwd();
+    process.chdir(tmp);
+    try {
+        const { tools, entries } = setup();
+        const tool = tools.get("vs_propose");
+        assert.ok(tool);
+
+        const okRes = await tool.execute(
+            "text1",
+            { file: "a.ts", oldText: "line2", newText: "LINE2", explanation: "按原文替换" },
+            undefined,
+            undefined,
+            {},
+        );
+        assert.notEqual(okRes.isError, true);
+        assert.equal(entries.length, 1);
+        const p = parseProposalPayload(entries[0].data);
+        assert.equal(p?.locate, "text");
+        assert.equal(p?.oldText, "line2");
+        assert.equal(p?.startLine, 2);
+        assert.equal(p?.endLine, 2);
+        assert.equal(p?.newText, "LINE2");
+
+        const dup = await tool.execute(
+            "text2",
+            { file: "dup.ts", oldText: "x", newText: "y", explanation: "歧义" },
+            undefined,
+            undefined,
+            {},
+        );
+        assert.equal(dup.isError, true);
+        assert.match(String(dup.content[0]?.text ?? ""), /匹配到 2 处/);
+        assert.equal(entries.length, 1);
+
+        const missing = await tool.execute(
+            "text3",
+            { file: "a.ts", oldText: "no-such", newText: "y", explanation: "缺失" },
+            undefined,
+            undefined,
+            {},
+        );
+        assert.equal(missing.isError, true);
+        assert.match(String(missing.content[0]?.text ?? ""), /找不到/);
+
+        const mixed = await tool.execute(
+            "text4",
+            { file: "a.ts", oldText: "line1", startLine: 1, newText: "x", explanation: "混用" },
+            undefined,
+            undefined,
+            {},
+        );
+        assert.equal(mixed.isError, true);
+        assert.match(String(mixed.content[0]?.text ?? ""), /二选一/);
+        assert.equal(entries.length, 1);
+    } finally {
+        process.chdir(oldCwd);
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
+});
+
 test("vs_propose 自动识别不存在的文件为新建文件提案（无需 mode/startLine）", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pi-inpi-create-"));
     const oldCwd = process.cwd();
