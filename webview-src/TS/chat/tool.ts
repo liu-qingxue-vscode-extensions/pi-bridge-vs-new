@@ -17,6 +17,7 @@ import { renderMarkdown, scheduleHighlight } from "./render-kit.js";
 import { applyBashFold, applyFold, planFold } from "./tool-fold.js";
 import { appendAnsiLines, hasAnsi, splitAnsiLines, stripAnsi } from "./ansi.js";
 import { commandLines, wrapToolOutputAnsi, wrapToolOutputLine } from "./term-lines.js";
+import { formatReadRange, optimizeDisplayPath } from "../display-optimizer.js";
 import { LEVEL_COLOR, levelOf } from "./cmd-levels.js";
 // B41 新增:送去编辑器(fitCodeBlocks=代码缩放 / showContextMenu=右键菜单 / log,vscode=发消息)
 import { fitCodeBlocks } from "./code-fit.js";
@@ -189,7 +190,12 @@ function renderPathLine(bubble: HTMLElement, args: unknown): void {
     }
     bubble.dataset.path = path; // 结果区渲染要用
 
-    setToolMeta(bubble, "📄 " + path);
+    let meta = "📄 " + optimizeDisplayPath(path, ui.cwd);
+    if (bubble.dataset.tool === "read") {
+        const range = formatReadRange(args);
+        if (range) meta += " · " + range;
+    }
+    setToolMeta(bubble, meta);
 
     // 参数区不显示任何东西(路径已在摘要行)
     const call = bubble.querySelector(".tool-call") as HTMLElement | null;

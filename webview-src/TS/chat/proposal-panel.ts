@@ -10,6 +10,8 @@
  */
 import { messagesEl } from "./dom.js";
 import { post } from "../post.js";
+import { ui } from "./state.js";
+import { optimizeDisplayPath } from "../display-optimizer.js";
 import { ProposalItem } from "../../../pub-type/backend-chat-msg/index.js"
 import { ChatMessage, BackMsg } from "../back-type.js";
 
@@ -99,7 +101,7 @@ export function renderProposalList(items: ProposalItem[], autoContinue: boolean,
         const loc = document.createElement("span");
         loc.className = "pp-file";
         const line = it.startLine ? `:${it.startLine}${it.endLine && it.endLine !== it.startLine ? `-${it.endLine}` : ""}` : "";
-        loc.textContent = `${it.file}${line}`;
+        loc.textContent = `${optimizeDisplayPath(it.file, ui.cwd)}${line}`;
         if (it.invalid) loc.title = `已失效:${it.invalid}`;
 
         const st = document.createElement("span");

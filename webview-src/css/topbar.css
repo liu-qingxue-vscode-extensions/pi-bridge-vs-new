@@ -396,14 +396,14 @@ html { font-size: var(--pi-font-base); }
   font-variant-numeric: tabular-nums;
   text-shadow: 0 1px 3px rgba(0, 0, 0, .65), 0 0 8px rgba(240, 198, 116, .35);
   will-change: transform, opacity;
-  animation: cost-pop-float 720ms cubic-bezier(.18, .72, .28, 1) forwards;
+  animation: cost-pop-float 1500ms cubic-bezier(.18, .72, .28, 1) forwards;
 }
 @keyframes cost-pop-float {
   0% {
     opacity: 0;
     transform: translate(-50%, -50%) rotate(0deg) scale(.82);
   }
-  16% {
+  12% {
     opacity: 1;
     transform: translate(calc(-50% + var(--cost-pop-dx-mid, 0px)), calc(-50% - var(--cost-pop-rise-mid, 2px)))
       rotate(var(--cost-pop-rot-mid, 0deg)) scale(1.14);
