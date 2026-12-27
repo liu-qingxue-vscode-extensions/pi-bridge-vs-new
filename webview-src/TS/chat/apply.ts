@@ -22,7 +22,7 @@ import { appendSegment, endSegment } from "./segments.js";
 import { setHighlightTheme } from "./markdown.js";
 import { markThinkDone } from "./thinking.js";
 // B39:fillToolBubble = 工具气泡的[唯一]填充入口(实时流 / snapshot 都走它)
-import { appendToolArgsRaw, createToolBubble, fillToolBubble, showToolArgsPending, showToolArgsRaw } from "./tool.js";
+import { appendToolArgsRaw, createToolBubble, fillToolBubble, showToolArgsPending, showToolArgsRaw } from "./tool/index.js";
 import { createCompactionBubbleSnapshot, fillCompactionBubble } from "./compact-bubble.js";
 import { createCustomBubble } from "./custom-bubble.js";
 import { createSystemBubble } from "./system-bubble.js";

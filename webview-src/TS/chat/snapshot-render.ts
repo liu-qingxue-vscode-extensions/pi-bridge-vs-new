@@ -19,7 +19,7 @@ import { createBubble } from "./bubbles.js";
 import { appendMarkdown, finishMarkdown } from "./markdown.js";
 import { beginCodeFitBatch, endCodeFitBatch } from "./code-fit.js";
 import { createThinkingBubble } from "./thinking.js";
-import { createToolBubble, fillToolBubble } from "./tool.js";
+import { createToolBubble, fillToolBubble } from "./tool/index.js";
 import { createCompactionBubbleSnapshot } from "./compact-bubble.js";
 import { createCustomBubble } from "./custom-bubble.js";
 import { createSystemBubble } from "./system-bubble.js";

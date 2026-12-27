@@ -74,3 +74,4 @@ scripts/
 ```
 
 ---
+- 工具渲染器：`webview-src/TS/chat/tool/`（core + registry + renderers/{read,write,edit,bash,default}；见 09-tool-renderers.md）
