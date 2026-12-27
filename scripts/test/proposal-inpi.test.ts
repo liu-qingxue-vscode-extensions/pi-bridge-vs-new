@@ -25,6 +25,9 @@ interface ToolResult {
 
 interface RegisteredTool {
     name: string;
+    description?: string;
+    promptSnippet?: string;
+    promptGuidelines?: string[];
     execute: (
         callId: string,
         params: unknown,
@@ -62,6 +65,22 @@ function setup(): {
     registerInPi(pi as never);
     return { tools, entries, handlers, sent };
 }
+
+test("vs_propose 文字描述：明确三类适用场景，且不引导默认使用", () => {
+    const { tools } = setup();
+    const tool = tools.get("vs_propose");
+    assert.ok(tool);
+    const text = [
+        tool.description ?? "",
+        tool.promptSnippet ?? "",
+        ...(tool.promptGuidelines ?? []),
+    ].join("\n");
+    assert.match(text, /用户明确要求/);
+    assert.match(text, /慢而精/);
+    assert.match(text, /学习/);
+    assert.match(text, /不是默认修改方式/);
+    assert.match(text, /不要主动把所有修改都做成提案/);
+});
 
 test("vs_propose 直接注册给模型：成功生成提案条目, 但不带 terminate（不暂停）", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pi-inpi-test-"));

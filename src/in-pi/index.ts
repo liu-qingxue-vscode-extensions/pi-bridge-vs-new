@@ -48,7 +48,12 @@ export default function (pi: ExtensionAPI): void {
         name: PROPOSE_TOOL_NAME,
         label: "VS Propose (needs review)",
         description:
-            "向 VS Code 提交一份代码提案，由用户审核。自动支持修改现有文件和创建新文件：" +
+            "向 VS Code 提交一份代码提案，由用户审核后再写入文件。" +
+            "【何时使用】仅在以下情况主动使用：① 用户明确要求把修改作为提案先审核；" +
+            "② 用户希望与 AI 协作，以慢而精的方式逐步审阅、打磨修改；" +
+            "③ 以用户学习为核心目的之一（用户希望看到 diff 和解释后再决定是否接受）。" +
+            "其他日常修改请直接使用原生 edit/write；提案不是默认修改方式，用户没有表达上述意图时不要主动把所有修改都做成提案。" +
+            "【怎么提交】自动支持修改现有文件和创建新文件：" +
             "file 为相对工作区根目录的路径。" +
             "① 文件已存在 → 修改现有文件，二选一定位方式（不要同时提供）：" +
             "A) oldText：要替换的原文片段，必须与文件内容（含缩进/空行）完全一致，且在整个文件里唯一；" +
@@ -57,18 +62,19 @@ export default function (pi: ExtensionAPI): void {
             "newText 是替换后的整段文本（空串表示删除这些行）。" +
             "② 文件不存在 → 自动视为新建文件：不需要提供 startLine/endLine/oldText，" +
             "newText 必须是新文件的完整内容；宿主会先把文件创建出来供用户审核，" +
-            "用户接受则保留文件，拒绝则删除这个新建文件。" +
+            "用户接受则保留文件，拒绝则删除这个新建文件（仅在上述适用场景下使用）。" +
             "explanation 写给用户看为什么这么改。" +
             "提交成功后会像普通工具一样返回，本轮继续执行、不会暂停；" +
             "只有需要停下来等待用户审核时，才用 vs_pause 包装调用本工具。" +
             "一次只提交一个提案（新提案会替换旧的未处理提案）。" +
             "用户之后在评论里讨论时，正常回答即可，不需要再调用本工具。" +
             "等待用户对提案做出反应，无论是接受还是拒绝，你都会收到明确反馈,没收到=还没处理",
-        promptSnippet: "vs_propose: submit a code change proposal (oldText unique anchor or line range; missing file auto-creates)",
+        promptSnippet: "vs_propose: submit a code proposal for user review ONLY when user asks for review, wants slow/careful collaboration, or learning is a goal; not the default edit path",
         promptGuidelines: [
-            "修改现有文件优先用 oldText 定位（不用记行号）：传要替换的原文片段，注意缩进/空行完全一致且全文件唯一；也可以改用 startLine/endLine 行范围，但两者不能同时给。",
+            "提案不是默认修改方式：仅在用户明确要求审核/提案、希望慢而精地协作审阅、或把学习作为核心目的之一时使用；其他日常修改直接用 edit/write。",
+            "在适用场景下修改现有文件优先用 oldText 定位（不用记行号）：传要替换的原文片段，注意缩进/空行完全一致且全文件唯一；也可以改用 startLine/endLine 行范围，但两者不能同时给。",
             "oldText 找不到或匹配到多处会直接报错，此时补更多上下文使其唯一，不要猜行号。",
-            "要创建新文件时直接调用 vs_propose：传一个不存在的 file 路径和完整 newText，不要传 startLine/endLine/oldText；不要用 write 工具直接创建，新建文件也要走提案审核。",
+            "在适用场景下创建新文件时用 vs_propose：传一个不存在的 file 路径和完整 newText，不要传 startLine/endLine/oldText；不要用 write 工具直接创建；普通场景直接用原生写文件工具。",
             "提交提案后如需立即停下来等待用户审核，用 vs_pause 包装 vs_propose；直接调用 vs_propose 不会暂停，会继续后续步骤。",
         ],
         parameters: Type.Object({

@@ -386,3 +386,30 @@ html { font-size: var(--pi-font-base); }
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* ===== ls 结果：两列目录列表（隐藏灰 / 目录蓝 / 文件默认） ===== */
+.ls-list {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: inherit;
+  line-height: 1.45;
+}
+.ls-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 16px;
+}
+.ls-entry {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ls-entry.ls-tone-dir { color: var(--vscode-charts-blue, #3794ff); }
+.ls-entry.ls-tone-hidden { color: var(--vscode-descriptionForeground); }
+.ls-note {
+  margin-top: 6px;
+  color: var(--vscode-descriptionForeground);
+  white-space: pre-wrap;
+  word-break: break-word;
+}

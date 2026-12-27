@@ -5,7 +5,7 @@
 > 功能清单: `docs/PORTING.md`；架构: `docs/ARCHITECTURE.md`
 > 当前提交: `0b531b2 0.0.50`（前端收尾规则单测；前端框架 7 波重构完成）
 > 前序提交: `9f64dcd 0.0.49`（前端协议类型收紧 + 状态契约）、`5a064d1 0.0.48`（Markdown 拆分）、`2873e39 0.0.47`（自由按钮容器拆分）、`70e5667 0.0.46`（输入区拆分）、`f4536b4 0.0.45`（通知面板拆分）、`649b83a 0.0.44`（前端协议层拆分）、`fc5dd68 0.0.43`
-> 工作区：仅本次记忆文档（`HANDOFF.md` + `docs/handoff/`）更新未提交；256 项测试（255 通过，1 项本地模型不可达跳过）；**每次改动完成后都要 `npm run pack`**（0.0.41 起）；pack 后需完全退出 codium 重开
+> 工作区：有未提交改动（ls 两列渲染 + 提案工具适用场景文案）；264 项测试全通过；**每次改动完成后都要 `npm run pack`**（0.0.41 起）；pack 后需完全退出 codium 重开
 > **压缩前先读：`docs/handoff/00-memory.md`（重点记忆快照）**
 > 用户编辑器是 **codium**；装完必须**完全退出重开**，不能只 reload
 > 另一独立审核扩展: `/home/liuqingxue/Projects/pi-audit`；外部插件: `/home/liuqingxue/Projects/pi-tool-detail`（`tool_detail_get`）
@@ -47,5 +47,6 @@
 - [14-markdown-split.md](handoff/14-markdown-split.md)：Markdown 拆分（第五阶段）
 - [15-frontend-types-state.md](handoff/15-frontend-types-state.md)：前端协议类型收紧与状态契约（第六阶段）
 - [16-frontend-rules-finish.md](handoff/16-frontend-rules-finish.md)：前端收尾规则单测（第七阶段）
+- [17-ls-renderer.md](handoff/17-ls-renderer.md)：ls 两列渲染器与折叠行上报
 
 > 每卷保持短小；新增实现细节请写进对应分卷，不要把所有内容再堆回本入口。
