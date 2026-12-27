@@ -5,7 +5,7 @@
 > 功能清单: `docs/PORTING.md`；架构: `docs/ARCHITECTURE.md`
 > 当前提交: `fc5dd68 0.0.43`（提案按会话 JSONL 持久化恢复 + oldText 定位 + 视图/请求按钮 + 旧设置清理）
 > 前序提交: `eaef64e 0.0.42`（提案自动支持创建新文件）、`f5b42f7 0.0.41`（评论线程按钮移到标题栏 + 剧本讲解取消 20em 限高）、`85ce58e 0.0.40`（编辑器右键注入）、`238f333 0.0.39`
-> 工作区：有未提交改动（grep 渲染器 + vs_pause 透渲染 + grep 在文件中查找）；215 项测试（214 通过，1 项本地模型不可达跳过）；**每次改动完成后都要 `npm run pack`**（0.0.41 起）；pack 后需完全退出 codium 重开
+> 工作区：有未提交改动（前端协议层拆分 + 规则单测）；221 项测试（220 通过，1 项本地模型不可达跳过）；**每次改动完成后都要 `npm run pack`**（0.0.41 起）；pack 后需完全退出 codium 重开
 > 用户编辑器是 **codium**；装完必须**完全退出重开**，不能只 reload
 > 另一独立审核扩展: `/home/liuqingxue/Projects/pi-audit`；外部插件: `/home/liuqingxue/Projects/pi-tool-detail`（`tool_detail_get`）
 
@@ -38,5 +38,6 @@
 - [07-topbar-cost-pop.md](handoff/07-topbar-cost-pop.md)：顶部总花费增量飘点
 - [08-display-optimizer.md](handoff/08-display-optimizer.md)：前端路径/read 范围展示优化器
 - [09-tool-renderers.md](handoff/09-tool-renderers.md)：工具渲染器注册表框架
+- [10-frontend-protocol.md](handoff/10-frontend-protocol.md)：前端协议层拆分（第一阶段）
 
 > 每卷保持短小；新增实现细节请写进对应分卷，不要把所有内容再堆回本入口。

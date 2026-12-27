@@ -75,3 +75,4 @@ scripts/
 
 ---
 - 工具渲染器：`webview-src/TS/chat/tool/`（core + registry + renderers/{read,write,edit,bash,default}；见 09-tool-renderers.md）
+- 前端协议层：`webview-src/TS/chat/protocol/`（薄 apply 入口 + 领域 handler + 纯 rules + 单测；见 10-frontend-protocol.md）
