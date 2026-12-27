@@ -79,3 +79,4 @@ scripts/
 - 通知面板：`webview-src/TS/chat/noticeboard/`（items / panel / gestures / rules + 入口 noticeboard.ts；见 11-noticeboard-split.md）
 - 输入区：`webview-src/TS/chat/input/`（height / styles / gate / cwd / send / clipboard / rules + 入口 input.ts；见 12-input-split.md）
 - 自由按钮容器：`webview-src/TS/chat/cmdrail/`（rules / drag / render + 入口 cmdrail.ts；见 13-cmdrail-split.md）
+- Markdown：`webview-src/TS/chat/markdown/`（rules / stream / highlight / mermaid / events + 入口 markdown.ts；见 14-markdown-split.md）
