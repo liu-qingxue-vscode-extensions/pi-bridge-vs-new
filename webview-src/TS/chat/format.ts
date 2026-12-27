@@ -22,6 +22,13 @@ export function fmtCost(c: unknown): string {
     return v.toFixed(2);
 }
 
+/** 花费增量飘点文案：只对正的、达到最小展示精度（6 位小数）的增量返回 `+¥...` */
+export function fmtCostDelta(delta: unknown): string | null {
+    const v = Number(delta) || 0;
+    if (!(v > 0) || v < 0.0000005) return null;
+    return "+¥" + fmtCost(v);
+}
+
 /**
  * 路径太长 → 保留[尾部](前面的目录省略 像终端那样)
  * 不用 CSS 的 direction:rtl - 那会让路径里的 / 显示位置错乱

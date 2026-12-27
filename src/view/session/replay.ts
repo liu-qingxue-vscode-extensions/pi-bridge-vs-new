@@ -49,7 +49,7 @@ export class SessionReplay {
             const data = readSessionFile(sessionPath, { raw: this.deps.fullHistory() });
             messages = data.messages;
             this.deps.status.showSessionLive(data.live, sessionPath);
-            this.deps.postChat("sessionUsage", data.usage);
+            this.deps.postChat("sessionUsage", { usage: data.usage, live: false });
             this.rememberFullRead(sessionPath, data.live.name, messages);
             log.info(`重放历史(读文件): ${messages.length} 条 [${compactHome(sessionPath)}]`);
         }
@@ -68,7 +68,7 @@ export class SessionReplay {
                 const data = readSessionFile(file, { raw: this.deps.fullHistory() });
                 messages = data.messages;
                 this.deps.status.showSessionLive(data.live, file);
-                this.deps.postChat("sessionUsage", data.usage);
+                this.deps.postChat("sessionUsage", { usage: data.usage, live: false });
                 this.rememberFullRead(file, data.live.name, messages);
                 this.deps.store.setRenderedFile(file);
                 log.info(`重放历史(读文件): ${messages.length} 条 [${compactHome(file)}]`);
@@ -90,7 +90,7 @@ export class SessionReplay {
         const shown = cachePath ?? this.deps.store.getRenderedFile() ?? this.deps.pi.getStateSnapshot()?.sessionFile ?? null;
         if (!messages || messages.length === 0) {
             log.debug("会话没有历史消息");
-            this.deps.postChat("sessionUsage", emptySessionUsage());
+            this.deps.postChat("sessionUsage", { usage: emptySessionUsage(), live: false });
             this.deps.onSessionDisplayed?.(shown);
             return;
         }

@@ -18,7 +18,8 @@ import {
 } from "./dom.js";
 import { ui } from "./state.js";
 import { fmtCost, fmtNum } from "./format.js";
-import { Usage, SessionUsage, PiStateFacts } from "../back-type.js";
+import { Usage, SessionUsage, SessionUsageUpdate, PiStateFacts } from "../back-type.js";
+import { popCostDelta } from "./cost-pop.js";
 import { derivePiStateBadges } from "../../../src/bridge/pi-state.js";
 
 /** 最近一次的 usage / model(分母表更新后要重画电池) */
@@ -26,6 +27,8 @@ let lastUsage: Usage | null = null;
 let lastModel: string | null = null;
 /** 本会话累计用量（顶部费用 / out / cache 用累计，电池仍用最近一次上下文） */
 let sessionUsage: SessionUsage | null = null;
+/** 上次累计花费（仅 live 增量飘点用；重放/切换时重置基线不飘） */
+let lastCost: number | null = null;
 
 /** 更新最近一次回答的 usage（电池分子 + 模型） */
 export function updateStatusBar(usage: Usage, model?: string | null): void {
@@ -35,7 +38,8 @@ export function updateStatusBar(usage: Usage, model?: string | null): void {
 }
 
 /** 本会话累计用量（含压缩 / 工具 / usage 条目） */
-export function updateSessionUsage(usage: SessionUsage): void {
+export function updateSessionUsage(update: SessionUsageUpdate): void {
+    const { usage, live } = update;
     sessionUsage = usage;
     // 空会话（新建/清空）→ 同时清掉最近一次回答，电池回到未知状态
     if (
@@ -49,6 +53,11 @@ export function updateSessionUsage(usage: SessionUsage): void {
         lastUsage = null;
         lastModel = null;
     }
+    // 只有运行中真实新增才飘点；重放/切会话/重建只更新基线
+    if (live && lastCost !== null && usage.cost > lastCost) {
+        popCostDelta(usage.cost - lastCost);
+    }
+    lastCost = usage.cost;
     renderStatusBar();
 }
 

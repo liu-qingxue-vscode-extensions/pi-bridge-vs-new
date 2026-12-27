@@ -18,6 +18,12 @@ export interface SessionUsage {
     cost: number;
 }
 
+/** 会话累计用量推送：live=true 表示运行中新增（费用飘点用），false=重放/切换/重建基线 */
+export interface SessionUsageUpdate {
+    usage: SessionUsage;
+    live: boolean;
+}
+
 /**
  * token 用量(来自 message_end / turn_end 的 message.usage)
  * 实测字段:input / output / cacheRead / cacheWrite / reasoning / totalTokens / cost

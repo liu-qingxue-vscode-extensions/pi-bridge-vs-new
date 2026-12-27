@@ -376,3 +376,41 @@ html { font-size: var(--pi-font-base); }
 
 /* 重载按钮(搬上来后仍保持圆形图标 )*/
 #app-toolbar #btn-reload:active svg { animation: spin .6s linear; }
+
+/* ===== 顶部总花费增量飘点（伤害数字风格，+¥） ===== */
+#cost-pop-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  overflow: visible;
+}
+.cost-pop {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  color: var(--vscode-charts-yellow, #f0c674);
+  font-size: 0.923rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .65), 0 0 8px rgba(240, 198, 116, .35);
+  will-change: transform, opacity;
+  animation: cost-pop-float 720ms cubic-bezier(.18, .72, .28, 1) forwards;
+}
+@keyframes cost-pop-float {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(0deg) scale(.82);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--cost-pop-dx-mid, 0px)), calc(-50% - var(--cost-pop-rise-mid, 2px)))
+      rotate(var(--cost-pop-rot-mid, 0deg)) scale(1.14);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--cost-pop-dx-end, 0px)), calc(-50% - var(--cost-pop-rise-end, 16px)))
+      rotate(var(--cost-pop-rot-end, 0deg)) scale(.96);
+  }
+}

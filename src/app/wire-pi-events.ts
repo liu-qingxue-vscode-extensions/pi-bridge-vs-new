@@ -190,7 +190,7 @@ export function wirePiEvents(deps: PiEventWiringDeps): void {
                 (event.entry.type === "compaction" ||
                     event.entry.type === "branch_summary" ||
                     event.entry.type === "usage"));
-        if (usageChanged) void sessions.refreshUsage();
+        if (usageChanged) void sessions.refreshUsage(true);
         if (event.type === "queue_update") {
             chatHost.onQueueUpdate(event.steering, event.followUp);
         }

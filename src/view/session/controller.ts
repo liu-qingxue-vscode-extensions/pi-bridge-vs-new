@@ -294,12 +294,12 @@ export class SessionController implements vscode.Disposable {
         this.deps.pi.setBootSession(null);
         // 空会话 = 不再绑定某个预览会话; pi 没启动时显示默认模型(新会话的默认)
         this.deps.status.clearDisplayedSession();
-        this.deps.postChat("sessionUsage", emptySessionUsage());
+        this.deps.postChat("sessionUsage", { usage: emptySessionUsage(), live: false });
         if (!this.deps.pi.isStarted()) this.deps.status.pushDefaults();
     }
 
     /** 推送/刷新顶部状态行的本会话累计用量（pi 活着问 get_session_stats，否则读当前会话文件） */
-    async refreshUsage(): Promise<void> {
+    async refreshUsage(live = false): Promise<void> {
         const seq = ++this.usageSeq;
         const displayed = this.store.getRenderedFile();
         const piFile = this.deps.pi.getStateSnapshot()?.sessionFile ?? null;
@@ -311,12 +311,15 @@ export class SessionController implements vscode.Disposable {
                 if (r.success && r.command === "get_session_stats") {
                     const d = r.data;
                     this.deps.postChat("sessionUsage", {
-                        input: d.tokens.input,
-                        output: d.tokens.output,
-                        cacheRead: d.tokens.cacheRead,
-                        cacheWrite: d.tokens.cacheWrite,
-                        totalTokens: d.tokens.total,
-                        cost: d.cost,
+                        usage: {
+                            input: d.tokens.input,
+                            output: d.tokens.output,
+                            cacheRead: d.tokens.cacheRead,
+                            cacheWrite: d.tokens.cacheWrite,
+                            totalTokens: d.tokens.total,
+                            cost: d.cost,
+                        },
+                        live,
                     });
                     return;
                 }
@@ -327,10 +330,10 @@ export class SessionController implements vscode.Disposable {
         if (displayed && fs.existsSync(displayed)) {
             const data = readSessionFile(displayed);
             if (seq !== this.usageSeq) return;
-            this.deps.postChat("sessionUsage", data.usage);
+            this.deps.postChat("sessionUsage", { usage: data.usage, live });
             return;
         }
-        if (seq === this.usageSeq) this.deps.postChat("sessionUsage", emptySessionUsage());
+        if (seq === this.usageSeq) this.deps.postChat("sessionUsage", { usage: emptySessionUsage(), live });
     }
 
     /** 切换/新建会话后面板自动关(配置 pi-bridge.sessions.closeAfterAction) */
