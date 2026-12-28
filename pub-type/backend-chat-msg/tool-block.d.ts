@@ -85,8 +85,8 @@ export type ToolData =
         "args" | "resultParts" | "resultIsError" |
         "details" | "partialParts" | "executing"
     > &
-    /** bash 的命令主体(宿主用 bash-parser 解析后推来 不在共享字段里)*/
-    { commands?: string[]; };
+    /** bash 的命令主体与逐句展示行(宿主用 bash-parser 解析后推来 不在共享字段里)*/
+    { commands?: string[]; commandLines?: string[]; };
 
 
 /**

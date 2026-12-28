@@ -196,6 +196,28 @@ export async function highlightShellInto(el: HTMLElement, code: string): Promise
     }
 }
 
+/** 高亮整段代码并按行返回 innerHTML（每个 `.line` 对应源码一行；用于逐行折叠的嵌入代码块） */
+export async function highlightLines(
+    code: string,
+    lang: string,
+): Promise<{ lines: string[]; color: string | null } | null> {
+    if (!code.trim()) return { lines: [], color: null };
+    const hl = await getHighlighter();
+    if (!hl || !hl.getLoadedLanguages().includes(lang)) return null;
+    try {
+        const html = hl.codeToHtml(code, { lang, theme: themeName() });
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const lineEls = [...doc.querySelectorAll("code > .line")];
+        if (!lineEls.length) return null;
+        return {
+            lines: lineEls.map((el) => el.innerHTML),
+            color: doc.querySelector("pre")?.style.color ?? null,
+        };
+    } catch {
+        return null;
+    }
+}
+
 /** 高亮一个已经存在的代码块(把 <code> 的 innerHTML 换掉)*/
 export async function highlightBlock(block: HTMLElement): Promise<void> {
     const codeEl = block.querySelector("code");

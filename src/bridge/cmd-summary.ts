@@ -26,7 +26,7 @@ const log = createVSLogger("bridge/cmd-summary")
 //   (下面这个 declare 只在类型层 运行时用的是真 require )
 declare const require: (id: string) => unknown;
 /** bash-parser:解析成 AST(异步)*/
-const parseBash = require("bash-parser") as (src: string) => Promise<unknown>;
+const parseBash = require("bash-parser") as (src: string, options?: { insertLOC?: boolean }) => Promise<unknown>;
 
 /** 只是前缀 真正干活的是它后面那个词 */
 const PREFIX = new Set([
@@ -84,8 +84,102 @@ function walk(node: unknown, out: string[]): void {
     }
 }
 
+interface LocPoint {
+    char?: unknown;
+}
+interface LocRange {
+    start?: LocPoint;
+    end?: LocPoint;
+}
+interface BashNode extends Node {
+    loc?: LocRange;
+    op?: unknown;
+    left?: unknown;
+    right?: unknown;
+    commands?: unknown;
+}
+
+/** bash-parser 的 loc.end.char 是包含式末尾；转成 slice 用的 exclusive end */
+function nodeRange(node: unknown): { start: number; end: number } | null {
+    if (!node || typeof node !== "object") return null;
+    const loc = (node as BashNode).loc;
+    const start = loc?.start?.char;
+    const end = loc?.end?.char;
+    if (typeof start !== "number" || typeof end !== "number") return null;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start) return null;
+    return { start, end: end + 1 };
+}
+
+function rawCommandLines(cmd: string): string[] {
+    const normalized = cmd.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+    return normalized ? normalized.split("\n") : [];
+}
+
+function collectNodeLines(src: string, node: unknown): string[] {
+    if (!node || typeof node !== "object") return [];
+    const n = node as BashNode;
+    if (n.type === "LogicalExpression" && n.left !== undefined && n.right !== undefined) {
+        const left = collectNodeLines(src, n.left);
+        const right = collectNodeLines(src, n.right);
+        if (left.length && right.length) {
+            const op = n.op === "or" ? "||" : n.op === "and" ? "&&" : "&&";
+            left[left.length - 1] = `${left[left.length - 1]} ${op}`;
+            return [...left, ...right];
+        }
+    }
+    if (n.type === "Pipeline" && Array.isArray(n.commands)) {
+        // 管道是一整条数据流：串在同一行，不拆句
+        const parts: string[] = [];
+        for (const child of n.commands) {
+            const lines = collectNodeLines(src, child);
+            if (lines.length) parts.push(lines.join(" "));
+        }
+        return parts.length ? [parts.join(" | ")] : [];
+    }
+    const range = nodeRange(n);
+    if (!range) return [];
+    const raw = src.slice(range.start, range.end).trim();
+    if (!raw) return [];
+    return raw
+        .replace(/\r\n?/g, "\n")
+        .split("\n")
+        .map((line) => line.trimEnd())
+        .filter((line) => line.trim().length > 0);
+}
+
+/** 用 AST 的 char loc 把命令切成逐句展示行（复合语句/异常语法保留原样） */
+function splitAstLines(src: string, ast: unknown): string[] {
+    if (!ast || typeof ast !== "object") return [];
+    const script = ast as BashNode;
+    const nodes = Array.isArray(script.commands) ? script.commands : [];
+    if (!nodes.length) return [];
+    const out: string[] = [];
+    let prevEnd: number | null = null;
+    for (const node of nodes) {
+        const lines = collectNodeLines(src, node);
+        if (!lines.length) continue;
+        const range = nodeRange(node);
+        if (prevEnd !== null && range && out.length) {
+            const gap = src.slice(prevEnd, range.start).trim();
+            if (gap.includes(";")) {
+                // 保留分号原意，只做换行展示（不删符号、不额外加空行）
+                out[out.length - 1] += ";";
+            } else if (gap.endsWith("&")) {
+                out[out.length - 1] += " &";
+            }
+        }
+        out.push(...lines);
+        if (range) prevEnd = range.end;
+    }
+    return out;
+}
+
 /** 解析结果缓存(同一命令反复重算没意义; 重放/重建时会重复问) */
-const cache = new Map<string, string[]>();
+interface CommandParseResult {
+    commands: string[];
+    commandLines: string[];
+}
+const cache = new Map<string, CommandParseResult>();
 const MAX_CACHE = 500;
 
 /** 去掉 heredoc 正文(避免 python 脚本里的代码被当成 shell 命令) */
@@ -129,26 +223,44 @@ function fallbackNames(cmd: string): string[] {
     return [...new Set(out)];
 }
 
-/** 提取主体命令(去重保序 失败兜底粗提 不抛)*/
-export async function extractCommands(cmd: string): Promise<string[]> {
+async function parseCommand(cmd: string): Promise<CommandParseResult> {
     const hit = cache.get(cmd);
     if (hit) return hit;
-    let result: string[];
-    // 先剥掉 heredoc 正文再解析(正文会被 bash-parser 当成命令词, 且常导致语法错)
-    const cleaned = stripHeredocBodies(cmd);
-    try {
-        const ast = await parseBash(cleaned);
-        const out: string[] = [];
-        walk(ast, out);
-        result = [...new Set(out.filter(Boolean))];
-    } catch (err) {
-        // heredoc / 复杂语法解析失败是常态 → 不刷 warning, 走兜底
-        log.debug(`命令解析失败, 走兜底: ${err instanceof Error ? err.message : String(err)}`);
-        result = fallbackNames(cmd);
+    let result: CommandParseResult;
+    const stripped = stripHeredocBodies(cmd);
+    if (stripped !== cmd) {
+        // heredoc 正文不能被当成 shell 命令；命令摘要走去正文兜底，展示行保留原始换行
+        result = { commands: fallbackNames(cmd), commandLines: rawCommandLines(cmd) };
+    } else {
+        try {
+            const ast = await parseBash(cmd, { insertLOC: true });
+            const out: string[] = [];
+            walk(ast, out);
+            const commands = [...new Set(out.filter(Boolean))];
+            const split = splitAstLines(cmd, ast);
+            result = {
+                commands,
+                commandLines: split.length ? split : rawCommandLines(cmd),
+            };
+        } catch (err) {
+            // 复杂语法解析失败是常态 → 不刷 warning, 走兜底
+            log.debug(`命令解析失败, 走兜底: ${err instanceof Error ? err.message : String(err)}`);
+            result = { commands: fallbackNames(cmd), commandLines: rawCommandLines(cmd) };
+        }
     }
     if (cache.size >= MAX_CACHE) cache.clear();
     cache.set(cmd, result);
     return result;
+}
+
+/** 提取主体命令(去重保序 失败兜底粗提 不抛)*/
+export async function extractCommands(cmd: string): Promise<string[]> {
+    return (await parseCommand(cmd)).commands;
+}
+
+/** 提取逐句展示行（AST loc 切片；失败时退回原始换行切分） */
+export async function extractCommandLines(cmd: string): Promise<string[]> {
+    return (await parseCommand(cmd)).commandLines;
 }
 
 /** 一条 bash 调用的摘要原料 */
@@ -189,10 +301,16 @@ export function bashCallsOfBubbles(bubbles: { blocks: SnapBlock[] }[]): BashCall
 /** 批量解析并推 cmdSummary 给聊天页(宿主侧推, 前端只收字符串数组) */
 export async function pushCmdSummaries(
     calls: BashCall[],
-    post: (kind: "cmdSummary", payload: { callId: string; commands: string[] }) => void,
+    post: (kind: "cmdSummary", payload: { callId: string; commands: string[]; commandLines?: string[] }) => void,
 ): Promise<void> {
     for (const c of calls) {
-        const commands = await extractCommands(c.command);
-        if (commands.length) post("cmdSummary", { callId: c.callId, commands });
+        const info = await parseCommand(c.command);
+        if (info.commands.length || info.commandLines.length) {
+            post("cmdSummary", {
+                callId: c.callId,
+                commands: info.commands,
+                commandLines: info.commandLines,
+            });
+        }
     }
 }

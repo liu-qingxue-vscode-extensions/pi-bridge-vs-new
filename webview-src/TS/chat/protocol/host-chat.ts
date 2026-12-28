@@ -50,10 +50,16 @@ export function handleChatHost(msg: BackendMessage): boolean {
         case "cmdSummary": {
             const id = msg.payload.callId;
             const cmd = msg.payload.commands;
-            if (cacheCmdSummary(id, cmd)) {
+            const commandLines = msg.payload.commandLines;
+            if (cacheCmdSummary(id, cmd, commandLines)) {
                 // B39:气泡在就填;不在也没关系(下次建/重画气泡时会从常驻表补)
                 const b = findTool(id);
-                if (b) fillToolBubble(b, { commands: cmd });
+                if (b) {
+                    fillToolBubble(b, {
+                        commands: cmd,
+                        ...(commandLines ? { commandLines } : {}),
+                    });
+                }
             }
             return true;
         }

@@ -1,7 +1,7 @@
 /**
  * result-render - 通用结果区（文本 / 图片 / 未知 part / bash 输出行）
  */
-import { appendAnsiLines, hasAnsi, splitAnsiLines, stripAnsi } from "../ansi.js";
+import { appendAnsiLines, hasAnsi, splitAnsiLines, splitAnsiSegmentLines, stripAnsi } from "../ansi.js";
 import { wrapToolOutputAnsi, wrapToolOutputLine } from "../term-lines.js";
 import { planFold } from "../tool-fold.js";
 import { scrollToBottom } from "../bubbles.js";
@@ -25,10 +25,10 @@ export function buildTextPart(text: string, tool: string): HTMLElement {
     // 去掉[末尾那一个换行]- 否则 split 会多出一个空元素
     //   ⇒ 尾 3 行实际只显示 2 行(用户实测报的)
     const norm = plain.replace(/\n$/, "");
-    // 单行过长时切段加 ... 换行（不改变源行数，折叠仍按源行数算）
-    const lines = norm.split("\n").map((line) => wrapToolOutputLine(line));
+    // 单行过长时切段加 ... 换行；切出来的视觉行也各自算一行/折叠单位
+    const lines = norm.split("\n").flatMap((line) => wrapToolOutputLine(line).split("\n"));
     const ansiLines = styled
-        ? splitAnsiLines(text.replace(/\n$/, "")).map((line) => wrapToolOutputAnsi(line))
+        ? splitAnsiLines(text.replace(/\n$/, "")).flatMap((line) => splitAnsiSegmentLines(wrapToolOutputAnsi(line)))
         : null;
     const plan = planFold(tool, lines.length, true, tool === "bash");
 
@@ -93,18 +93,22 @@ function buildBashOutput(text: string): HTMLElement {
 
     if (hasAnsi(text)) {
         for (const line of splitAnsiLines(norm)) {
-            const row = document.createElement("div");
-            row.className = "term-out-line";
-            appendAnsiLines(row, [wrapToolOutputAnsi(line)]);
-            box.appendChild(row);
+            for (const piece of splitAnsiSegmentLines(wrapToolOutputAnsi(line))) {
+                const row = document.createElement("div");
+                row.className = "term-out-line";
+                appendAnsiLines(row, [piece]);
+                box.appendChild(row);
+            }
         }
         return box;
     }
     for (const line of norm.split("\n")) {
-        const row = document.createElement("div");
-        row.className = "term-out-line";
-        row.textContent = wrapToolOutputLine(line);
-        box.appendChild(row);
+        for (const piece of wrapToolOutputLine(line).split("\n")) {
+            const row = document.createElement("div");
+            row.className = "term-out-line";
+            row.textContent = piece;
+            box.appendChild(row);
+        }
     }
     return box;
 }

@@ -18,7 +18,7 @@ import {
     liveToolResult,
     liveToolStart,
 } from "../../live-estimates.js";
-import { cmdCache, findTool } from "../state.js";
+import { cmdSummaryFor, findTool } from "../state.js";
 import { createLogger } from "../../../log.js";
 import type { ChatPatch } from "../../../back-type.js";
 
@@ -33,7 +33,7 @@ export function handleToolPatch(patch: ChatPatch): boolean {
             //   常驻表:气泡会因配置变化[重画]摘要必须能补回来
             fillToolBubble(b, {
                 executing: true,
-                commands: cmdCache.get(patch.callId),
+                ...cmdSummaryFor(patch.callId),
             });
             showToolArgsPending(b, patch.name);
             liveToolStart(b.parentElement, patch.callId, patch.name);
@@ -82,7 +82,7 @@ export function handleToolPatch(patch: ChatPatch): boolean {
                 fillToolBubble(bubble, {
                     ...patch.args,
                     executing: false,
-                    commands: cmdCache.get(patch.callId),
+                    ...cmdSummaryFor(patch.callId),
                 });
             }
             return true;
@@ -93,7 +93,7 @@ export function handleToolPatch(patch: ChatPatch): boolean {
             if (bubble) {
                 fillToolBubble(bubble, {
                     executing: true,
-                    commands: cmdCache.get(patch.callId),
+                    ...cmdSummaryFor(patch.callId),
                 });
             }
             return true;
@@ -106,7 +106,7 @@ export function handleToolPatch(patch: ChatPatch): boolean {
                 fillToolBubble(bubble, {
                     ...patch.args,
                     executing: true,
-                    commands: cmdCache.get(patch.callId),
+                    ...cmdSummaryFor(patch.callId),
                 });
             }
             return true;
@@ -119,7 +119,7 @@ export function handleToolPatch(patch: ChatPatch): boolean {
                 fillToolBubble(bubble, {
                     ...patch.args,
                     executing: false,
-                    commands: cmdCache.get(patch.callId),
+                    ...cmdSummaryFor(patch.callId),
                 });
             }
             return true;

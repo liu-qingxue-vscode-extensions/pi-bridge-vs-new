@@ -6,8 +6,8 @@
  */
 import type { AnsiSegment } from "./ansi.js";
 
-/** 单行最大字符数（包含末尾的 ...）；阈值放宽一些，正常输出不会被切 */
-export const MAX_TOOL_OUTPUT_LINE_CHARS = 400;
+/** 前端显示用的单行上限（含末尾 ...；只影响显示，不改变工具真实输出） */
+export const MAX_TOOL_OUTPUT_LINE_CHARS = 120;
 
 export function commandLines(cmd: string): string[] {
     return cmd.replace(/\r\n/g, "\n").replace(/\n+$/, "").split("\n");

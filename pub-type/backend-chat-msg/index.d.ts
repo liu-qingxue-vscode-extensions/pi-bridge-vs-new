@@ -58,7 +58,7 @@ export type ChatMessage =
     /** 本会话累计用量（顶部状态行：累计费用 / 累计输出 / 累计缓存命中率） */
     | { kind: "sessionUsage"; payload: SessionUsageUpdate }
     | { kind: "promptGate"; payload: { allowed?: boolean; reason?: string } }
-    | { kind: "cmdSummary"; payload: { callId: string; commands: string[] } }
+    | { kind: "cmdSummary"; payload: { callId: string; commands: string[]; commandLines?: string[] } }
     | { kind: "cwd"; payload: { path?: string; short?: string } }
     /** 当前 VS Code 工作区根目录（前端判断 grep 等范围是否在工作区内） */
     | { kind: "workspaceRoots"; payload: string[] }

@@ -15,6 +15,7 @@
  */
 import { messagesEl } from "./dom.js";
 import { ui } from "./state.js";
+import { cmdLinesCache } from "./protocol/state.js";
 import { createBubble } from "./bubbles.js";
 import { appendMarkdown, finishMarkdown } from "./markdown.js";
 import { beginCodeFitBatch, endCodeFitBatch } from "./code-fit.js";
@@ -113,6 +114,7 @@ function renderRange(
                 fillToolBubble(last, {
                     ...blk,
                     commands: cmdCache.get(blk.toolCallId || ""),
+                    commandLines: cmdLinesCache.get(blk.toolCallId || ""),
                 });
                 setWrapEstimate(last.parentElement, "tool", blockEstimate);
             } else if (blk.type === "custom") {

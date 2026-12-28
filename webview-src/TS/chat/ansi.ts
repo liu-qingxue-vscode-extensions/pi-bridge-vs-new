@@ -222,6 +222,19 @@ export function appendAnsiInline(parent: HTMLElement, input: string): void {
     for (const seg of parseAnsi(input)) parent.appendChild(segNode(seg));
 }
 
+/** 把已解析的样式片段按 \n 拆成多行（保留各片段样式，用于长行切段后再按折叠单元上报） */
+export function splitAnsiSegmentLines(segments: AnsiSegment[]): AnsiSegment[][] {
+    const lines: AnsiSegment[][] = [[]];
+    for (const seg of segments) {
+        const parts = seg.text.split("\n");
+        for (let k = 0; k < parts.length; k++) {
+            if (k > 0) lines.push([]);
+            if (parts[k]) lines[lines.length - 1].push({ text: parts[k], style: seg.style });
+        }
+    }
+    return lines;
+}
+
 /** 把若干[行]追加进 parent(行间用 \n 连接) */
 export function appendAnsiLines(parent: HTMLElement, lines: AnsiSegment[][]): void {
     lines.forEach((line, li) => {

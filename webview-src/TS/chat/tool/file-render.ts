@@ -9,7 +9,7 @@ import { effectiveTool, ensureResultHost, refold } from "./dom-helpers.js";
 import { buildTextPart } from "./result-render.js";
 
 /** 建一个 code-block(行号从 startLine 开始编 尾部片段要接真实行号)*/
-function makeCodeBlock(text: string, lang: string, startLine: number): HTMLElement {
+export function makeCodeBlock(text: string, lang: string, startLine: number): HTMLElement {
     const block = document.createElement("div");
     block.className = "code-block with-ln";
     if (startLine !== 1) block.style.setProperty("--ln-start", String(startLine - 1));

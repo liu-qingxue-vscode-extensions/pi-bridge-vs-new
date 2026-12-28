@@ -7,7 +7,7 @@
 - 仓库：`/home/liuqingxue/Projects/pi-bridge-vs-new`
 - 最新提交：`0b531b2 0.0.50: 前端收尾规则单测`
 - 工作区：干净
-- 测试：273 项全通过
+- 测试：278 项全通过
 - 编辑器：**codium**；`npm run pack` 后必须**完全退出重开**，只 reload 不生效
 - 提交约定：用户自己 commit；我给提交词，**提交词必须以版本号开头**（`0.0.50:`），高频小步提交
 - 每轮改动流程：`npm run compile` → `npm test` → `npm run pack`
@@ -85,3 +85,8 @@
 - 后续若加新工具渲染：写 `tool/renderers/<tool>.ts` + 在 `renderers/index.ts` 注册，并上报 `.fold-unit` 等折叠单元
 - 后续若改前端：优先保持 `protocol/` 薄入口 + 领域 handler + `rules.ts` 纯规则测试结构
 - 长期方向仍见 `06-config-test-todo.md`（阅读保护、模式/路径权限扩展化等未动）
+
+## 教训 / 显示约束
+
+- **命令输出必须设限**：我（助手）执行命令时禁止一次打印海量内容；先 head/tail/grep/Python 切片或只输出摘要，避免灌爆上下文和前端。
+- 前端工具输出单行上限 `MAX_TOOL_OUTPUT_LINE_CHARS = 120`（只影响显示）；长行切出的视觉行逐个作为 `.term-out-line`/文本行折叠单位上报。

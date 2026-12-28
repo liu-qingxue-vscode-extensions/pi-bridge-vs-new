@@ -14,3 +14,7 @@
   - `shouldCloseOnOutsideClick`：面板内/工具栏/顶栏/锁定都不收起
   - `passedDragThreshold`：28px 阈值
 - 外部调用方（protocol/replay、host-config、host-chat）仍从 `./noticeboard.js` 导入，行为保持不变；测试 228 项（227 通过，1 项本地模型不可达跳过）。
+
+## 新通知自动滚到底（0.0.55 起）
+
+- `noticeboard/panel.ts`：新通知到达且自动展开时、面板已展开时、以及高度过渡结束（`transitionend`）后，通知列表都滚到 `scrollHeight`（仅当前标签为 `notices` 时）；`.noticeList` 的 rAF 兜底确保布局生效。

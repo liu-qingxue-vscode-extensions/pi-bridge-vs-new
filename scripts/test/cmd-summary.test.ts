@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import {
     bashCallsOfBubbles,
     bashCallsOfMessages,
+    extractCommandLines,
     extractCommands,
     pushCmdSummaries,
 } from "../../src/bridge/cmd-summary.js";
@@ -72,6 +73,27 @@ test("pushCmdSummaries: 逐条解析并推 cmdSummary", async () => {
         (kind, payload) => posted.push({ kind, payload }),
     );
     assert.deepEqual(posted, [
-        { kind: "cmdSummary", payload: { callId: "c1", commands: ["ls", "grep"] } },
+        {
+            kind: "cmdSummary",
+            payload: {
+                callId: "c1",
+                commands: ["ls", "grep"],
+                commandLines: ["ls | grep foo"],
+            },
+        },
     ]);
+});
+
+test("extractCommandLines: 用 AST 把命令切成逐句展示行（&&/||/管道/分号）", async () => {
+    assert.deepEqual(await extractCommandLines("echo a && echo b || echo c"), [
+        "echo a &&",
+        "echo b ||",
+        "echo c",
+    ]);
+    assert.deepEqual(await extractCommandLines("ls | grep foo; pwd"), [
+        "ls | grep foo;",
+        "pwd",
+    ]);
+    const py = "python3 - <<'EOF'\nprint(1)\nEOF";
+    assert.deepEqual(await extractCommandLines(py), ["python3 - <<'EOF'", "print(1)", "EOF"]);
 });

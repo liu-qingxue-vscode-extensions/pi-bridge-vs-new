@@ -31,6 +31,19 @@ export function getActiveNoticeTab(): NoticeTab {
     return activeNoticeTab;
 }
 
+/** 通知列表滚到最底（新通知到达/面板展开时调用；等一帧让列表高度生效） */
+function scrollNoticeListToBottom(): void {
+    if (activeNoticeTab !== "notices") return;
+    const apply = (): void => {
+        noticeList.scrollTop = noticeList.scrollHeight;
+    };
+    apply();
+    requestAnimationFrame(() => {
+        apply();
+        requestAnimationFrame(apply);
+    });
+}
+
 /** 刷新头部徽标(未读 / 总数)
  *  徽标在[顶栏]里(收起时也可见 )→ 用 has-unread 类变色提示 */
 function syncBadge(): void {
@@ -57,6 +70,9 @@ export function appendNotice(n: UiNotice): void {
         ui.noticeUnread++;
         // 通知自动下拉(配置开启时 ):来了就展开,未读归零
         if (ui.noticeAutoOpen) setExpanded(true);
+    } else if (activeNoticeTab === "notices") {
+        // 面板已经展开时，新通知同样保持底部可见
+        scrollNoticeListToBottom();
     }
     syncBadge();
 }
@@ -157,6 +173,7 @@ export function setExpanded(next?: boolean, force = false): void {
         // 互斥(B25)
         activatePanel("notices");
         ui.noticeUnread = 0; // 展开就视为看过 (不落盘 → 无需记录已读)
+        scrollNoticeListToBottom(); // 弹下来时顺便下拉到最底部
         syncBadge();
     } else {
         if (force && ui.noticePinned) {
@@ -166,5 +183,12 @@ export function setExpanded(next?: boolean, force = false): void {
         deactivatePanel("notices");
     }
 }
+
+// 展开动画结束后再校正一次底部位置（高度过渡期间 scrollHeight/clientHeight 还在变化）
+noticePanel.addEventListener("transitionend", (e) => {
+    if (e.propertyName === "height" && ui.panelExpanded && activeNoticeTab === "notices") {
+        noticeList.scrollTop = noticeList.scrollHeight;
+    }
+});
 
 export { syncBadge };

@@ -138,6 +138,38 @@ html { font-size: var(--pi-font-base); }
 .term-line { white-space: pre-wrap; word-break: break-all; margin-bottom: 0; }
 /* 多行命令的续行(没提示符): 缩进一点与首行区分, heredoc 正文保留自己的缩进 */
 .term-line.term-cont { padding-left: 1.5em; }
+/* Python heredoc 内嵌代码块：每个脚本行是一个 .term-line 折叠单元，行距 0.75 */
+.term-code-block {
+  margin: 4px 0;
+  padding: 6px 10px;
+  border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, .3));
+  border-radius: 6px;
+  background: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, .1));
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.9em;
+  overflow-x: auto;
+  white-space: pre;
+}
+.term-code-line {
+  display: flex;
+  gap: 10px;
+  line-height: 1.2;
+  white-space: pre;
+  word-break: normal;
+}
+.term-code-ln {
+  flex: 0 0 auto;
+  min-width: 2em;
+  text-align: right;
+  color: var(--vscode-editorLineNumber-foreground, #6e7681);
+  user-select: none;
+}
+.term-code-src {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: pre;
+}
+.term-code-block .fold-more { padding: 2px 0; }
 /* bash 输出逐行元素(和命令行一起组成统一折叠行序列) */
 .term-out-line { white-space: pre-wrap; word-break: break-all; }
 .term-out-line:empty::before { content: "\200b"; }

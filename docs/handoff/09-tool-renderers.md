@@ -51,3 +51,21 @@
   - 纯规则在 `webview-src/TS/chat/tool/default-format.ts`，测试见 `scripts/test/default-format.test.ts`。
 
 - `vs_pause` 外层追加说明（`.wrapper-note`）样式：小号（0.846rem）、灰色（descriptionForeground）、斜体。
+
+## 工具输出单行显示上限（0.0.55 起）
+
+- `term-lines.ts` 的 `MAX_TOOL_OUTPUT_LINE_CHARS` 从 400 调到 **120**（纯前端显示，不改工具行为/输出）。
+- 长行切段产生的 **每个视觉行** 都单独作为折叠行单位（bash 每个 `.term-out-line` 可视化一行；通用文本/ANSI 同样按切段后行数折叠），避免“看起来换行了但折叠单位还是旧的一条”导致收缩失败。
+- 测试见 `scripts/test/term-lines.test.ts`。
+
+## bash 命令逐句换行展示（0.0.55 起）
+
+- 宿主 `cmd-summary.ts` 用 bash-parser 的 `insertLOC` 取 AST 节点源码区间：`&&` / `||` 拆行并把操作符留在上一行末尾；**管道 `|` 保持同一行**（`ls | grep foo`）；**分号 `;`** 拆行展示但保留分号在上一行末尾（不删符号、不额外加空行，折叠行数一致）；复杂复合语句和 heredoc/解析失败保留原始换行。
+- 通过 `cmdSummary` 新增 `commandLines?: string[]` 下发；前端 `cmdLinesCache` 缓存并补填，`bashRenderer.prepare` 读取后用每句一行 `.term-line` 渲染（逐句折叠单元）。
+- 测试见 `scripts/test/cmd-summary.test.ts`（`extractCommandLines` / `pushCmdSummaries`）。
+
+## bash 内嵌 Python heredoc 代码块（0.0.55 起）
+
+- `webview-src/TS/chat/bash-heredoc.ts` 识别 `python/python3 ... <<'DELIM'` 形式的 heredoc：纯 `python3 - <<'PY'` 头部不显示；脚本正文渲染为内嵌 `.term-code-block`（行号、shiki 高亮，行距 **1.2**），结束符行不展示；**每行脚本是一个 `.term-line.term-code-line` 折叠单元**（可按行裁头尾），不再是整块一个单位。前置了其他命令的混合行仍保留头部。
+- 非 Python heredoc / 缺少结束符时退回原始行渲染；尾部命令保留。
+- 测试见 `scripts/test/bash-heredoc.test.ts`。
