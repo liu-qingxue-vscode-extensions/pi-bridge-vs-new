@@ -39,3 +39,13 @@
   - 第一列按钮点击 → 前端发 `openFileAtLine { file, line, base, cwd }`；宿主 `editor-open.openFileAtLine` 解析真实文件（base 是文件时直接打开该文件，目录时 join）并 `showTextDocument` + `revealRange` 跳到行首。
   - 错误结果走通用结果；无匹配行/只有 notes 时保留原文（如 No matches found）；带 notes 时表格后显示 `.grep-note`。
 - 新增 `grep-parse.test.ts`；测试 256 项（255 通过，1 项本地模型不可达跳过）。
+
+## 工具调用错误 → 默认渲染器兜底 + 默认参数紧凑展示
+
+- `fillToolBubble` 匹配渲染器前判断：`data.resultIsError === true` 时整块直接用 `defaultRenderer`（不区分参数错/执行错）；同时恢复被专用渲染器隐藏的 `.tool-call`、清掉旧摘要/特殊按钮与 wrapper `renderTool`，参数和结果都按默认渲染器重画。
+- 默认渲染器参数区：
+  - 顶层字段各自一个折叠单元 `.fold-unit`，字段间加淡分割线；
+  - 嵌套对象递归紧凑展示，列表只显示第一个元素，后续显示 `...`；
+  - 任意字符串超过 12 个字符截断显示 `...`；
+  - 所有 `...` 用原生 `title` 悬停显示完整内容（列表显示完整 JSON，字符串显示完整原文）；
+  - 纯规则在 `webview-src/TS/chat/tool/default-format.ts`，测试见 `scripts/test/default-format.test.ts`。

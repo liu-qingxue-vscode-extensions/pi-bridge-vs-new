@@ -75,6 +75,22 @@ html { font-size: var(--pi-font-base); }
   white-space: pre-wrap;
   word-break: break-word;
 }
+/* 顶层字段之间淡分割线 */
+.tool-args > .arg-row + .arg-row {
+  border-top: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, .22));
+  padding-top: 4px;
+  margin-top: 4px;
+}
+.arg-row.arg-row-root { grid-template-columns: 1fr; }
+.arg-nested-key { color: var(--vscode-charts-orange); }
+.arg-ellipsis { color: var(--vscode-descriptionForeground); cursor: help; }
+/* JSON 风格多行值与缩进 */
+.arg-json { display: block; }
+.arg-json-line {
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.45;
+}
 /* B38:参数行不再能单独折叠(箭头已删)→ data-open 那条规则已删 */
 
 

@@ -197,8 +197,19 @@ export function fillToolBubble(bubble: HTMLElement, patch: ToolData): void {
     toolDataMap.set(bubble, data);
 
     const ctx = createContext(bubble);
-    const renderer = getToolRenderer(ctx.tool);
     const fallback = getDefaultToolRenderer();
+    // 前置判断：工具调用本身失败（参数/执行错误不区分）→ 整块退回默认渲染器
+    const useDefault = data.resultIsError === true;
+    const renderer = useDefault ? fallback : getToolRenderer(ctx.tool);
+    if (useDefault) {
+        const call = bubble.querySelector<HTMLElement>(".tool-call");
+        if (call) call.hidden = false;
+        if (bubble.dataset.renderTool) {
+            delete bubble.dataset.renderTool;
+            setToolTitle(bubble, ctx.tool);
+        }
+        setToolMeta(bubble, "");
+    }
     // 预处理：wrapper 等渲染器可先读完整 patch（args/details）再决定后续阶段
     renderer.prepare?.(ctx, data);
     // 顶栏动作（如 grep 的「在文件中查找」）
