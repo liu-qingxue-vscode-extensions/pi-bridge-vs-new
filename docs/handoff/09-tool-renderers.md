@@ -66,6 +66,6 @@
 
 ## bash 内嵌 Python heredoc 代码块（0.0.55 起）
 
-- `webview-src/TS/chat/bash-heredoc.ts` 识别 `python/python3 ... <<'DELIM'` 形式的 heredoc：纯 `python3 - <<'PY'` 头部不显示；脚本正文渲染为内嵌 `.term-code-block`（行号、shiki 高亮，行距 **1.2**），结束符行不展示；**每行脚本是一个 `.term-line.term-code-line` 折叠单元**（可按行裁头尾），不再是整块一个单位。前置了其他命令的混合行仍保留头部。
+- `webview-src/TS/chat/bash-heredoc.ts` 识别通用 heredoc `<<'DELIM'`（含 `<<-`/`<<DELIM`）：**头和尾都保留展示**；头部前置的 `&&`/`||`/`;` 拆行并保留操作符；正文渲染为内嵌 `.term-code-block`（行号、shiki 高亮，行距 **1.2**）；**每行正文是一个 `.term-line.term-code-line` 折叠单元**（可按行裁头尾）。语言按 python 命令 / `>` 目标扩展名推断（如 `cat > a.ts` → typescript），兜底 plain text。
 - 非 Python heredoc / 缺少结束符时退回原始行渲染；尾部命令保留。
 - 测试见 `scripts/test/bash-heredoc.test.ts`。

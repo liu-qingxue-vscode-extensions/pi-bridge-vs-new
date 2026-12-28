@@ -311,3 +311,20 @@ test("extension_ui_request(setStatus) → extStatus patch；缺失/空 statusTex
     );
     assert.deepEqual(patchesOf(run({ type: "extension_ui_request", id: "st4", method: "setStatus", statusKey: "  " })), []);
 });
+
+test("response: 失败应答 → error 通知；成功应答不渲染", () => {
+    const failed = patchesOf(run({
+        type: "response",
+        command: "compact",
+        success: false,
+        error: "会话不存在",
+    }));
+    assert.equal(failed.length, 1);
+    const p = failed[0];
+    assert.equal(p.kind, "notice");
+    if (p.kind !== "notice") return;
+    assert.equal(p.uiNotice.level, "error");
+    assert.equal(p.uiNotice.text, "命令 compact 失败：会话不存在");
+
+    assert.deepEqual(patchesOf(run({ type: "response", command: "compact", success: true })), []);
+});

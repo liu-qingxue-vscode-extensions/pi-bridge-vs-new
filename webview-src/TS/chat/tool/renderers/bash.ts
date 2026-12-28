@@ -8,7 +8,7 @@ import { scheduleHighlight } from "../../render-kit.js";
 import { ui } from "../../state.js";
 import { refold } from "../dom-helpers.js";
 import { renderGenericResultParts } from "../result-render.js";
-import { splitPythonHeredocLines } from "../../bash-heredoc.js";
+import { splitHeredocLines } from "../../bash-heredoc.js";
 
 const displayLines = new WeakMap<HTMLElement, string[]>();
 
@@ -28,10 +28,10 @@ function renderBashCall(bubble: HTMLElement, args: unknown, splitLines?: string[
     //   以前整段 = 1 个单元 → 折叠规则只能整块裁(头尾行说不上话)
     //   现在每行 1 个单元: bash:1:0 收起只剩第一行; bash:1:1 能把收尾的 EOF 留住
     const lines = splitLines && splitLines.length ? splitLines : commandLines(cmd);
-    const blocks = splitPythonHeredocLines(lines);
+    const blocks = splitHeredocLines(lines);
     let first = true;
     for (const block of blocks) {
-        if (block.kind === "python") {
+        if (block.kind === "code") {
             // 逐行上报折叠单元：每个脚本行 = 一个 .term-line，折叠器可按行裁头尾
             const codeBlock = document.createElement("div");
             codeBlock.className = "term-code-block";
@@ -52,7 +52,7 @@ function renderBashCall(bubble: HTMLElement, args: unknown, splitLines?: string[
             });
             host.appendChild(codeBlock);
             first = false;
-            void highlightLines(block.code, "python").then((res) => {
+            void highlightLines(block.code, block.lang).then((res) => {
                 if (!res || res.lines.length !== codeLines.length) return;
                 if (res.color) codeBlock.style.color = res.color;
                 targets.forEach((el, i) => {

@@ -18,3 +18,7 @@
 ## 新通知自动滚到底（0.0.55 起）
 
 - `noticeboard/panel.ts`：新通知到达且自动展开时、面板已展开时、以及高度过渡结束（`transitionend`）后，通知列表都滚到 `scrollHeight`（仅当前标签为 `notices` 时）；`.noticeList` 的 rAF 兜底确保布局生效。
+
+- 失败 RPC 应答（`type:"response"` 且 `success:false`）在 `format-backend.ts` 转成一条 `level:"error"` 通知，文案为 `命令 <command> 失败：<error>`；成功应答不渲染。
+
+- 缓存未命中（等价 pi TUI `notices.cacheMisses`）：`src/bridge/cache-miss.ts` 从 RPC `message_end`/`entry_appended` 复刻 `detectCacheMiss`；命中阈值（>=20000 tokens 或 >=$0.1）发一条 `level:"warn"` 的通知板通知，文案与 TUI 一致（`Cache miss...: N tokens re-billed (~$...)`）。

@@ -17,11 +17,13 @@ import type { ToursPanel } from "../view/tours/index.js";
 import type { ToursActions } from "../view/tours/actions.js";
 import type { DebugPanel } from "../view/debug/index.js";
 import type { PiStateTracker } from "../view/chat/pi-state.js";
-import { customMessagePatch, extractText, toChatPatch } from "../bridge/format-backend.js";
+import { createNoticePatch, customMessagePatch, extractText, toChatPatch } from "../bridge/format-backend.js";
 import { PROPOSAL_ENTRY_CUSTOM_TYPE, parseProposalPayload } from "../bridge/proposal.js";
 import { TOUR_PLAY_ENTRY_CUSTOM_TYPE, parseTourPlayEntry } from "../bridge/tour/index.js";
 import { pushCmdSummaries } from "../bridge/cmd-summary.js";
 import { notifyAgentDone } from "../pi/notify.js";
+import { CacheMissTracker, cacheMissNoticeText } from "../bridge/cache-miss.js";
+import { findModelPrice, getModelPrices } from "../pi/model-limits.js";
 import { compactHome } from "../utils/paths.js";
 import { vsSettings } from "../vs-settings.js";
 import { createVSLogger } from "../logger.js";
@@ -79,11 +81,30 @@ export function wirePiEvents(deps: PiEventWiringDeps): void {
 
     /** 最近一条 assistant 正文（讨论回答回填用） */
     let lastAssistantText = "";
+    /** cache miss 检测器：等价 pi TUI 的 detectCacheMiss（RPC 不直接给通知事件） */
+    const cacheMiss = new CacheMissTracker((provider, model) => {
+        const price = findModelPrice(getModelPrices(), model, provider);
+        return price?.cacheRead;
+    });
 
     pi.onEvent((event) => {
         debug.log(event);
         piState.onEvent(event);
         chatHost.onPiEvent(event);
+        if (event.type === "pi_starting" || event.type === "pi_ready" || event.type === "pi_exit") {
+            cacheMiss.reset();
+        }
+        if (event.type === "entry_appended") {
+            cacheMiss.onEntry(event.entry);
+        }
+        if (event.type === "message_end" && event.message.role === "assistant") {
+            const sr = event.message.stopReason;
+            const miss = cacheMiss.onAssistantMessage(event.message);
+            if (sr !== "aborted" && sr !== "error" && miss) {
+                const text = cacheMissNoticeText(miss);
+                if (text) chatState.apply(createNoticePatch(text, "warn"));
+            }
+        }
         if (event.type === "agent_start") lastAssistantText = "";
         if (event.type === "message_end" && event.message.role === "assistant") {
             const content = Object.getOwnPropertyDescriptor(event.message, "content")?.value;

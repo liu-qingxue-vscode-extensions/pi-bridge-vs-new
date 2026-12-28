@@ -28,6 +28,17 @@ const log = createVSLogger("fmt-b")
 /** 通知 id 序号(notice 的 id/time 由产生方给齐, ChatState 只收纳) */
 let noticeSeq = 1;
 
+/** 统一生成一条 notice patch（id 独立递增） */
+export function createNoticePatch(
+    text: string,
+    level: NoticeLevel = "info",
+): ChatPatch {
+    return {
+        kind: "notice",
+        uiNotice: { id: noticeSeq++, text, level, time: Date.now() },
+    };
+}
+
 /**
  * 流式工具参数期间 contentIndex → toolCallId 的映射
  *   toolcall_delta / toolcall_end 的 RPC 事件可能不带 id；但同一 assistant 消息里
@@ -373,6 +384,26 @@ export function toChatPatch(piEvent: PiAllEvent, post: (msg: BackendMessage) => 
             patchPost({
                 kind: "notice",
                 uiNotice: { id: noticeSeq++, text, level, time: Date.now() },
+            });
+            break;
+        }
+
+        /**
+         * pi RPC 命令应答 → 成功不渲染；失败渲染成一条 error 通知
+         *   { type: "response", command, success: false, error }
+         */
+        case "response": {
+            if (piEvent.success !== false) break;
+            const command = piEvent.command.trim() || "unknown";
+            const error = piEvent.error.trim();
+            patchPost({
+                kind: "notice",
+                uiNotice: {
+                    id: noticeSeq++,
+                    text: error ? `命令 ${command} 失败：${error}` : `命令 ${command} 失败`,
+                    level: "error",
+                    time: Date.now(),
+                },
             });
             break;
         }
