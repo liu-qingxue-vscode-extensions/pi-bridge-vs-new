@@ -59,7 +59,6 @@ const INJECTED_TOOLS = new Set([
     "vs_tour_list",
     "vs_tour_create",
     "vs_tour_edit",
-    "vs_tour_play",
     "vs_tour_delete",
     "tool_detail_get",
 ]);

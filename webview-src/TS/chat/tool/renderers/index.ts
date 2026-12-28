@@ -10,6 +10,10 @@ import { editRenderer } from "./edit.js";
 import { readRenderer } from "./read.js";
 import { writeRenderer } from "./write.js";
 import { vsPauseRenderer } from "./vs-pause.js";
+import { vsTourCreateRenderer } from "./vs-tour-create.js";
+import { vsTourEditRenderer } from "./vs-tour-edit.js";
+import { vsTourListRenderer } from "./vs-tour-list.js";
+import { vsTourDeleteRenderer } from "./vs-tour-delete.js";
 
 registerToolRenderer(readRenderer);
 registerToolRenderer(writeRenderer);
@@ -19,3 +23,7 @@ registerToolRenderer(grepRenderer);
 registerToolRenderer(findRenderer);
 registerToolRenderer(lsRenderer);
 registerToolRenderer(vsPauseRenderer);
+registerToolRenderer(vsTourCreateRenderer);
+registerToolRenderer(vsTourEditRenderer);
+registerToolRenderer(vsTourListRenderer);
+registerToolRenderer(vsTourDeleteRenderer);

@@ -57,6 +57,9 @@ export interface ChatHostDeps {
     openSkills: () => void;
     /** 侧栏剧本按钮 → 打开/切到剧本面板并刷新列表 */
     openTours: () => void;
+    /** 聊天内嵌剧本卡片动作（返回结果供前端懒置灰） */
+    tourPlay: (id: string, step?: number) => Promise<{ ok: boolean; missing?: boolean; cancelled?: boolean; error?: string; title?: string }>;
+    tourDelete: (id: string) => Promise<{ ok: boolean; missing?: boolean; cancelled?: boolean; error?: string; title?: string }>;
     /** 自由按钮容器(railCommands / 配置页 / 参数收集) */
     commands: CommandController;
     /** 活跃作业仲裁(唯一事实源 + 统一中断闸门) */
@@ -179,6 +182,10 @@ export class ChatHost {
             case "openTours":
                 this.deps.openTours();
                 return;
+            case "tourPlay":
+                return this.handleTourPlay(msg.id, msg.step);
+            case "tourDelete":
+                return this.handleTourDelete(msg.id);
             case "commandNew":
                 this.deps.commands.newDraft(msg.parentId);
                 return;
@@ -195,6 +202,36 @@ export class ChatHost {
                 log.debug(`chat 暂未处理的前端消息: ${msg.kind}`);
                 return;
         }
+    }
+
+    private async handleTourPlay(id: string, step?: number): Promise<void> {
+        const key = typeof id === "string" ? id.trim() : "";
+        if (!key) return;
+        const r = await this.deps.tourPlay(key, typeof step === "number" ? step : undefined);
+        if (r.cancelled) return;
+        this.deps.post("tourActionResult", {
+            id: key,
+            action: "play",
+            ok: !!r.ok,
+            ...(r.missing ? { missing: true } : {}),
+            ...(r.error ? { error: r.error } : {}),
+            ...(r.title ? { title: r.title } : {}),
+        });
+    }
+
+    private async handleTourDelete(id: string): Promise<void> {
+        const key = typeof id === "string" ? id.trim() : "";
+        if (!key) return;
+        const r = await this.deps.tourDelete(key);
+        if (r.cancelled) return;
+        this.deps.post("tourActionResult", {
+            id: key,
+            action: "delete",
+            ok: !!r.ok,
+            ...(r.missing ? { missing: true } : {}),
+            ...(r.error ? { error: r.error } : {}),
+            ...(r.title ? { title: r.title } : {}),
+        });
     }
 
     /** 把当前队列元数据推给前端（队列条渲染以此为准） */

@@ -151,4 +151,16 @@ export type ChatMessage =
     }
     //  pi 当前状态事实（顶栏状态项）
     | { kind: "piState"; payload: PiStateFacts }
+    //  聊天里剧本卡片的播放/删除动作结果（未找到 → 卡片按钮置灰）
+    | {
+        kind: "tourActionResult"; payload: {
+            id: string;
+            action: "play" | "delete";
+            ok: boolean;
+            missing?: boolean;
+            cancelled?: boolean;
+            error?: string;
+            title?: string;
+        }
+    }
     ;

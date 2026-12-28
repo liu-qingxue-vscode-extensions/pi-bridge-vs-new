@@ -403,6 +403,17 @@ html { font-size: var(--pi-font-base); }
   word-break: break-word;
 }
 
+/* vs_pause 外层追加的结尾说明：小号、灰色、斜体 */
+.bubble.tool .wrapper-note {
+  margin-top: 4px;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.846rem;
+  font-style: italic;
+  opacity: .85;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 /* ===== ls 结果：两列目录列表（隐藏灰 / 目录蓝 / 文件默认） ===== */
 .ls-list {
   font-family: var(--vscode-editor-font-family, monospace);
@@ -428,4 +439,127 @@ html { font-size: var(--pi-font-base); }
   color: var(--vscode-descriptionForeground);
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+/* ===== vs_tour_create：内嵌剧本面板卡片（默认收起） ===== */
+.tour-embed .tr-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, .25));
+  border-left: 3px solid var(--vscode-charts-blue, #4f9cf9);
+  border-radius: 6px;
+  transition: background .12s, border-color .12s;
+}
+.tour-embed .tr-item:hover { background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, .08)); }
+.tour-embed .tr-head { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.tour-embed .tr-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.tour-embed .tr-title { font-weight: 600; font-size: 1.077rem; word-break: break-word; }
+.tour-embed .tr-meta { font-size: 0.846rem; opacity: .58; }
+.tour-embed .tr-actions { flex: 0 0 auto; display: flex; gap: 6px; }
+.tour-embed .tr-btn {
+  padding: 4px 10px;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--vscode-foreground);
+  font-family: inherit;
+  font-size: 0.923rem;
+  cursor: pointer;
+  opacity: .85;
+  white-space: nowrap;
+}
+.tour-embed .tr-btn:hover {
+  opacity: 1;
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, .2));
+}
+.tour-embed .tr-btn.primary {
+  opacity: 1;
+  background: var(--vscode-button-background, #0e639c);
+  color: var(--vscode-button-foreground, #fff);
+  border-color: transparent;
+}
+.tour-embed .tr-btn.primary:hover { background: var(--vscode-button-hoverBackground, #1177bb); }
+.tour-embed .tr-btn.danger { opacity: .65; }
+.tour-embed .tr-btn.danger:hover {
+  opacity: 1;
+  border-color: var(--vscode-charts-red, #e05252);
+  color: var(--vscode-charts-red, #e05252);
+}
+.tour-embed .tr-btn:disabled,
+.tour-embed .tr-btn.primary:disabled,
+.tour-embed .tr-btn.danger:disabled {
+  opacity: .35;
+  cursor: not-allowed;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  border-color: var(--vscode-panel-border);
+}
+.tour-embed .tr-status {
+  font-size: 0.846rem;
+  color: var(--vscode-descriptionForeground);
+  opacity: .85;
+}
+.tour-embed .tr-status[data-tone="error"] { color: var(--vscode-charts-red, #e05252); }
+.tour-embed .tr-divider {
+  height: 1px;
+  margin: 1px 0 2px;
+  background: var(--vscode-panel-border, rgba(128, 128, 128, .25));
+  cursor: pointer;
+  transition: background .12s;
+}
+.tour-embed .tr-divider:hover { background: var(--vscode-focusBorder, #0078d4); }
+.tour-embed .tr-item.collapsed .tr-steps { display: none; }
+.tour-embed .tr-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 2px;
+  border-top: 1px dashed var(--vscode-panel-border, rgba(128, 128, 128, .25));
+}
+.tour-embed .tr-step {
+  display: flex;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  font-size: 0.923rem;
+  line-height: 1.45;
+}
+.tour-embed .tr-step.broken { opacity: .66; }
+.tour-embed .tr-step.broken .tr-step-note { color: var(--vscode-charts-yellow, #d7a12c); }
+.tour-embed .tr-step-idx { flex: 0 0 auto; opacity: .45; min-width: 2.2em; text-align: right; }
+.tour-embed .tr-step-main { flex: 1 1 auto; min-width: 0; }
+.tour-embed .tr-step-file { font-family: var(--vscode-editor-font-family, monospace); font-size: 0.846rem; opacity: .72; }
+.tour-embed .tr-step-note { opacity: .82; word-break: break-word; }
+
+/* ===== vs_tour_delete / vs_tour_list ===== */
+.tour-delete-name {
+  font-weight: 600;
+  font-size: 1.077rem;
+  margin-bottom: 5px;
+  text-decoration: line-through;
+  text-decoration-color: var(--vscode-charts-red, #e05252);
+  text-decoration-thickness: 1.5px;
+  word-break: break-word;
+}
+.tour-panel-chip {
+  display: flex;
+  width: 100%;
+  box-sizing: border-box;
+  justify-content: flex-start;
+  align-items: center;
+  text-align: left;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, .25));
+  border-left: 3px solid var(--vscode-charts-blue, #4f9cf9);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--vscode-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+.tour-panel-chip:hover {
+  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, .08));
 }

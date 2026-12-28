@@ -53,7 +53,7 @@
     - 目标行被改/删 → 先拿旧 commit 原始代码块在当前文件精确搜索（移动场景），找不到判 `broken`；
     - 工作区干净时 `refreshFrame` 回写新位置 + commit=当前 HEAD 并清 broken；工作区脏时只推导不落盘；
     - 播放器 `src/view/tour/player.ts` 打开**真实文件**、高亮范围、挂评论线程；坏帧自动跳过并警告；提前探测下一帧失效并提示；评论正文去掉了路径/提交提示行和作者名（author=""，controller 标签「剧本」）。
-  - AI 工具 5 个：`vs_tour_list`（列表/outline/单帧完整 note）、`vs_tour_create`、`vs_tour_edit`（增量 ops：set_title / patch_step / replace_step / insert / append / delete / move；只改 note/标题/顺序/删除不需干净；改 file/line/endLine 或新增帧需干净并绑定 HEAD）、`vs_tour_play`（`vs-tour-play` entry）、`vs_tour_delete`。
+  - AI 工具 4 个：`vs_tour_list`（列表/outline/单帧完整 note）、`vs_tour_create`、`vs_tour_edit`（增量 ops：set_title / patch_step / replace_step / insert / append / delete / move；只改 note/标题/顺序/删除不需干净；改 file/line/endLine 或新增帧需干净并绑定 HEAD）、`vs_tour_delete`；`vs_tour_play` 已于 0.0.54 删除，改为 create/edit 的 `play` 参数。
   - 第四互斥面板「Pi 剧本」：`src/view/tours/*`、`webview-src/tours.{html,css,ts}`、`panel-switch` 加 `"tours"`、聊天按钮 `#btn-tours`、命令 `pi-bridge.showTours`；展示当前项目剧本/帧大纲/失效标记；卡片头部和分隔线可点击折叠；帧悬停显示 path:line-range + 锚点短哈希 + 提交说明（截断 40 字）；支持点击帧播放、播放/删除（模态确认）/刷新；面板顶部显示存储目录。
   - 工具输出长行限制：`webview-src/TS/chat/term-lines.ts` 新增 `wrapToolOutputLine / wrapToolOutputAnsi`，单行最多 400 字符（含 ...），超出显示 `...` 后换行继续，保留 ANSI 样式；`tool.ts` 的 bash/通用文本输出和 `pi-audit/src/ui.ts` 审核弹窗文本已接入。
   - 测试：`scripts/test/tour.test.ts`（8 项）覆盖绑定/无隐藏 ref、脏拒绝、行号位移、改删失效+修复、rename、脏工作区不回写、增量编辑、删除；总 180 项通过。

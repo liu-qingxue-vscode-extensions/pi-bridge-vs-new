@@ -160,7 +160,7 @@ export type FrontendMessage =
     | { kind: "skillDelete"; name: string }
     | { kind: "skillHide"; name: string }
     | { kind: "skillCreate" }
-    // 剧层面板自己的通道消息（不经过 handleFrontendMessage，走 ToursPanel 回调）
+    // 剧本播放/删除动作（面板走 ToursPanel 回调；聊天内嵌卡片走 ChatHost，各自路由）
     | { kind: "tourPlay"; id: string; step?: number }
     | { kind: "tourDelete"; id: string }
     //设置

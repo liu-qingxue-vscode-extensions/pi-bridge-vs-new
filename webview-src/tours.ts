@@ -13,7 +13,7 @@ const reloadBtn = needEl("reload") as HTMLButtonElement;
 const toastEl = needEl("toast");
 
 let tours: TourView[] = [];
-const collapsed = new Set<string>();
+const expanded = new Set<string>();
 
 function truncate(text: string, max: number): string {
     const flat = text.replace(/\s+/g, " ").trim();
@@ -68,7 +68,7 @@ function render(): void {
         const head = document.createElement("div");
         head.className = "tr-head";
 
-        const isCollapsed = collapsed.has(t.id);
+        const isCollapsed = !expanded.has(t.id);
         card.className = "tr-item" + (isCollapsed ? " collapsed" : "");
 
         const main = document.createElement("div");
@@ -103,8 +103,8 @@ function render(): void {
         head.addEventListener("click", (e) => {
             const target = e.target instanceof HTMLElement ? e.target : null;
             if (target?.closest("button")) return;
-            if (collapsed.has(t.id)) collapsed.delete(t.id);
-            else collapsed.add(t.id);
+            if (expanded.has(t.id)) expanded.delete(t.id);
+            else expanded.add(t.id);
             render();
         });
 
@@ -112,8 +112,8 @@ function render(): void {
         divider.className = "tr-divider";
         divider.title = isCollapsed ? "点击展开这个剧本" : "点击收起这个剧本";
         divider.addEventListener("click", () => {
-            if (collapsed.has(t.id)) collapsed.delete(t.id);
-            else collapsed.add(t.id);
+            if (expanded.has(t.id)) expanded.delete(t.id);
+            else expanded.add(t.id);
             render();
         });
 
@@ -152,6 +152,8 @@ window.addEventListener("message", (e: MessageEvent) => {
     const msg = e.data as BackendMessage;
     if (msg?.kind === "tours") {
         tours = msg.payload.tours;
+        const ids = new Set(tours.map((t) => t.id));
+        for (const id of [...expanded]) if (!ids.has(id)) expanded.delete(id);
         dirEl.textContent = msg.payload.dir;
         dirEl.title = msg.payload.dir;
         render();

@@ -49,3 +49,5 @@
   - 任意字符串超过 12 个字符截断显示 `...`；
   - 所有 `...` 用原生 `title` 悬停显示完整内容（列表显示完整 JSON，字符串显示完整原文）；
   - 纯规则在 `webview-src/TS/chat/tool/default-format.ts`，测试见 `scripts/test/default-format.test.ts`。
+
+- `vs_pause` 外层追加说明（`.wrapper-note`）样式：小号（0.846rem）、灰色（descriptionForeground）、斜体。

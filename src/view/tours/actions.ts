@@ -23,10 +23,18 @@ export interface ToursActionsDeps {
     hidePanel: () => void;
 }
 
+export interface TourActionOutcome {
+    ok: boolean;
+    missing?: boolean;
+    cancelled?: boolean;
+    error?: string;
+    title?: string;
+}
+
 export interface ToursActions {
     refresh(): Promise<void>;
-    play(id: string, step?: number): Promise<void>;
-    remove(id: string): Promise<void>;
+    play(id: string, step?: number): Promise<TourActionOutcome>;
+    remove(id: string): Promise<TourActionOutcome>;
 }
 
 export function createToursActions(deps: ToursActionsDeps): ToursActions {
@@ -59,41 +67,46 @@ export function createToursActions(deps: ToursActionsDeps): ToursActions {
         }
     };
 
-    const play = async (id: string, step?: number): Promise<void> => {
+    const play = async (id: string, step?: number): Promise<TourActionOutcome> => {
         const tour = findTour(deps.root, id, deps.agentDir);
         if (!tour) {
             deps.post("tourToast", { text: `找不到剧本: ${id}`, err: true });
-            return;
+            return { ok: false, missing: true, error: `未找到剧本「${id}」` };
         }
         const result = await deps.player.playByKey(tour.id, step);
         if (!result.ok) {
-            deps.post("tourToast", { text: result.error ?? "播放失败", err: true });
-            return;
+            const error = result.error ?? "播放失败";
+            deps.post("tourToast", { text: error, err: true });
+            return { ok: false, error };
         }
         deps.post("tourToast", { text: `开始播放「${tour.title}」`, err: false });
         deps.hidePanel();
+        return { ok: true, title: tour.title };
     };
 
-    const remove = async (id: string): Promise<void> => {
+    const remove = async (id: string): Promise<TourActionOutcome> => {
         const tour = findTour(deps.root, id, deps.agentDir);
         if (!tour) {
             deps.post("tourToast", { text: `找不到剧本: ${id}`, err: true });
-            return;
+            return { ok: false, missing: true, error: `未找到剧本「${id}」` };
         }
         const pick = await vscode.window.showWarningMessage(
             `删除剧本「${tour.title}」？`,
             { modal: true, detail: `共 ${tour.steps.length} 帧；不会影响代码与 Git 提交。` },
             "删除",
         );
-        if (pick !== "删除") return;
+        if (pick !== "删除") return { ok: false, cancelled: true };
         try {
             deleteTour(deps.root, tour.id, deps.agentDir);
             deps.player.stopIfTour(tour.id);
             deps.post("tourToast", { text: `已删除「${tour.title}」`, err: false });
             await refresh();
+            return { ok: true, title: tour.title };
         } catch (err) {
             log.error(`删除剧本失败: ${errorText(err)}`);
-            deps.post("tourToast", { text: `删除失败: ${errorText(err)}`, err: true });
+            const error = `删除失败: ${errorText(err)}`;
+            deps.post("tourToast", { text: error, err: true });
+            return { ok: false, error };
         }
     };
 

@@ -230,6 +230,16 @@ export function activate(context: vscode.ExtensionContext) {
             panelSwitch.show("tours", true);
             void toursActions.refresh();
         },
+        tourPlay: async (id, step) => {
+            const r = await toursActions.play(id, step);
+            if (!r.ok && r.missing) void vscode.window.showWarningMessage(`未找到剧本「${id}」`);
+            return r;
+        },
+        tourDelete: async (id) => {
+            const r = await toursActions.remove(id);
+            if (!r.ok && r.missing) void vscode.window.showWarningMessage(`未找到剧本「${id}」`);
+            return r;
+        },
         commands,
         runtime,
         saveNoticePanelHeight: (tab, height) => {

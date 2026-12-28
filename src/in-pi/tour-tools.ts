@@ -113,7 +113,7 @@ export function registerTourTools(pi: ExtensionAPI): void {
             "再传 step（1-based）才返回该帧完整讲解文字。默认不返回全文以节省上下文。",
         promptSnippet: "vs_tour_list: list tours or get a tour outline/one full step",
         promptGuidelines: [
-            "修改/播放/删除剧本前先用 vs_tour_list 查到准确的 id 或标题与帧序号；不要把整份剧本全文塞进上下文。",
+            "修改/删除剧本前先用 vs_tour_list 查到准确的 id 或标题与帧序号；不要把整份剧本全文塞进上下文。",
         ],
         parameters: Type.Object({
             tour: Type.Optional(Type.String({ description: "剧本 id 或标题；省略则列出全部" })),
@@ -163,28 +163,33 @@ export function registerTourTools(pi: ExtensionAPI): void {
             "创建一份讲解剧本。步骤参数 steps 是帧数组：每帧只需 {file,line,endLine?,note}（行号 1-based），" +
             "不需要提供代码内容——工具会从当前干净的工作区读取文件、校验行号，并给每帧绑定当前 Git commit。" +
             "要求工作区干净（请先提交/清理，工具不会自动 commit）；之后播放时用 Git 推导这些行在真实文件里的当前位置。" +
+            "可选 play=true 时创建完成后立刻在 VS Code 中播放（默认 false）。" +
             "剧本用于讲解代码，不是修改代码的提案。",
         promptSnippet: "vs_tour_create: create a code walkthrough tour bound to current clean Git HEAD",
         promptGuidelines: [
             "创建前确认 git 工作区干净且目标代码已提交；若被脏工作区拒绝，提示用户先提交，不要自行 git commit。",
             "不需要提供代码内容，只要给真实行号；帧数多时可以先用少量帧创建，再通过 vs_tour_edit 的 append 分批补，失败时只重试失败批次。",
             "讲解文字是给用户看的 Markdown；不要调用 vs_tour_create 来修改代码。",
+            "需要创建后立刻在 VS Code 播放时传 play=true（默认 false）。",
         ],
         parameters: Type.Object({
             title: Type.String({ description: "剧本标题（唯一；同名会被拒绝）" }),
             steps: Type.Array(StepSchema, { minItems: 1, description: "帧列表，每帧指向某文件某行并带讲解" }),
+            play: Type.Optional(Type.Boolean({ description: "创建后立刻播放（默认 false）" })),
         }),
         async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
             try {
                 const tour = createTour(workspaceRoot(ctx), { title: params.title, steps: params.steps });
+                const play = params.play === true;
+                if (play) pi.appendEntry(TOUR_PLAY_ENTRY_CUSTOM_TYPE, { tourId: tour.id });
                 return {
                     content: [
                         {
                             type: "text",
-                            text: `已创建剧本 ${tourLine(tour)}。\n需要给用户看时调用 vs_tour_play（tour="${tour.id}"）。`,
+                            text: `已创建剧本 ${tourLine(tour)}。${play ? "\n已请求 VS Code 播放该剧本。" : ""}`,
                         },
                     ],
-                    details: { ...tourSummary(tour) },
+                    details: { ...tourOutline(tour) },
                 };
             } catch (err) {
                 return toolError(err);
@@ -200,15 +205,18 @@ export function registerTourTools(pi: ExtensionAPI): void {
             "支持：set_title / patch_step(改 note/file/line/endLine) / replace_step / insert(帧后插入，after=0 最前) / " +
             "append(追加帧) / delete / move(from,to)。只改 note/标题/顺序/删除不需要干净工作区；" +
             "改 file/line/endLine 或新增/替换帧时，要求工作区干净并把这些帧绑定到当前 Git HEAD。" +
-            "失效帧修复：先提交当前代码，再用 patch_step 更新它的 file/line 即可重新激活。",
+            "失效帧修复：先提交当前代码，再用 patch_step 更新它的 file/line 即可重新激活。" +
+            "可选 play=true 时修改完成后立刻在 VS Code 中播放（默认 false）。",
         promptSnippet: "vs_tour_edit: patch a tour incrementally (notes/steps) without resending the whole script",
         promptGuidelines: [
             "修改已有剧本一律用 vs_tour_edit 增量操作，不要重新 vs_tour_create 整份；先 vs_tour_list 查序号。",
             "只改文字用 patch_step 的 note（不需要干净）；新增帧用 append/insert；修复失效帧先确保工作区干净再 patch_step 行号。",
+            "需要修改后立刻播放时传 play=true（默认 false）。",
         ],
         parameters: Type.Object({
             tour: Type.String({ description: "剧本 id 或标题" }),
             edits: EditsSchema,
+            play: Type.Optional(Type.Boolean({ description: "修改后立刻播放（默认 false）" })),
         }),
         async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
             try {
@@ -216,53 +224,16 @@ export function registerTourTools(pi: ExtensionAPI): void {
                     tour: params.tour,
                     edits: params.edits,
                 });
-                return {
-                    content: [{ type: "text", text: `已修改剧本 ${tourLine(tour)}。` }],
-                    details: { ...tourSummary(tour) },
-                };
-            } catch (err) {
-                return toolError(err);
-            }
-        },
-    });
-
-    pi.registerTool({
-        name: "vs_tour_play",
-        label: "Play tour in VS Code",
-        description:
-            "让 VS Code 播放指定剧本（在虚拟快照文件上打开对应帧、高亮行范围并显示讲解与翻页按钮）。" +
-            "tour 为 id 或标题；可选 step（1-based）指定从哪一帧开始。",
-        promptSnippet: "vs_tour_play: open a code walkthrough tour in VS Code",
-        promptGuidelines: [
-            "用户说“讲一下/播放讲解/带我看看这个剧本”时，创建或找到剧本后调用本工具开始播放。",
-        ],
-        parameters: Type.Object({
-            tour: Type.String({ description: "剧本 id 或标题" }),
-            step: Type.Optional(Type.Number({ description: "起始帧序号（1-based，可选）" })),
-        }),
-        async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-            try {
-                const tour = findTour(workspaceRoot(ctx), params.tour.trim());
-                if (!tour) return toolError(new Error(`找不到剧本「${params.tour}」`));
-                let step: number | undefined;
-                if (params.step !== undefined) {
-                    if (!Number.isInteger(params.step) || params.step < 1 || params.step > tour.steps.length) {
-                        return toolError(new Error(`step 超出范围（1-${tour.steps.length}）: ${params.step}`));
-                    }
-                    step = params.step;
-                }
-                pi.appendEntry(TOUR_PLAY_ENTRY_CUSTOM_TYPE, {
-                    tourId: tour.id,
-                    ...(step !== undefined ? { step } : {}),
-                });
+                const play = params.play === true;
+                if (play) pi.appendEntry(TOUR_PLAY_ENTRY_CUSTOM_TYPE, { tourId: tour.id });
                 return {
                     content: [
                         {
                             type: "text",
-                            text: `已请求 VS Code 播放剧本「${tour.title}」${step ? `（从第 ${step} 帧开始）` : ""}。`,
+                            text: `已修改剧本 ${tourLine(tour)}。${play ? "\n已请求 VS Code 播放该剧本。" : ""}`,
                         },
                     ],
-                    details: { ...tourSummary(tour), ...(step !== undefined ? { step } : {}) },
+                    details: { ...tourOutline(tour) },
                 };
             } catch (err) {
                 return toolError(err);

@@ -7,7 +7,7 @@
 - 仓库：`/home/liuqingxue/Projects/pi-bridge-vs-new`
 - 最新提交：`0b531b2 0.0.50: 前端收尾规则单测`
 - 工作区：干净
-- 测试：267 项全通过
+- 测试：273 项全通过
 - 编辑器：**codium**；`npm run pack` 后必须**完全退出重开**，只 reload 不生效
 - 提交约定：用户自己 commit；我给提交词，**提交词必须以版本号开头**（`0.0.50:`），高频小步提交
 - 每轮改动流程：`npm run compile` → `npm test` → `npm run pack`
