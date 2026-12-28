@@ -5,8 +5,13 @@
  * 归约规则与展示派生都在 src/bridge/pi-state.ts（纯函数，可单测）。
  */
 import type { PiAllEvent } from "../../types/pi-type.js";
-import type { PiStateFacts } from "../../../pub-type/backend-chat-msg/index.js";
-import { initialPiStateFacts, reducePiState } from "../../bridge/pi-state.js";
+import type { PiInteractionFact, PiStateFacts } from "../../../pub-type/backend-chat-msg/index.js";
+import {
+    initialPiStateFacts,
+    reducePiState,
+    setPendingInteraction,
+    updateToolCommands,
+} from "../../bridge/pi-state.js";
 import { extractCommands } from "../../bridge/cmd-summary.js";
 import type { ChatPost } from "./chat-post.js";
 
@@ -25,6 +30,11 @@ export class PiStateTracker {
     repost(): void {
         this.lastJson = JSON.stringify(this.facts);
         this.post("piState", this.facts);
+    }
+
+    /** 交互队列变化时更新「请求交互中」事实 */
+    setPendingInteraction(pending: PiInteractionFact | null): void {
+        this.applyFacts(setPendingInteraction(this.facts, pending));
     }
 
     /** 收到 pi 事件（无关事件不会产生推送） */
@@ -58,15 +68,7 @@ export class PiStateTracker {
             const commands = await extractCommands(command);
             if (!commands.length) return;
             if (!this.facts.activity.tools.some((t) => t.callId === callId)) return;
-            this.applyFacts({
-                ...this.facts,
-                activity: {
-                    ...this.facts.activity,
-                    tools: this.facts.activity.tools.map((t) =>
-                        t.callId === callId ? { ...t, commands } : t,
-                    ),
-                },
-            });
+            this.applyFacts(updateToolCommands(this.facts, callId, commands));
         } catch {
             // 解析失败保持只有工具名，不影响其他状态
         }

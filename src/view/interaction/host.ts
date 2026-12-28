@@ -36,6 +36,8 @@ export class InteractionHost {
     private localReplyHandler: ((id: string, res: UiRes) => boolean) | null = null;
     /** 交互页“本轮交互提交后立即中断”回调（main 接到 ChatHost 的延迟中断登记） */
     private interruptAfterHandler: (() => void | Promise<void>) | null = null;
+    /** 待答队列变化 → 宿主同步顶栏「请求交互中」 */
+    private pendingObserver: ((pending: UiReq | null) => void) | null = null;
 
     constructor(
         extensionUri: vscode.Uri,
@@ -60,6 +62,11 @@ export class InteractionHost {
     /** 注册交互页“本轮交互提交后立即中断”的延迟中断登记回调 */
     setInterruptAfterHandler(handler: () => void | Promise<void>): void {
         this.interruptAfterHandler = handler;
+    }
+
+    /** 注册待答队列观察者（顶栏状态用） */
+    setPendingObserver(observer: (pending: UiReq | null) => void): void {
+        this.pendingObserver = observer;
     }
 
     /** 点聊天中断时取消所有未答交互请求（不等扩展继续阻塞） */
@@ -188,9 +195,10 @@ export class InteractionHost {
         this.panel.resolved(id); // 内部会 onStateChange → 刷新侧栏提示
     }
 
-    /** 队列变化 → 侧栏提示条(有没有待答 + 当前题目标题) */
+    /** 队列变化 → 侧栏提示条 + 顶栏状态观察者 */
     private pushHint(): void {
         const cur = this.panel.current();
+        this.pendingObserver?.(cur ?? null);
         this.postChat("interactionHint", {
             active: !!cur,
             id: cur?.id,

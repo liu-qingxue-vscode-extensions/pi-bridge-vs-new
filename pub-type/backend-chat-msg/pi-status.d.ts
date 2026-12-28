@@ -22,14 +22,27 @@ export interface ActiveToolFact {
     commands: string[];
 }
 
+/** 等待用户处理的交互请求（extension_ui_request / 本地参数收集） */
+export interface PiInteractionFact {
+    method: string;
+    title: string;
+    source: "pi" | "local";
+}
+
 /** pi 运行期活动事实（全部来自 pi 事件归约） */
 export interface PiActivityFacts {
     agent: "idle" | "running";
     stream: PiStreamState;
+    /** 正在生成参数时的工具名（toolcall_start 提供，delta/end 沿用） */
+    streamTool: string | null;
     compaction: PiCompactionState;
     retry: PiRetryState;
     tools: ActiveToolFact[];
     queue: { steering: number; followUp: number };
+    /** 等待用户交互；非 null 时顶栏优先显示「请求交互中」 */
+    interaction: PiInteractionFact | null;
+    /** 最近一个事件派生的顶栏状态（下一个事件会覆盖它） */
+    lastEvent: PiStateBadge | null;
 }
 
 /** 顶栏 pi 状态项目的完整事实快照 */

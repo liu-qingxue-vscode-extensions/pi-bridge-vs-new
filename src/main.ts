@@ -94,6 +94,17 @@ export function activate(context: vscode.ExtensionContext) {
     const interaction = new InteractionHost(
         context.extensionUri, pi, postToChat, () => chat.focusInput(),
     );
+    interaction.setPendingObserver((pending) => {
+        piState.setPendingInteraction(
+            pending
+                ? {
+                      method: pending.method,
+                      title: pending.title,
+                      source: pending.source === "local" ? "local" : "pi",
+                  }
+                : null,
+        );
+    });
 
     // ── 面板互斥协调器(会话 / 设置 / 技能: 同一时刻只留一个) ──
     const panelSwitch = createPanelSwitch();

@@ -43,6 +43,28 @@ export function systemNotifyCommand(
     return null;
 }
 
+const INTERACTION_METHOD_LABEL: Record<string, string> = {
+    select: "选择",
+    confirm: "确认",
+    input: "输入",
+    editor: "编辑",
+};
+
+/** 交互请求 → 通知标题/正文（正文带上交互 title，有 message 时附带） */
+export function interactionNotice(
+    method: string,
+    title: string,
+    message?: string,
+): { title: string; body: string } {
+    const kind = INTERACTION_METHOD_LABEL[method] ?? method;
+    const main = (title || "").trim() || "(无标题)";
+    const extra = (message || "").trim();
+    return {
+        title: `pi 请求交互（${kind}）`,
+        body: extra && extra !== main ? `${main} · ${extra}` : main,
+    };
+}
+
 export interface NotifyDeps {
     showVscode: (title: string, body: string) => void;
     platform?: NodeJS.Platform;

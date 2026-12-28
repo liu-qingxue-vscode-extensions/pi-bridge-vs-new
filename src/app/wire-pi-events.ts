@@ -21,7 +21,7 @@ import { createNoticePatch, customMessagePatch, extractText, toChatPatch } from 
 import { PROPOSAL_ENTRY_CUSTOM_TYPE, parseProposalPayload } from "../bridge/proposal.js";
 import { TOUR_PLAY_ENTRY_CUSTOM_TYPE, parseTourPlayEntry } from "../bridge/tour/index.js";
 import { pushCmdSummaries } from "../bridge/cmd-summary.js";
-import { notifyAgentDone } from "../pi/notify.js";
+import { interactionNotice, notifyAgentDone } from "../pi/notify.js";
 import { CacheMissTracker, cacheMissNoticeText } from "../bridge/cache-miss.js";
 import { findModelPrice, getModelPrices } from "../pi/model-limits.js";
 import { compactHome } from "../utils/paths.js";
@@ -216,7 +216,24 @@ export function wirePiEvents(deps: PiEventWiringDeps): void {
             chatHost.onQueueUpdate(event.steering, event.followUp);
         }
         // 需要回复的 extension_ui_request 走交互面板(返回 true = 已消费)
-        if (interaction.handleEvent(event)) return;
+        if (interaction.handleEvent(event)) {
+            if (event.type === "extension_ui_request") {
+                const title = Object.getOwnPropertyDescriptor(event, "title")?.value;
+                const message = Object.getOwnPropertyDescriptor(event, "message")?.value;
+                const notice = interactionNotice(
+                    event.method,
+                    typeof title === "string" ? title : "",
+                    typeof message === "string" ? message : "",
+                );
+                notifyAgentDone(
+                    vsSettings.get("pi-bridge.notice.onAgentDone"),
+                    notice.title,
+                    notice.body,
+                    { showVscode: (t, b) => void vscode.window.showInformationMessage(`${t} · ${b}`) },
+                );
+            }
+            return;
+        }
         if (suppressChatPatch) return;
         toChatPatch(event, (msg) => {
             if (msg.kind === "patch") {

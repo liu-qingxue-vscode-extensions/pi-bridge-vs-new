@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+    interactionNotice,
     normalizeNotifyChannel,
     notifyAgentDone,
     systemNotifyCommand,
@@ -77,4 +78,19 @@ test("notifyAgentDone: 平台不支持 / spawn 失败 → 回落 VS Code 通知"
         }) as never,
     });
     assert.deepEqual(calls, ["vscode:t:b"], "ENOENT → 回落通知");
+});
+
+test("interactionNotice: 标题带交互类型，正文含交互 title 与可选 message", () => {
+    assert.deepEqual(interactionNotice("select", "是否允许执行该命令？"), {
+        title: "pi 请求交互（选择）",
+        body: "是否允许执行该命令？",
+    });
+    assert.deepEqual(interactionNotice("confirm", "确认操作", "是否允许写入文件？"), {
+        title: "pi 请求交互（确认）",
+        body: "确认操作 · 是否允许写入文件？",
+    });
+    assert.deepEqual(interactionNotice("input", ""), {
+        title: "pi 请求交互（输入）",
+        body: "(无标题)",
+    });
 });
