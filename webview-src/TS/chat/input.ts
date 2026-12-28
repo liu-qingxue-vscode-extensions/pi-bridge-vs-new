@@ -21,6 +21,7 @@ import { post } from "../post.js";
 import { autoGrow, autoGrowNow } from "./input/height.js";
 import { sendInput } from "./input/send.js";
 import { setupClipboardCopy } from "./input/clipboard.js";
+import { shouldExitInputOnEscape } from "./input/rules.js";
 
 export { syncPadding, autoGrow, autoGrowNow } from "./input/height.js";
 export { applyStyleVars } from "./input/styles.js";
@@ -44,6 +45,16 @@ export function setupInput(): void {
         // B27:先给斜杠补全一次机会
         //   (它开着时 ↑↓/Enter/Tab/Esc 都归它 )
         if (slashMenuConsume(e)) return;
+        if (e.key === "Escape" && !e.isComposing) {
+            const composing = e.isComposing;
+            // 等所有 Esc 消费者（右键菜单/模型选择/命令弹层/交互提示等）先处理；
+            // 没人消费（defaultPrevented=false）→ 退出输入框，把焦点交回聊天页
+            queueMicrotask(() => {
+                if (document.activeElement !== inputEl) return;
+                if (shouldExitInputOnEscape(composing, e.defaultPrevented)) inputEl.blur();
+            });
+            return;
+        }
         if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey) {
             e.preventDefault();
             sendInput();

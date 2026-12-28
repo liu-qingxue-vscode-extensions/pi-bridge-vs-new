@@ -278,3 +278,10 @@ body {
   border-color: var(--vscode-inputValidation-errorBorder, #be1100);
   color: var(--vscode-errorForeground, #f48771);
 }
+
+/* 键盘导航选中项 */
+.kbd-selected {
+  outline: 2px solid var(--vscode-focusBorder, #3794ff);
+  outline-offset: -2px;
+  background: var(--vscode-list-activeSelectionBackground, rgba(55, 148, 255, .18));
+}

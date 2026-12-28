@@ -24,6 +24,7 @@ export { PiCommand } from "./pi-cmd.js"
 export { StyleVarsName, toggle } from "./style-vars.js"
 // pi 当前状态
 export type * from "./pi-status.js";
+export type { ChatShortcutConfig } from "./shortcuts.js";
 import { CmdItem } from "./rail-cmd.js"
 import { ProposalItem } from "./proposal.js"
 import { SnapBlock } from "./tool-block.js"
@@ -41,6 +42,7 @@ export interface QueueItemView {
 }
 import { PiCommand } from "./pi-cmd.js"
 import type { PiStateFacts } from "./pi-status.js"
+import type { ChatShortcutConfig } from "./shortcuts.js"
 export type ChatMessage =
     { kind: "railCommands"; payload: CmdItem[] }
     | {
@@ -112,6 +114,8 @@ export type ChatMessage =
             title?: string;
         }
     }
+    | { kind: "chatShortcuts"; payload: ChatShortcutConfig }
+    | { kind: "setInputText"; payload: { text: string } }
     | { kind: "focusInput" }
     | { kind: "insertToInput"; payload: { text: string } }
     | { kind: "sendText"; payload: { text: string } }

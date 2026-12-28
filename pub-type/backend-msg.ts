@@ -6,9 +6,14 @@ import { SessionInfo } from "./backend-session-msg.js"
 import { FieldView as PiSettingFieldView } from "./backend-setting-msg.js"
 import { SkillView } from "./backend-skill-msg.js"
 import { TourView } from "./backend-tour-msg.js"
+/** 独立面板通用控制消息（焦点 / 快捷键键位） */
+export type PanelControlMessage =
+    | { kind: "focusPanel" }
+    | { kind: "panelShortcut"; payload: { key: string } };
+
 export type BackendMessage = DebugMessage | ChatMessage | HistoryMessage
     | CmdCMessage | InteractionMessage | SessionMessage
-    | PiSettingMessage | SkillMessage | TourMessage
+    | PiSettingMessage | SkillMessage | TourMessage | PanelControlMessage
 
 // 将一个巨大的联合类型按一个字段的取值提出其中一个分支。
 export type BackMsg<K extends BackendMessage["kind"]> = Extract<BackendMessage,

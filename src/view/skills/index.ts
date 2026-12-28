@@ -10,6 +10,7 @@
  *   差别:它没有队列 / 没有自动关闭 / 没有握手生命周期
  *        - 它就是个"看得久一点的窗口"打开了就一直开着
  */
+import { panelShortcutKey } from "../panel-shortcut-key.js";
 import * as vscode from "vscode";
 import { loadWebviewHtml } from "../html-loader.js";
 
@@ -45,9 +46,15 @@ export class SkillsPanel {
                 panel.webview,
             );
 
+            let initSent = false;
             panel.webview.onDidReceiveMessage((msg: { kind?: string; name?: string }) => {
                 if (typeof msg?.kind !== "string") return;
                 // 前端来的请求 → 交给 main(它去读磁盘 / 建文件 )
+                if (!initSent) {
+                    initSent = true;
+                    this.post("panelShortcut", { key: panelShortcutKey("skills") });
+                    this.post("focusPanel", undefined);
+                }
                 this.onMessage(msg.kind, msg);
             });
 
@@ -56,6 +63,10 @@ export class SkillsPanel {
             });
         }
         this.panel.reveal(this.panel.viewColumn ?? this.lastColumn);
+
+        // 面板显示后把焦点交给 webview，并同步当前单键快捷键
+        this.post("focusPanel", undefined);
+        this.post("panelShortcut", { key: panelShortcutKey("skills") });
     }
 
     /** 已打开 → 推数据(没打开就[静默丢弃]下次打开时会主动要 )*/

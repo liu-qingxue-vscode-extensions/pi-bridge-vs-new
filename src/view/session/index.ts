@@ -15,6 +15,7 @@
  *   前端 → 宿主:ready / refreshSessions / newSession / switchSession /
  *                exportSession / importSession / deleteSession
  */
+import { panelShortcutKey } from "../panel-shortcut-key.js";
 import * as vscode from "vscode";
 import { loadWebviewHtml } from "../html-loader.js";
 import { classNamesFromVars, readStyleVars, styleVarsToCss } from "../style-config.js";
@@ -56,8 +57,14 @@ export class SessionPanel {
                 classNamesFromVars(vars).join(" "),
             );
 
+            let initSent = false;
             panel.webview.onDidReceiveMessage((msg: { kind?: string }) => {
                 if (typeof msg?.kind !== "string") return;
+                if (!initSent) {
+                    initSent = true;
+                    this.post("panelShortcut", { key: panelShortcutKey("sessions") });
+                    this.post("focusPanel", undefined);
+                }
                 this.onMessage(msg.kind, msg);
             });
 
@@ -66,6 +73,10 @@ export class SessionPanel {
             });
         }
         this.panel.reveal(this.panel.viewColumn ?? this.lastColumn);
+
+        // 面板显示后把焦点交给 webview，并同步当前单键快捷键
+        this.post("focusPanel", undefined);
+        this.post("panelShortcut", { key: panelShortcutKey("sessions") });
     }
 
     /** 已打开 → 推数据(没打开就[静默丢弃]下次打开时会主动要 )*/

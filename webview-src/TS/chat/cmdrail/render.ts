@@ -237,7 +237,9 @@ export function setupPopoverDismissal(): void {
         closePopover();
     });
     document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape" && popover) closePopover();
+        if (e.key !== "Escape" || !popover) return;
+        closePopover();
+        e.preventDefault();
     });
     window.addEventListener("scroll", closePopover, true);
     window.addEventListener("resize", closePopover);

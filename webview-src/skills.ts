@@ -14,6 +14,8 @@
  * [为什么不内嵌展开?]用户:“查看内容是下拉这个东西 下拉这个东西不要啊 ”
  *   → 内容可能很长 内嵌会把列表撑得很乱 直接跳编辑器更舒服
  */
+import { setupPanelCloseShortcut } from "./TS/panel-shortcut.js";
+import { setupPanelListNav } from "./TS/panel-list-nav.js";
 import { showContextMenu } from "./TS/chat/context-menu.js";
 import { post } from "./TS/post.js";
 import { needEl } from "./TS/get-dom.js";
@@ -213,3 +215,9 @@ reloadBtn.addEventListener("click", () => post({ kind: "openSkills" }));
 
 // 打开时主动要一次数据
 post({ kind: "openSkills" });
+
+// 面板聚焦时再按同一个键 → 关闭面板并回到聊天
+setupPanelCloseShortcut("k");
+
+// 上下键选择技能/新建技能；Enter 触发点击（注入/发送/新建）
+setupPanelListNav(listEl, { selector: ".sk-item" });

@@ -26,6 +26,7 @@ import { needsRestartHint } from "./utils.js";
 import { createVSLogger } from "../../logger.js";
 import { toErrorMessage } from "../../utils/fmt-err.js";
 import { writeVscodeSetting } from "./vscode-settings.js";
+import { normalizeShortcutSetting } from "../../bridge/shortcut-config.js";
 
 const log = createVSLogger("settings-actions")
 
@@ -83,7 +84,16 @@ export function createSettingsActions(deps: SettingsActionsDeps): SettingsAction
                 //   (用前缀判断就够 pi 的字段不可能以 pi-bridge. 开头 )
                 //   例如 pi-bridge.skills.clickAction(技能单击行为 )
                 if (k.startsWith("pi-bridge.")) {
-                    await writeVscodeSetting(k, v);
+                    if (k.startsWith("pi-bridge.shortcuts.")) {
+                        const norm = normalizeShortcutSetting(k, v);
+                        if (norm === null) {
+                            log.warn(`未知快捷键设置项 ${k}，已忽略`);
+                            continue;
+                        }
+                        await writeVscodeSetting(k, norm);
+                    } else {
+                        await writeVscodeSetting(k, v);
+                    }
                     savedKeys.push(k);
                     continue;
                 }

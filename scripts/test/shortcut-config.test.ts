@@ -1,0 +1,107 @@
+/** 快捷键配置纯规则：单键校验、默认值、非法回退 */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+    DEFAULT_CHAT_SHORTCUTS,
+    adjustMainFont,
+    normalizeShortcutSetting,
+    normalizeSingleKey,
+    readChatShortcutConfig,
+    withShortcutHint,
+} from "../../src/bridge/shortcut-config.js";
+import { resolveChatShortcut } from "../../webview-src/TS/chat/shortcuts-rules.js";
+
+test("normalizeSingleKey: 只接受单个非空白字符，字母小写，非法回退", () => {
+    assert.equal(normalizeSingleKey("S", "x"), "s");
+    assert.equal(normalizeSingleKey(",", "x"), ",");
+    assert.equal(normalizeSingleKey("ab", "x"), "x");
+    assert.equal(normalizeSingleKey("", "x"), "x");
+    assert.equal(normalizeSingleKey(" ", "x"), "x");
+    assert.equal(normalizeSingleKey(123, "x"), "x");
+});
+
+test("readChatShortcutConfig: 未配置/非法回默认，合法单键覆盖", () => {
+    assert.deepEqual(readChatShortcutConfig(() => undefined), DEFAULT_CHAT_SHORTCUTS);
+    const cfg = readChatShortcutConfig((key) => {
+        if (key === "pi-bridge.shortcuts.sessions") return "a";
+        if (key === "pi-bridge.shortcuts.settings") return "too-long";
+        if (key === "pi-bridge.shortcuts.noticeboard") return "m";
+        return undefined;
+    });
+    assert.deepEqual(cfg, { ...DEFAULT_CHAT_SHORTCUTS, sessions: "a", noticeboard: "m" });
+});
+
+test("normalizeShortcutSetting: 只处理快捷键键", () => {
+    assert.equal(normalizeShortcutSetting("pi-bridge.shortcuts.skills", "K"), "k");
+    assert.equal(normalizeShortcutSetting("pi-bridge.shortcuts.tours", "??"), "t");
+    assert.equal(normalizeShortcutSetting("pi-bridge.style.inputRadius", "10"), null);
+});
+
+test("resolveChatShortcut: 使用自定义单键配置", () => {
+    const cfg = {
+        ...DEFAULT_CHAT_SHORTCUTS,
+        sessions: "a",
+        settings: "b",
+        skills: "c",
+        tours: "d",
+        noticeboard: "e",
+    };
+    const base = {
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+        editable: false,
+        composing: false,
+        boardOpen: false,
+    };
+    assert.equal(resolveChatShortcut({ ...base, key: "a" }, cfg), "openSessions");
+    assert.equal(resolveChatShortcut({ ...base, key: "b" }, cfg), "openSettings");
+    assert.equal(resolveChatShortcut({ ...base, key: "c" }, cfg), "openSkills");
+    assert.equal(resolveChatShortcut({ ...base, key: "d" }, cfg), "openTours");
+    assert.equal(resolveChatShortcut({ ...base, key: "e" }, cfg), "toggleBoard");
+    assert.equal(resolveChatShortcut({ ...base, key: "s" }, cfg), null);
+});
+
+test("adjustMainFont: 步长 1，范围 -20..40", () => {
+    assert.equal(adjustMainFont(0, 1), 1);
+    assert.equal(adjustMainFont(0, -1), -1);
+    assert.equal(adjustMainFont(-20, -1), -20);
+    assert.equal(adjustMainFont(40, 1), 40);
+});
+
+test("resolveChatShortcut: + / = 增大主字号，- 减小主字号", () => {
+    const base = {
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+        editable: false,
+        composing: false,
+        boardOpen: false,
+    };
+    assert.equal(resolveChatShortcut({ ...base, key: "+", shiftKey: true }), "fontIncrease");
+    assert.equal(resolveChatShortcut({ ...base, key: "=" }), "fontIncrease");
+    assert.equal(resolveChatShortcut({ ...base, key: "-" }), "fontDecrease");
+    assert.equal(resolveChatShortcut({ ...base, key: "+", editable: true }), null);
+});
+
+test("resolveChatShortcut: e 打开输入编辑虚拟文件", () => {
+    const base = {
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+        editable: false,
+        composing: false,
+        boardOpen: false,
+    };
+    assert.equal(resolveChatShortcut({ ...base, key: "e" }), "editInput");
+    assert.equal(resolveChatShortcut({ ...base, key: "e", editable: true }), null);
+});
+
+test("withShortcutHint: 按钮悬停提示追加快捷键", () => {
+    assert.equal(withShortcutHint("会话管理", "s"), "会话管理（快捷键 s）");
+    assert.equal(withShortcutHint("设置", ","), "设置（快捷键 ,）");
+    assert.equal(withShortcutHint("设置", ""), "设置");
+});

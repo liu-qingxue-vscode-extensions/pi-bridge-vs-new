@@ -10,6 +10,7 @@ import {
     parseStatusItemCount,
     parseStringArray,
     sendButtonState,
+    shouldExitInputOnEscape,
     shouldShowOverflowScroll,
 } from "../../webview-src/TS/chat/input/rules.js";
 
@@ -60,4 +61,11 @@ test("parseStringArray: 坏 JSON/非数组回退，只保留字符串项", () =>
     assert.deepEqual(parseStringArray("{}"), []);
     assert.deepEqual(parseStringArray('["a", 2, "b"]'), ["a", "b"]);
     assert.deepEqual(parseStringArray("bad", ["x"]), ["x"]);
+});
+
+test("shouldExitInputOnEscape: 被消费或输入法组词时不退出；无人消费时退出输入框", () => {
+    assert.equal(shouldExitInputOnEscape(false, false), true);
+    assert.equal(shouldExitInputOnEscape(false, true), false);
+    assert.equal(shouldExitInputOnEscape(true, false), false);
+    assert.equal(shouldExitInputOnEscape(true, true), false);
 });

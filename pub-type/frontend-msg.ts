@@ -103,6 +103,12 @@ export type FrontendMessage =
     //  B26:侧栏[前往] → 把编辑器交互面板弹到前面
     //   (也是一条[本地消息] 不发 pi )
     | { kind: "interactionFocus" }
+    // 编辑器区面板内再按同一个键 → 关闭面板并把焦点还给聊天
+    | { kind: "closePanel" }
+    // 聊天区 +/- 调整主字号（宿主写 pi-bridge.font.main）
+    | { kind: "adjustMainFont"; delta: number }
+    // 按 E：把输入框内容打开到可编辑虚拟文件
+    | { kind: "editInput"; text: string }
     //  B27:拉命令列表(斜杠补全用  问 pi 的 get_commands )
     | { kind: "listCommands" }
     //  供应商凭据(B24):写的是 auth.json  不是 settings.json

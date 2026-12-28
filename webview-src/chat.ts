@@ -23,6 +23,7 @@ import { setupSessions } from "./TS/chat/sessions.js";
 import { setupCompact } from "./TS/chat/compact.js";
 import { setupModelPicker } from "./TS/chat/model-picker.js";
 import { setupSettingsPanel } from "./TS/chat/settings-panel.js";
+import { setupShortcuts } from "./TS/chat/shortcuts.js";
 import { btnSkills, btnTours } from "./TS/chat/dom.js";
 import { setupMarkdown } from "./TS/chat/markdown.js";
 import { setupSlashMenu } from "./TS/chat/slash-menu.js";
@@ -66,6 +67,7 @@ safe("sessions", setupSessions);
 safe("compact", setupCompact);
 safe("modelPicker", setupModelPicker);
 safe("settings", setupSettingsPanel);
+safe("shortcuts", setupShortcuts);
 
 safe("uiRequest", setupUiRequest);
 // B32:自由按钮容器(气泡区左侧那根竖条 )

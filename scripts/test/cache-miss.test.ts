@@ -61,14 +61,14 @@ test("CacheMissTracker: model switch / idle 标签；compaction/cache_warm 重�
         provider: "p", model: "new", timestamp: 1000, usage: usage(100000, 0, 0),
     });
     assert.equal(switched?.modelChanged, true);
-    assert.equal(cacheMissNoticeText(switched!), "Cache miss after model switch: 100k tokens re-billed (~$0.90)");
+    assert.equal(cacheMissNoticeText(switched!), "Cache miss after model switch: 100k tokens re-billed (~¥0.90)");
 
     tracker.onEntry({ type: "compaction" });
     tracker.onAssistantMessage({ provider: "p", model: "new", timestamp: 2000, usage: usage(100000, 1000, 0) });
     const idle = tracker.onAssistantMessage({
         provider: "p", model: "new", timestamp: 2000 + 6 * 60 * 1000, usage: usage(100000, 0, 0),
     });
-    assert.equal(cacheMissNoticeText(idle ?? { missedTokens: 0, missedCost: 0, idleMs: 0, modelChanged: false }), "Cache miss after 6m idle: 100k tokens re-billed (~$0.90)");
+    assert.equal(cacheMissNoticeText(idle ?? { missedTokens: 0, missedCost: 0, idleMs: 0, modelChanged: false }), "Cache miss after 6m idle: 100k tokens re-billed (~¥0.90)");
 
     tracker.onEntry({
         type: "usage", kind: "cache_warm", provider: "p", model: "new", timestamp: "2026-01-01T00:00:00.000Z",

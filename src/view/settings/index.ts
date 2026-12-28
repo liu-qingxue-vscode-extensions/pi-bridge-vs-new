@@ -13,6 +13,7 @@
  *   骨架完全一样(WebviewPanel + 记住上次的列 + ready 握手 )
  *   差别:它要注入 styleVars 而且字号等样式靠 CSS 变量
  */
+import { panelShortcutKey } from "../panel-shortcut-key.js";
 import * as vscode from "vscode";
 import { loadWebviewHtml } from "../html-loader.js";
 import { classNamesFromVars, readStyleVars, styleVarsToCss } from "../style-config.js";
@@ -52,8 +53,14 @@ export class SettingsPanel {
                 classNamesFromVars(vars).join(" "),
             );
 
+            let initSent = false;
             panel.webview.onDidReceiveMessage((msg: { kind?: string }) => {
                 if (typeof msg?.kind !== "string") return;
+                if (!initSent) {
+                    initSent = true;
+                    this.post("panelShortcut", { key: panelShortcutKey("settings") });
+                    this.post("focusPanel", undefined);
+                }
                 this.onMessage(msg.kind, msg);
             });
 
@@ -62,6 +69,10 @@ export class SettingsPanel {
             });
         }
         this.panel.reveal(this.panel.viewColumn ?? this.lastColumn);
+
+        // 面板显示后把焦点交给 webview，并同步当前单键快捷键
+        this.post("focusPanel", undefined);
+        this.post("panelShortcut", { key: panelShortcutKey("settings") });
     }
 
     /** 已打开 → 推数据(没打开就静默丢弃 下次打开会主动要 )*/

@@ -149,7 +149,7 @@ export function setNoticeTab(tab: string): void {
     if (!isNotices) renderStatusBoard();
 }
 
-/** 打开面板并切到指定标签（输入区状态栏「更多」入口） */
+/** 打开面板并切到指定标签（输入区状态项点击入口） */
 export function openNoticeTab(tab: string): void {
     setNoticeTab(tab);
     if (!ui.panelExpanded) setExpanded(true);

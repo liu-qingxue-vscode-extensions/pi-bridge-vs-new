@@ -10,6 +10,7 @@ import type { TourPlayer } from "../view/tour/player.js";
 import type { PanelSwitch } from "../view/panel-switch.js";
 import type { SkillsActions } from "../view/skills/actions.js";
 import type { ToursActions } from "../view/tours/actions.js";
+import type { InputEditService } from "../view/input-edit.js";
 import { buildEditorSnippet } from "../view/editor-context.js";
 
 /** 评论卡片里的 command URI 参数是 { id } 对象；运行时校验后取字符串 */
@@ -28,10 +29,11 @@ export interface CommandWiringDeps {
     panelSwitch: PanelSwitch;
     skillsActions: SkillsActions;
     toursActions: ToursActions;
+    inputEdit: InputEditService;
 }
 
 export function wireCommands(deps: CommandWiringDeps): vscode.Disposable[] {
-    const { chat, chatHost, debug, proposal, tourPlayer, panelSwitch, skillsActions, toursActions } = deps;
+    const { chat, chatHost, debug, proposal, tourPlayer, panelSwitch, skillsActions, toursActions, inputEdit } = deps;
     return [
         vscode.commands.registerCommand("pi-bridge.tourList", () => void tourPlayer.pickAndPlay()),
         vscode.commands.registerCommand("pi-bridge.tourNext", () => tourPlayer.next()),
@@ -61,6 +63,9 @@ export function wireCommands(deps: CommandWiringDeps): vscode.Disposable[] {
         }),
         vscode.commands.registerCommand("pi-bridge.focusInput", () => {
             chat.focusInput();
+        }),
+        vscode.commands.registerCommand("pi-bridge.editInputApply", () => {
+            void inputEdit.applyActive();
         }),
         vscode.commands.registerCommand("pi-bridge.insertSelectionToInput", () => {
             const editor = vscode.window.activeTextEditor;

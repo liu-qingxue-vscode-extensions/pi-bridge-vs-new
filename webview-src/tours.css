@@ -166,3 +166,10 @@ body {
 }
 #toast[data-show="1"] { opacity: 1; transform: translateX(-50%) translateY(0); }
 #toast[data-kind="err"] { border-color: var(--vscode-charts-red, #e05252); }
+
+/* 键盘导航选中项 */
+.kbd-selected {
+  outline: 2px solid var(--vscode-focusBorder, #3794ff);
+  outline-offset: -2px;
+  background: var(--vscode-list-activeSelectionBackground, rgba(55, 148, 255, .18));
+}

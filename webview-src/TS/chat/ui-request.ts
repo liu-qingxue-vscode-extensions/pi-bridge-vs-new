@@ -74,6 +74,7 @@ export function setupUiRequest(): void {
         const t = e.target as HTMLElement | null;
         // 正在输入框/编辑框里打字 → 让给控件自己
         if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+        e.preventDefault();
         post({ kind: "uiResponse", id: hint.id, cancelled: true });
     });
 }

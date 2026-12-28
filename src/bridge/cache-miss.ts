@@ -158,10 +158,10 @@ export function formatCacheMissTokens(count: number): string {
     return `${Math.round(count / 1_000_000)}M`;
 }
 
-/** 与 pi TUI 一致：低于阈值返回 null；否则生成 warning 文案 */
+/** 与 pi TUI 一致：低于阈值返回 null；否则生成 warning 文案（金额沿用配置价目表单位：人民币） */
 export function cacheMissNoticeText(miss: CacheMiss): string | null {
     if (miss.missedTokens < 20_000 && miss.missedCost < 0.1) return null;
-    const cost = miss.missedCost >= 0.01 ? ` (~$${miss.missedCost.toFixed(2)})` : "";
+    const cost = miss.missedCost >= 0.01 ? ` (~¥${miss.missedCost.toFixed(2)})` : "";
     const reBilled = `${formatCacheMissTokens(miss.missedTokens)} tokens re-billed${cost}`;
     let label = "Cache miss";
     if (miss.modelChanged) label = "Cache miss after model switch";

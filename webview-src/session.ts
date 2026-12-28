@@ -16,6 +16,8 @@
  *   这里 → 宿主:refreshSessions / newSession / switchSession /
  *                exportSession / importSession / deleteSession
  */
+import { setupPanelCloseShortcut } from "./TS/panel-shortcut.js";
+import { setupPanelListNav } from "./TS/panel-list-nav.js";
 import { showContextMenu } from "./TS/chat/context-menu.js";
 import { fmtTime, prettyPath, treeify, type SessionInfo } from "./TS/sessions/session-util.js";
 import { post } from "./TS/post.js";
@@ -371,3 +373,9 @@ window.addEventListener("message", (e: MessageEvent) => {
 //   B35:名字叫 sessionReady 不叫 ready
 //     聊天页已经占用 ready 了 而语义不同(那边是“重放快照”)
 post({ kind: "sessionReady" });
+
+// 面板聚焦时再按同一个键 → 关闭面板并回到聊天
+setupPanelCloseShortcut("s");
+
+// 上下键选择目录/会话；Enter 触发点击（目录展开、会话打开）
+setupPanelListNav(listEl, { selector: ".sg-head, .session-item" });

@@ -18,11 +18,12 @@ import type { ChatState } from "./state.js";
 import type { InteractionHost } from "../interaction/host.js";
 import type { SessionController } from "../session/controller.js";
 import type { CommandController } from "../command/controller.js";
-import { writeVscodeSetting } from "../settings/vscode-settings.js";
+import { readVscodeSetting, writeVscodeSetting } from "../settings/vscode-settings.js";
 import { createVSLogger } from "../../logger.js";
 import type { AgentRuntime } from "../../runtime/agent-runtime.js";
 import { IN_PI_INJECT_SETTING, isInPiInjectionEnabled } from "../../pi/in-pi-gate.js";
 import { vsSettings } from "../../vs-settings.js";
+import { adjustMainFont } from "../../bridge/shortcut-config.js";
 import {
     PROPOSAL_DECISION_INTERNAL_PREFIX,
     type ProposalDecision,
@@ -51,6 +52,8 @@ export interface ChatHostDeps {
     chatState: ChatState;
     /** 会话领域(新建/改名/切换/克隆分叉 + 待生效会话参数) */
     sessions: SessionController;
+    /** 把输入框内容打开到可编辑虚拟文件 */
+    openInputEdit: (text: string) => void;
     /** 侧栏 ⚙ → 打开/切到设置面板(走互斥协调器) */
     openSettings: () => void;
     /** 侧栏技能按钮 → 打开/切到技能面板并重新扫描 */
@@ -182,6 +185,16 @@ export class ChatHost {
             case "openTours":
                 this.deps.openTours();
                 return;
+            case "editInput":
+                this.deps.openInputEdit(msg.text);
+                return;
+            case "adjustMainFont": {
+                const curRaw = readVscodeSetting("pi-bridge.font.main", 0);
+                const cur = typeof curRaw === "number" && Number.isFinite(curRaw) ? curRaw : 0;
+                const next = adjustMainFont(cur, msg.delta);
+                if (next !== cur) void writeVscodeSetting("pi-bridge.font.main", next);
+                return;
+            }
             case "tourPlay":
                 return this.handleTourPlay(msg.id, msg.step);
             case "tourDelete":

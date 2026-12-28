@@ -2,18 +2,17 @@
  * ext-status.ts - 输入区状态栏（pi 扩展 ctx.ui.setStatus）
  *
  * 结构：#input-bar 左侧二级容器 #ext-status-bar
- *   ├ #ext-status-slots：固定宽度的状态项槽位（注册顺序固定）
- *   └ #ext-status-more：末尾固定的「更多」按钮（预留）
+ *   └ #ext-status-slots：固定宽度的状态项槽位（点击打开状态栏并定位）
  *
  * 规则：
  *   · 每个状态项占一个固定宽度槽位，文本过长省略、悬停 title 显示完整（去掉 ANSI 控制码）
  *   · 状态文本里的 ANSI 颜色（如 38;2;r;g;b）解析成带色片段，不显示乱码
- *   · 总槽位数来自设置 pi-bridge.status.itemCount（包含末尾「更多」）
+ *   · 总槽位数来自设置 pi-bridge.status.itemCount
  *   · 首次出现的 key 按到达顺序注册，位置固定；超出容量不显示
  *   · key 被清空只清空该槽位文本，保留槽位避免后续项跳动
  */
 import type { ExtStatusItem } from "../../../pub-type/backend-chat-msg/index.js";
-import { extStatusSlots, extStatusMore } from "./dom.js";
+import { extStatusSlots } from "./dom.js";
 import { appendAnsiInline, stripAnsi } from "./ansi.js";
 
 let order: string[] = [];
@@ -35,7 +34,7 @@ export function getStatusItems(): { key: string; text: string | null }[] {
 }
 
 function capacity(): number {
-    return Math.max(0, itemCount - 1);
+    return Math.max(0, itemCount);
 }
 
 /** 当前优先级顺序（statusKey 列表；状态板分组/拖拽用） */
@@ -81,11 +80,11 @@ function render(): void {
         // 项目内容固定为：statusKey: statusText（text 部分保留 ANSI 颜色）
         slot.appendChild(document.createTextNode(`${key}: `));
         appendAnsiInline(slot, text);
-        slot.title = `${key}: ${plain}`;
+        slot.title = `${key}: ${plain}\n点击查看状态栏`;
+        slot.setAttribute("role", "button");
+        slot.tabIndex = 0;
         extStatusSlots.appendChild(slot);
     }
-    extStatusMore.textContent = "更多";
-    extStatusMore.title = "查看全部状态";
     for (const fn of changeListeners) fn();
 }
 
@@ -105,7 +104,7 @@ export function setStatusBlacklist(keys: string[]): void {
     render();
 }
 
-/** 设置里的项目总数（含更多按钮） */
+/** 设置里的状态项目总数 */
 export function setStatusItemCount(n: number): void {
     const next = Number.isFinite(n) ? Math.max(1, Math.min(20, Math.floor(n))) : 4;
     if (next === itemCount) return;

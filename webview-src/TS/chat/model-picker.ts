@@ -214,10 +214,11 @@ window.addEventListener("blur", () => {
     hidePricePop();
 });
 document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-        closePicker();
-        hidePricePop();
-    }
+    if (e.key !== "Escape") return;
+    const had = pickerEl !== null || pricePopEl !== null;
+    closePicker();
+    hidePricePop();
+    if (had) e.preventDefault();
 });
 // 滚轮:让它在列表里滚动 不要穿透到消息区去滚页面
 document.addEventListener(

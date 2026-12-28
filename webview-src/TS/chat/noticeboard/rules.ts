@@ -18,6 +18,15 @@ export function normalizeNoticeTab(tab: string | undefined | null): NoticeTab {
     return tab === "status" ? "status" : "notices";
 }
 
+const NOTICE_TAB_ORDER: NoticeTab[] = ["notices", "status"];
+
+/** 在通知/状态两个标签间循环（step=+1 下一个，-1 上一个） */
+export function cycleNoticeTab(tab: NoticeTab, step: number): NoticeTab {
+    const cur = NOTICE_TAB_ORDER.indexOf(normalizeNoticeTab(tab));
+    const len = NOTICE_TAB_ORDER.length;
+    return NOTICE_TAB_ORDER[(cur + step + len) % len] ?? "notices";
+}
+
 export function normalizeNoticeHeights(
     heights?: { notices?: unknown; status?: unknown } | null,
 ): { notices: number | null; status: number | null } {

@@ -252,3 +252,9 @@ html { font-size: var(--pi-font-base); }
 @keyframes pi-tb-spin { to { transform: rotate(360deg); } }
 #btn-compact.spinning svg { animation: pi-tb-spin 1.1s linear infinite; }
 #btn-compact.spinning { color: var(--vscode-charts-yellow, #d7a12c); }
+
+/* 点击输入区状态项后定位到对应行 */
+.status-board-item.status-board-target {
+  outline: 2px solid var(--vscode-focusBorder, #007acc);
+  outline-offset: -2px;
+}

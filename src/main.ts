@@ -33,6 +33,8 @@ import { AgentRuntime } from "./runtime/agent-runtime.js";
 import { ProposalComments } from "./view/proposal-comments.js";
 import { TourPlayer } from "./view/tour/player.js";
 import { PiStateTracker } from "./view/chat/pi-state.js";
+import { InputEditService } from "./view/input-edit.js";
+import { readChatShortcutConfig } from "./bridge/shortcut-config.js";
 
 const log = createVSLogger("main")
 
@@ -66,6 +68,7 @@ export function activate(context: vscode.ExtensionContext) {
 
     // ── 第一块板子:侧栏 chat ──
     const chat = new Chat(context.extensionUri, cwd);
+    const inputEdit = new InputEditService((text) => chat.setInputText(text));
     // 通知 / 状态下拉板各自记住的拖动高度（px；globalState 持久化，跨重启保留）
     const PANEL_HEIGHTS_KEY = "pi-bridge.chat.noticePanelHeights";
     const readPanelHeights = (): { notices: number | null; status: number | null } => {
@@ -130,7 +133,13 @@ export function activate(context: vscode.ExtensionContext) {
     // ── 设置领域(面板 + 消息路由 + 动作 + 推数据) ──
     // 面板消息处理器要等 actions 建好才能确定 → 先委托给可变引用
     let handleSettingsMessage: (kind: string, payload?: unknown) => void = () => { };
-    const settingsPanel = new SettingsPanel(context.extensionUri, (kind, payload) => {
+    let settingsPanel: SettingsPanel;
+    settingsPanel = new SettingsPanel(context.extensionUri, (kind, payload) => {
+        if (kind === "closePanel") {
+            settingsPanel.hide();
+            chat.focusInput();
+            return;
+        }
         handleSettingsMessage(kind, payload);
     });
     const postSettings = createSettingsPoster({
@@ -149,10 +158,15 @@ export function activate(context: vscode.ExtensionContext) {
         show: () => settingsPanel.show(),
         hide: () => settingsPanel.hide(),
     });
-
     // ── 技能领域(面板 + 消息路由 + 动作) ──
     let handleSkillsMessage: (kind: string, payload?: unknown) => void = () => { };
-    const skillsPanel = new SkillsPanel(context.extensionUri, (kind, payload) => {
+    let skillsPanel: SkillsPanel;
+    skillsPanel = new SkillsPanel(context.extensionUri, (kind, payload) => {
+        if (kind === "closePanel") {
+            skillsPanel.hide();
+            chat.focusInput();
+            return;
+        }
         handleSkillsMessage(kind, payload);
     });
     const skillsActions = createSkillsActions({
@@ -174,10 +188,15 @@ export function activate(context: vscode.ExtensionContext) {
         show: () => skillsPanel.show(),
         hide: () => skillsPanel.hide(),
     });
-
     // ── 剧层面板（编辑器区第四个互斥面板） ──
     let handleToursMessage: (kind: string, payload?: unknown) => void = () => { };
-    const toursPanel = new ToursPanel(context.extensionUri, (kind, payload) => {
+    let toursPanel: ToursPanel;
+    toursPanel = new ToursPanel(context.extensionUri, (kind, payload) => {
+        if (kind === "closePanel") {
+            toursPanel.hide();
+            chat.focusInput();
+            return;
+        }
         handleToursMessage(kind, payload);
     });
     const toursActions = createToursActions({
@@ -193,7 +212,6 @@ export function activate(context: vscode.ExtensionContext) {
         show: () => toursPanel.show(),
         hide: () => toursPanel.hide(),
     });
-
     // ── 自由按钮容器(railCommands 推送 + 配置页 + 参数收集) ──
     const commands = new CommandController({
         extensionUri: context.extensionUri,
@@ -211,6 +229,8 @@ export function activate(context: vscode.ExtensionContext) {
         chat.post("noticePanelHeights", { heights: panelHeights });
         // 顶栏 pi 状态快照
         piState.repost();
+        // 聊天区单键快捷键配置
+        chat.post("chatShortcuts", readChatShortcutConfig((key) => vsSettings.get(key)));
         const snap = chatState.snapshot();
         chat.post("snapshot", snap);
         // 顺序: pi 状态(已启动) → host 已有的会话预览状态 → settings 默认值(仅空/新会话)
@@ -232,6 +252,7 @@ export function activate(context: vscode.ExtensionContext) {
         interaction,
         chatState,
         sessions,
+        openInputEdit: (text) => void inputEdit.open(text),
         openSettings: () => settingsActions.open(),
         openSkills: () => {
             panelSwitch.show("skills", true);
@@ -297,6 +318,7 @@ export function activate(context: vscode.ExtensionContext) {
 
     context.subscriptions.push(
         chat,
+        inputEdit,
         debug,
         sessions,
         runtime,
@@ -312,6 +334,7 @@ export function activate(context: vscode.ExtensionContext) {
             panelSwitch,
             skillsActions,
             toursActions,
+            inputEdit,
         }),
         ...wireWatchers({
             chat,

@@ -13,6 +13,11 @@ export function sendButtonState(agentBusy: boolean, compactionBusy: boolean): { 
     return { busy, title };
 }
 
+/** 输入框 Esc：未被其他层消费（defaultPrevented=false）且非输入法组词 → 退出输入框，把焦点交回聊天页 */
+export function shouldExitInputOnEscape(composing: boolean, consumed: boolean): boolean {
+    return !composing && !consumed;
+}
+
 /** 滚动条判断：以实际 scrollHeight 为准（+1 容错子像素），不依赖 CSS max-height */
 export function shouldShowOverflowScroll(scrollHeight: number, clientHeight: number): boolean {
     return scrollHeight > clientHeight + 1;

@@ -87,9 +87,16 @@ export class SessionController implements vscode.Disposable {
             onSessionDisplayed: (sessionPath) => this.displayedHandler?.(sessionPath),
         });
 
-        this.panel = new SessionPanel(deps.extensionUri, (kind, payload) => {
+        let panel: SessionPanel | undefined;
+        panel = new SessionPanel(deps.extensionUri, (kind, payload) => {
+            if (kind === "closePanel") {
+                panel?.hide();
+                deps.focusChatInput();
+                return;
+            }
             this.handlePanelMessage(kind, payload);
         });
+        this.panel = panel;
 
         this.actions = createSessionActions({
             pi: deps.pi,

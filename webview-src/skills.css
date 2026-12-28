@@ -243,3 +243,10 @@ body {
   font-size: 1rem;
   font-weight: 600;
 }
+
+/* 键盘导航选中项 */
+.kbd-selected {
+  outline: 2px solid var(--vscode-focusBorder, #3794ff);
+  outline-offset: -2px;
+  background: var(--vscode-list-activeSelectionBackground, rgba(55, 148, 255, .18));
+}

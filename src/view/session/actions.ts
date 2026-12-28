@@ -327,9 +327,6 @@ export function createSessionActions(deps: SessionActionsDeps): SessionActions {
                 void list();
                 // 标题也要更新
                 void deps.pushTitle();
-                void vscode.window.showInformationMessage(
-                    `已切换到会话 ${info.name ?? info.id.slice(0, 8)}`,
-                );
             } catch (err) {
                 log.error(`切换会话失败: ${toErrorMessage(err)}`);
                 void vscode.window.showErrorMessage(`切换会话失败:${toErrorMessage(err)}`);

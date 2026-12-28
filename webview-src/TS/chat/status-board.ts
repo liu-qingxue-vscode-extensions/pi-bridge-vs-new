@@ -11,7 +11,7 @@
  *   · 拖拽：locked 内部重排；pending 拖进 locked 自动上锁并按落点插入
  *   · 复选框：切换黑名单（仍保留 priority，重新启用会回到对应分组）
  */
-import { statusBoardEmpty, statusBoardList } from "./dom.js";
+import { statusBoard, statusBoardEmpty, statusBoardList } from "./dom.js";
 import { post } from "../post.js";
 import { appendAnsiInline, stripAnsi } from "./ansi.js";
 import { getStatusBlacklist, getStatusItems, getStatusPriority, isStatusBlacklisted } from "./ext-status.js";
@@ -209,4 +209,28 @@ export function renderStatusBoard(): void {
     wireDropTarget(lockedGroupEl);
     if (groups.pending.length) appendGroup("pending", groups.pending);
     if (groups.disabled.length) appendGroup("disabled", groups.disabled);
+}
+
+
+/** 滚动状态栏列表到指定 key（面板展开动画后用 rAF/定时器兜底校正），并短暂高亮定位 */
+export function scrollStatusToKey(key: string): void {
+    const sel = `.status-board-item[data-key="${CSS.escape(key)}"]`;
+    const apply = (): void => {
+        const row = statusBoardList.querySelector<HTMLElement>(sel);
+        if (!row) return;
+        row.scrollIntoView({ block: "nearest" });
+        const top = row.getBoundingClientRect().top - statusBoard.getBoundingClientRect().top;
+        statusBoard.scrollTop = Math.max(0, statusBoard.scrollTop + top - 8);
+        row.classList.add("status-board-target");
+    };
+    apply();
+    requestAnimationFrame(() => {
+        apply();
+        requestAnimationFrame(apply);
+    });
+    setTimeout(apply, 260);
+    setTimeout(() => {
+        const row = statusBoardList.querySelector<HTMLElement>(sel);
+        row?.classList.remove("status-board-target");
+    }, 1400);
 }

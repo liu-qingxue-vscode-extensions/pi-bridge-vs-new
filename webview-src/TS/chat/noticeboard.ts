@@ -25,13 +25,13 @@ import {
     noticeCollapse,
     noticeClear,
     statusPin,
-    extStatusMore,
+    extStatusSlots,
 } from "./dom.js";
 import { ui } from "./state.js";
 import { registerPanel } from "./panels.js";
 import { post } from "../post.js";
 import { onStatusChange } from "./ext-status.js";
-import { renderStatusBoard } from "./status-board.js";
+import { renderStatusBoard, scrollStatusToKey } from "./status-board.js";
 import {
     applyActivePanelHeight,
     getActiveNoticeTab,
@@ -92,14 +92,27 @@ export function setupNoticeBoard(): void {
     });
     setNoticeTab(getActiveNoticeTab());
 
-    // 输入区状态栏「更多」→ 打开状态标签页；已在状态页时再次点击收起
-    extStatusMore.addEventListener("click", (e) => {
+    // 输入区状态项点击 → 打开状态标签页并滚动到对应项
+    extStatusSlots.addEventListener("click", (e) => {
+        const t = e.target instanceof Element ? e.target : null;
+        const slot = t?.closest<HTMLElement>(".ext-status-slot.has-status");
+        const key = slot?.dataset.key;
+        if (!key) return;
         e.stopPropagation();
-        if (ui.panelExpanded && getActiveNoticeTab() === "status") {
-            if (!ui.noticePinned) setExpanded(false, true);
-        } else {
-            openNoticeTab("status");
-        }
+        openNoticeTab("status");
+        scrollStatusToKey(key);
+    });
+    // 键盘可达（状态槽位是 role=button）
+    extStatusSlots.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        const t = e.target instanceof HTMLElement ? e.target : null;
+        const slot = t?.closest<HTMLElement>(".ext-status-slot.has-status");
+        const key = slot?.dataset.key;
+        if (!key) return;
+        e.preventDefault();
+        e.stopPropagation();
+        openNoticeTab("status");
+        scrollStatusToKey(key);
     });
 
     // 扩展状态变化时，若正在看状态标签页则实时重画

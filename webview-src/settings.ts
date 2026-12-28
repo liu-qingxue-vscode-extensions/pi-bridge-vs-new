@@ -15,6 +15,8 @@
  */
 // B35:独立面板[自己取 DOM]不再走 dom.js
 //   (dom.js 是[侧栏聊天页]的 DOM 表 这个面板是另一个页面 )
+import { setupPanelCloseShortcut } from "./TS/panel-shortcut.js";
+import { normalizeSingleKey } from "../src/bridge/shortcut-config.js";
 import { post } from "./TS/post";
 import { needEl } from "./TS/get-dom";
 import { BackendMessage } from "../pub-type/backend-msg";
@@ -354,6 +356,25 @@ function buildRow(f: FieldView): HTMLElement {
             box.appendChild(line);
         }
         ctl.appendChild(box);
+    } else if (f.key.startsWith("pi-bridge.shortcuts.")) {
+        // 单键快捷键：聚焦后按一个键记录（不支持组合键）
+        const inp = document.createElement("input");
+        inp.type = "text";
+        inp.readOnly = true;
+        inp.placeholder = "按一个键";
+        inp.title = "聚焦后按一个单键（不支持组合键）";
+        inp.value = String(f.value ?? "");
+        inp.addEventListener("keydown", (e) => {
+            if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+            if (e.key.length !== 1 || !e.key.trim()) return;
+            const key = normalizeSingleKey(e.key, "");
+            if (!key) return;
+            e.preventDefault();
+            e.stopPropagation();
+            inp.value = key;
+            markDirty(f.key, key, row);
+        });
+        ctl.appendChild(inp);
     } else {
         const inp = document.createElement("input");
         inp.type = "text";
@@ -566,3 +587,6 @@ function applyStyleVars(vars: Record<string, string>): void {
 //     所以保存 / 重读两个按钮都是死的 本文件末尾自己叫自己 )
 bindSettingsPanel();
 
+
+// 面板聚焦时再按同一个键 → 关闭面板并回到聊天
+setupPanelCloseShortcut(",");

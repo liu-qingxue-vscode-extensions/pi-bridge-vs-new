@@ -83,6 +83,11 @@ export function handleChatHost(msg: BackendMessage): boolean {
             showInteractionHint(msg.payload);
             return true;
         // B26:交互面板关闭后,焦点回到输入框
+        case "setInputText":
+            inputEl.value = msg.payload?.text ?? "";
+            autoGrow();
+            inputEl.focus();
+            return true;
         case "focusInput":
             inputEl.focus();
             return true;

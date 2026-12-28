@@ -44,6 +44,12 @@
         "category": "pi-bridge"
       },
       {
+        "command": "pi-bridge.editInputApply",
+        "title": "应用到聊天输入框",
+        "category": "pi-bridge",
+        "icon": "$(check)"
+      },
+      {
         "command": "pi-bridge.showSessions",
         "title": "打开会话面板",
         "category": "pi-bridge"
@@ -326,6 +332,51 @@
         }
       },
       {
+        "title": "pi-bridge:快捷键",
+        "properties": {
+          "pi-bridge.shortcuts.sessions": {
+            "type": "string",
+            "default": "s",
+            "markdownDescription": "聊天区焦点（非输入框）按此单键打开会话面板；面板聚焦时再按同键关闭。只支持单键。"
+          },
+          "pi-bridge.shortcuts.settings": {
+            "type": "string",
+            "default": ",",
+            "markdownDescription": "聊天区焦点（非输入框）按此单键打开设置面板；面板聚焦时再按同键关闭。只支持单键。"
+          },
+          "pi-bridge.shortcuts.skills": {
+            "type": "string",
+            "default": "k",
+            "markdownDescription": "聊天区焦点（非输入框）按此单键打开技能面板；面板聚焦时再按同键关闭。只支持单键。"
+          },
+          "pi-bridge.shortcuts.tours": {
+            "type": "string",
+            "default": "t",
+            "markdownDescription": "聊天区焦点（非输入框）按此单键打开剧本面板；面板聚焦时再按同键关闭。只支持单键。"
+          },
+          "pi-bridge.shortcuts.noticeboard": {
+            "type": "string",
+            "default": "n",
+            "markdownDescription": "聊天区焦点（非输入框）按此单键展开/收起通知/状态下拉板。只支持单键。"
+          },
+          "pi-bridge.shortcuts.fontIncrease": {
+            "type": "string",
+            "default": "+",
+            "markdownDescription": "聊天区焦点（非输入框）按此单键增大主字号（pi-bridge.font.main +1）。只支持单键。"
+          },
+          "pi-bridge.shortcuts.fontDecrease": {
+            "type": "string",
+            "default": "-",
+            "markdownDescription": "聊天区焦点（非输入框）按此单键减小主字号（pi-bridge.font.main -1）。只支持单键。"
+          },
+          "pi-bridge.shortcuts.editInput": {
+            "type": "string",
+            "default": "e",
+            "markdownDescription": "聊天区焦点（非输入框）按此单键把输入框内容打开到可编辑虚拟文件；保存后自动关闭并回填输入框。只支持单键。"
+          }
+        }
+      },
+      {
         "title": "pi-bridge:面板:设置",
         "properties": {
           "pi-bridge.style.settingsPanelPadX": {
@@ -434,7 +485,7 @@
             "default": 4,
             "minimum": 1,
             "maximum": 10,
-            "markdownDescription": "输入区状态栏项目数（包含末尾固定的「更多」按钮）。每项宽度固定；内容过长省略、悬停显示全文；未注册到的后续项目不显示。"
+            "markdownDescription": "输入区状态栏显示的 status 项目数量。每项宽度固定；内容过长省略、悬停显示全文；未注册到的后续项目不显示；点击状态项会打开状态栏并定位。"
           },
           "pi-bridge.status.priority": {
             "type": "array",
@@ -773,6 +824,13 @@
           "command": "pi-bridge.proposalReply",
           "when": "commentController == pi-bridge-proposal",
           "group": "inline@1"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "pi-bridge.editInputApply",
+          "when": "resourceScheme == pi-edit",
+          "group": "navigation@1"
         }
       ],
       "editor/context": [

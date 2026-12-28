@@ -1,6 +1,8 @@
 /**
  * tours.ts - 剧本面板前端：列出当前项目的剧本，选一个播放/从某帧播放/删除
  */
+import { setupPanelCloseShortcut } from "./TS/panel-shortcut.js";
+import { setupPanelListNav } from "./TS/panel-list-nav.js";
 import { post } from "./TS/post.js";
 import { needEl } from "./TS/get-dom.js";
 import type { BackendMessage } from "../pub-type/backend-msg.js";
@@ -167,3 +169,16 @@ window.addEventListener("message", (e: MessageEvent) => {
 
 reloadBtn.addEventListener("click", () => post({ kind: "openTours" }));
 post({ kind: "openTours" });
+
+// 面板聚焦时再按同一个键 → 关闭面板并回到聊天
+setupPanelCloseShortcut("t");
+
+// 上下键选择剧本；Enter 播放（等同点击该剧本的播放按钮）
+setupPanelListNav(listEl, {
+    selector: ".tr-item",
+    onEnter: (el) => {
+        const play = el.querySelector<HTMLElement>(".tr-btn.primary");
+        if (play) play.click();
+        else el.click();
+    },
+});

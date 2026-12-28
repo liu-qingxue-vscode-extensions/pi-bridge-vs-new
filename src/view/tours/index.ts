@@ -1,6 +1,7 @@
 /**
  * tours-panel - 剧本面板宿主端（编辑器区第四个互斥面板）
  */
+import { panelShortcutKey } from "../panel-shortcut-key.js";
 import * as vscode from "vscode";
 import { loadWebviewHtml } from "../html-loader.js";
 
@@ -26,8 +27,14 @@ export class ToursPanel {
                 if (panel.viewColumn) this.lastColumn = panel.viewColumn;
             });
             panel.webview.html = loadWebviewHtml(this.extensionUri, "tours.html", panel.webview);
+            let initSent = false;
             panel.webview.onDidReceiveMessage((msg: { kind?: string }) => {
                 if (typeof msg?.kind !== "string") return;
+                if (!initSent) {
+                    initSent = true;
+                    this.post("panelShortcut", { key: panelShortcutKey("tours") });
+                    this.post("focusPanel", undefined);
+                }
                 this.onMessage(msg.kind, msg);
             });
             panel.onDidDispose(() => {
@@ -35,6 +42,10 @@ export class ToursPanel {
             });
         }
         this.panel.reveal(this.panel.viewColumn ?? this.lastColumn);
+
+        // 面板显示后把焦点交给 webview，并同步当前单键快捷键
+        this.post("focusPanel", undefined);
+        this.post("panelShortcut", { key: panelShortcutKey("tours") });
     }
 
     post(kind: string, payload: unknown): void {

@@ -13,6 +13,7 @@ import { setCommands } from "../slash-menu.js";
 import { updatePiState, updateSessionUsage, refreshStatusBar } from "../topbar.js";
 import { refreshUsageRatios } from "../usage-bubble.js";
 import { setNoticePanelHeights } from "../noticeboard.js";
+import { setChatShortcutConfig } from "../shortcuts.js";
 import { setHighlightTheme } from "../markdown.js";
 import { setInPiGateEnabled, openInPiLockModal } from "../inpi-lock.js";
 import { trackStyleVarsForReplay } from "./replay.js";
@@ -101,6 +102,9 @@ export function handleConfigHost(msg: BackendMessage): boolean {
             return true;
         case "piState":
             updatePiState(msg.payload);
+            return true;
+        case "chatShortcuts":
+            setChatShortcutConfig(msg.payload);
             return true;
         default:
             return false;

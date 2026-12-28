@@ -36,6 +36,8 @@ export class Chat implements vscode.WebviewViewProvider, vscode.Disposable {
     private pendingFocus = false;
     /** webview 未 ready 时暂存的 insertToInput 文本（ready 后补发） */
     private pendingInsert: string | null = null;
+    /** webview 未 ready 时暂存的输入框全文替换（ready 后补发） */
+    private pendingSetInput: string | null = null;
     private readonly styleSub: vscode.Disposable;
 
     /** 前端消息的出口(由上层注入; 未注入时只记 debug 日志) */
@@ -95,7 +97,11 @@ export class Chat implements vscode.WebviewViewProvider, vscode.Disposable {
                     // 首屏数据的其余部分(快照等)由上层注入的 onReady 决定
                     this.onReady?.();
                     this.webviewReady = true;
-                    if (this.pendingInsert !== null) {
+                    if (this.pendingSetInput !== null) {
+                        const text = this.pendingSetInput;
+                        this.pendingSetInput = null;
+                        this.post("setInputText", { text });
+                    } else if (this.pendingInsert !== null) {
                         const text = this.pendingInsert;
                         this.pendingInsert = null;
                         this.post("insertToInput", { text });
@@ -155,6 +161,24 @@ export class Chat implements vscode.WebviewViewProvider, vscode.Disposable {
         if (this.webviewReady) {
             this.post("focusInput");
         } else {
+            this.pendingFocus = true;
+        }
+    }
+
+    /** 替换聊天输入框全文并聚焦（虚拟文件保存后回填） */
+    setInputText(text: string): void {
+        if (!this.view) {
+            this.pendingSetInput = text;
+            this.pendingFocus = true;
+            void vscode.commands.executeCommand(`${this.chatViewId}.focus`);
+            return;
+        }
+        this.view.show?.(true);
+        if (this.webviewReady) {
+            this.post("setInputText", { text });
+            this.post("focusInput");
+        } else {
+            this.pendingSetInput = text;
             this.pendingFocus = true;
         }
     }

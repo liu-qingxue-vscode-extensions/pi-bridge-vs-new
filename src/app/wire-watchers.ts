@@ -10,6 +10,7 @@ import type { SessionController } from "../view/session/controller.js";
 import type { CommandController } from "../view/command/controller.js";
 import { IN_PI_INJECT_SETTING, isInPiInjectionEnabled } from "../pi/in-pi-gate.js";
 import { vsSettings } from "../vs-settings.js";
+import { readChatShortcutConfig } from "../bridge/shortcut-config.js";
 
 export interface WatcherWiringDeps {
     chat: Chat;
@@ -46,6 +47,13 @@ export function wireWatchers(deps: WatcherWiringDeps): vscode.Disposable[] {
                 void sessions.reloadRenderedHistory();
             }
             if (e.affectsConfiguration("pi-bridge.commands.buttons")) commands.push();
+            if (e.affectsConfiguration("pi-bridge.shortcuts")) {
+                const cfg = readChatShortcutConfig((key) => vsSettings.get(key));
+                chat.post("chatShortcuts", cfg);
+                if (settingsPanel.isOpen()) {
+                    settingsPanel.post("panelShortcut", { key: cfg.settings });
+                }
+            }
         }),
     ];
 }

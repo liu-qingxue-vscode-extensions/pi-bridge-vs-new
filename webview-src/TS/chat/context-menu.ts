@@ -73,5 +73,7 @@ document.addEventListener("click", hideContextMenu);
 document.addEventListener("contextmenu", hideContextMenu); // 右键别处 = 关掉旧菜单
 window.addEventListener("blur", hideContextMenu);
 document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") hideContextMenu();
+    if (e.key !== "Escape" || !menuEl) return;
+    hideContextMenu();
+    e.preventDefault();
 });
