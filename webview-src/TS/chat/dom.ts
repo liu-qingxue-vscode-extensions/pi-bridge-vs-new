@@ -25,6 +25,7 @@ import { needEl } from "../get-dom";
 // ── 会话 ──
 export const messagesEl = needEl("messages");
 // ── 输入区 ──
+export const inputBoxEl = needEl("input-box");
 export const inputEl = needEl("input") as HTMLTextAreaElement;
 export const sendBtn = needEl("send");
 // ── 输入区下方极简栏 ──

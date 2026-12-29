@@ -13,7 +13,8 @@ html { font-size: var(--pi-font-base); }
   top: 0;
   left: 0;
   right: 0;
-  z-index: 3;
+  /* 层级：顶栏展开的下拉板可以盖住输入区；输入区(20)盖住消息/空态(≤1) */
+  z-index: 40;
   display: flex;
   flex-direction: column;
   background: var(--vscode-sideBar-background);

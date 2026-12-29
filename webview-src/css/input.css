@@ -9,6 +9,9 @@ html { font-size: var(--pi-font-base); }
    · pointer-events: none 只作用于遮罩层(不挡鼠标),框本身可交互 */
 #input-area {
   position: absolute;
+  /* 交互层契约：输入区永远压在消息区/空会话页之上。
+     不再依赖各浮层的 bottom 像素刚好不重叠来保证可点击。 */
+  z-index: 20;
   /* 左侧给命令条让位(B32)- 原来这里是 padding 边距
      现在改成了 0:输入框自己的 width% + margin:auto 就能居中
      而气泡的边距下沉到了 .bubble-wrap 的 margin 上

@@ -7,6 +7,8 @@
   /* 只占消息区：底边让出输入区，否则透明浮层会挡住输入框的点击/聚焦 */
   bottom: var(--pi-input-reserve, 120px);
   z-index: 1;
+  /* 透明页面层本身不接收鼠标；只有内容区可交互（事件穿透契约） */
+  pointer-events: none;
   overflow-y: auto;
   padding: 20px 16px 16px;
   display: flex;
@@ -15,6 +17,7 @@
 }
 #empty-page[hidden] { display: none !important; }
 .empty-inner {
+  pointer-events: auto;
   display: flex;
   flex-direction: column;
   align-items: center;

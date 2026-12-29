@@ -14,7 +14,7 @@
  *   · input/clipboard.ts 正文复制补偿
  *   · input/rules.ts     纯规则（已转为单测）
  */
-import { inputEl, sendBtn, messagesEl } from "./dom.js";
+import { inputEl, inputBoxEl, sendBtn, messagesEl } from "./dom.js";
 import { ui } from "./state.js";
 import { slashMenuConsume } from "./slash-menu.js";
 import { post } from "../post.js";
@@ -31,6 +31,13 @@ export { setAgentState, setCompactionBusy } from "./input/send.js";
 
 /** 绑定输入区交互(入口调用一次 ) */
 export function setupInput(): void {
+    // 点击输入框的空白内边距（非 textarea/按钮本身）也把焦点交给输入框
+    inputBoxEl.addEventListener("mousedown", (e) => {
+        if (e.target !== inputBoxEl) return;
+        e.preventDefault();
+        inputEl.focus();
+    });
+
     // 点击发送按钮:工作中 → 中断;空闲 → 发送
     sendBtn.addEventListener("click", () => {
         if (sendBtn.classList.contains("busy")) {
