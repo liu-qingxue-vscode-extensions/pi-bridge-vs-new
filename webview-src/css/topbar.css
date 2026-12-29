@@ -105,6 +105,32 @@ html { font-size: var(--pi-font-base); }
   color: var(--vscode-charts-blue, #3794ff);
   background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, .2));
 }
+.notice-action-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  color: var(--vscode-descriptionForeground);
+  cursor: pointer;
+  user-select: none;
+}
+.notice-action-check:hover { color: var(--vscode-foreground); }
+.notice-action-check[hidden] { display: none !important; }
+.notice-action-check input {
+  width: 13px;
+  height: 13px;
+  accent-color: var(--vscode-focusBorder, #007acc);
+  cursor: pointer;
+}
+.notice-action-info {
+  margin-left: auto;
+  padding: 0 4px;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.923rem;
+  white-space: nowrap;
+}
+.notice-action-info[hidden] { display: none !important; }
 #notice-settings { font-size: 1rem; }
 
 /* ===== 按钮行(顶栏下方常驻一行)=====

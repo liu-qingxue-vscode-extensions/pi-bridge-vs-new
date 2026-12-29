@@ -16,17 +16,18 @@ import {
     shouldToggleOnTriggerClick,
 } from "../../webview-src/TS/chat/noticeboard/rules.js";
 
-test("normalizeNoticeTab: 只认 status，其余归 notices", () => {
+test("normalizeNoticeTab: 认 status/progress，其余归 notices", () => {
     assert.equal(normalizeNoticeTab("status"), "status");
+    assert.equal(normalizeNoticeTab("progress"), "progress");
     assert.equal(normalizeNoticeTab("notices"), "notices");
     assert.equal(normalizeNoticeTab("bogus"), "notices");
     assert.equal(normalizeNoticeTab(undefined), "notices");
 });
 
 test("normalizeNoticeHeights: 非法/非正高度归 null，合法取整", () => {
-    assert.deepEqual(normalizeNoticeHeights({ notices: 120.6, status: 0 }), { notices: 121, status: null });
-    assert.deepEqual(normalizeNoticeHeights({ notices: Number.NaN, status: "200" }), { notices: null, status: null });
-    assert.deepEqual(normalizeNoticeHeights(null), { notices: null, status: null });
+    assert.deepEqual(normalizeNoticeHeights({ notices: 120.6, status: 0, progress: 88.4 }), { notices: 121, status: null, progress: 88 });
+    assert.deepEqual(normalizeNoticeHeights({ notices: Number.NaN, status: "200" }), { notices: null, status: null, progress: null });
+    assert.deepEqual(normalizeNoticeHeights(null), { notices: null, status: null, progress: null });
 });
 
 test("clampPanelHeight: 下限 80 / 视口底部留 60 / 结果取整", () => {

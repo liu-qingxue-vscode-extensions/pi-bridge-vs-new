@@ -101,6 +101,12 @@ export function readStyleVars(): Record<string, string> {
 
     // 通知自动下拉:通知到达时自动展开面板(默认关 )
     vars["--pi-notice-auto-open"] = cfg.get<boolean>("noticeAutoOpen", false) ? "on" : "off";
+    // 进度板：点击条目跳转后是否自动收起下拉板（新分类 下拉板:进度）
+    vars["--pi-progress-close-on-jump"] = vscode.workspace
+        .getConfiguration("pi-bridge.progressBoard")
+        .get<boolean>("closeOnJump", true)
+        ? "on"
+        : "off";
 
     // B38:toolPeekLines 已删(收起显示多少改由 toolFold 管 )
 
@@ -235,7 +241,8 @@ export function onStyleChange(handler: () => void): vscode.Disposable {
         if (
             e.affectsConfiguration("pi-bridge.style") ||
             e.affectsConfiguration("pi-bridge.font") ||
-            e.affectsConfiguration("pi-bridge.status")
+            e.affectsConfiguration("pi-bridge.status") ||
+            e.affectsConfiguration("pi-bridge.progressBoard")
         ) {
             handler();
         }

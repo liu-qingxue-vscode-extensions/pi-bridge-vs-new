@@ -28,6 +28,7 @@ export interface SettingTypeMap {
   "pi-bridge.status.itemCount": number;
   "pi-bridge.status.priority": string[];
   "pi-bridge.status.blacklist": string[];
+  "pi-bridge.progressBoard.closeOnJump": boolean;
   "pi-bridge.style.codeAutoFit": boolean;
   "pi-bridge.style.railColorTool": string;
   "pi-bridge.style.railColorThinking": string;
@@ -84,6 +85,7 @@ export interface SettingDefaultMap {
   "pi-bridge.status.itemCount": 3;
   "pi-bridge.status.priority": ["mcp"];
   "pi-bridge.status.blacklist": ["catppuccin-tui"];
+  "pi-bridge.progressBoard.closeOnJump": true;
   "pi-bridge.style.codeAutoFit": true;
   "pi-bridge.style.railColorTool": "";
   "pi-bridge.style.railColorThinking": "";

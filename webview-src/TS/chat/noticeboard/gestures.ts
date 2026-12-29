@@ -8,7 +8,7 @@ import { getActiveNoticeTab, setExpanded, clampHeightForViewport, setPanelHeight
 import { passedDragThreshold, DRAG_THRESHOLD } from "./rules.js";
 
 /** 通知/状态下拉板高度范围与持久化 */
-let resizeDrag: { y: number; height: number; tab: "notices" | "status"; lastHeight: number } | null = null;
+let resizeDrag: { y: number; height: number; tab: "notices" | "status" | "progress"; lastHeight: number } | null = null;
 
 /** 底部把手 resize 手势 */
 export function setupResizeGesture(): void {

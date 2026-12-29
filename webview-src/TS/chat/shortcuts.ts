@@ -9,7 +9,7 @@
  *   n     展开/收起通知/状态下拉板
  *   + / - 调整主字号（pi-bridge.font.rules 的 main ±1）
  *   e     把输入框内容打开到可编辑虚拟文件
- *   Tab       下拉板展开时循环切换标签（通知 ↔ 状态；Shift 反向）
+ *   Tab       下拉板展开时循环切换标签（通知 → 状态 → 进度；Shift 反向）
  */
 import { post } from "../post.js";
 import { ui } from "./state.js";

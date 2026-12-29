@@ -35,7 +35,8 @@ html { font-size: var(--pi-font-base); }
   overflow-y: auto;
 }
 #notice-empty,
-#status-board-empty {
+#status-board-empty,
+#progress-board-empty {
   padding: 10px;
   text-align: center;
   font-size: 0.923rem;
@@ -44,11 +45,62 @@ html { font-size: var(--pi-font-base); }
 #notice-list[hidden],
 #notice-empty[hidden],
 #status-board[hidden],
+#progress-board[hidden],
+#progress-board-empty[hidden],
 #status-board-list[hidden],
 #status-board-empty[hidden],
 #notice-clear[hidden],
 #status-pin[hidden] {
   display: none !important;
+}
+/* 进度标签页：用户每轮消息列表（可滚动 / 悬停高亮 / 点击跳转） */
+#progress-board {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+#progress-board::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+#progress-board-list {
+  display: flex;
+  flex-direction: column;
+}
+.progress-item {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 10px;
+  border: none;
+  background: transparent;
+  color: var(--vscode-foreground);
+  font: inherit;
+  font-size: var(--pi-notice-font-size, var(--pi-font-base));
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+.progress-item:hover {
+  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, .16));
+}
+.progress-index {
+  flex: 0 0 auto;
+  opacity: .45;
+  font-variant-numeric: tabular-nums;
+}
+.progress-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* 状态标签页：完整状态列表 */
 #status-board {

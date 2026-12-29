@@ -28,7 +28,9 @@ export type FrontendMessage =
     //  锁弹窗里点「启用」：把 pi-bridge.launch.injectInPi 写成 true（不自动重启 pi）
     | { kind: "enableInPi" }
     //  拖动通知/状态下拉板高度结束：让宿主记住每个标签各自的高度（globalState）
-    | { kind: "saveNoticePanelHeight"; tab: "notices" | "status"; height: number }
+    | { kind: "saveNoticePanelHeight"; tab: "notices" | "status" | "progress"; height: number }
+    //  进度标签页复选：点击条目跳转后是否自动收起下拉板（写 pi-bridge.progressBoard.closeOnJump）
+    | { kind: "setProgressCloseOnJump"; value: boolean }
     //  会话管理(B15)- [本地]消息 (由 main.ts 处理,不发 pi)
     | { kind: "newSession" }
     //  webview 的日志 → 输出面板( 与调试板无关 )

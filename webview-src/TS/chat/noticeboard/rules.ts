@@ -8,17 +8,19 @@
  *   · 外部点击判定：面板内/工具栏内/顶栏内都不收起
  *   · 下拉/上推手势阈值 28px
  */
-export type NoticeTab = "notices" | "status";
+export type NoticeTab = "notices" | "status" | "progress";
 
 export const MIN_PANEL_HEIGHT = 80;
 export const PANEL_BOTTOM_GAP = 60;
 export const DRAG_THRESHOLD = 28;
 
 export function normalizeNoticeTab(tab: string | undefined | null): NoticeTab {
-    return tab === "status" ? "status" : "notices";
+    if (tab === "status") return "status";
+    if (tab === "progress") return "progress";
+    return "notices";
 }
 
-const NOTICE_TAB_ORDER: NoticeTab[] = ["notices", "status"];
+const NOTICE_TAB_ORDER: NoticeTab[] = ["notices", "status", "progress"];
 
 /** 在通知/状态两个标签间循环（step=+1 下一个，-1 上一个） */
 export function cycleNoticeTab(tab: NoticeTab, step: number): NoticeTab {
@@ -27,14 +29,21 @@ export function cycleNoticeTab(tab: NoticeTab, step: number): NoticeTab {
     return NOTICE_TAB_ORDER[(cur + step + len) % len] ?? "notices";
 }
 
+export interface NoticeHeights {
+    notices: number | null;
+    status: number | null;
+    progress: number | null;
+}
+
 export function normalizeNoticeHeights(
-    heights?: { notices?: unknown; status?: unknown } | null,
-): { notices: number | null; status: number | null } {
+    heights?: { notices?: unknown; status?: unknown; progress?: unknown } | null,
+): NoticeHeights {
     const norm = (v: unknown): number | null =>
         typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.round(v) : null;
     return {
         notices: norm(heights?.notices),
         status: norm(heights?.status),
+        progress: norm(heights?.progress),
     };
 }
 

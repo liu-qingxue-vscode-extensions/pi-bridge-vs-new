@@ -15,16 +15,20 @@ import {
     noticeClear,
     statusPin,
     statusBoard,
+    progressBoard,
+    progressCloseOnJump,
+    progressRoundCount,
 } from "../dom.js";
 import { ui } from "../state.js";
 import { activatePanel, deactivatePanel } from "../panels.js";
 import { renderStatusBoard } from "../status-board.js";
+import { renderProgressBoard, syncProgressCloseCheckbox } from "../progress-board.js";
 import { createNoticeItem } from "./items.js";
 import { clampPanelHeight, normalizeNoticeHeights, normalizeNoticeTab, resolveExpandedTarget } from "./rules.js";
 import type { NoticeTab } from "./rules.js";
 import type { UiNotice } from "../../../../pub-type/backend-chat-msg/index.js";
 
-/** 当前激活的标签（通知 / 状态） */
+/** 当前激活的标签（通知 / 状态 / 进度） */
 let activeNoticeTab: NoticeTab = "notices";
 
 export function getActiveNoticeTab(): NoticeTab {
@@ -116,7 +120,7 @@ export function applyActivePanelHeight(): void {
 }
 
 /** 宿主推来两个标签各自记住的高度 */
-export function setNoticePanelHeights(heights: { notices: number | null; status: number | null }): void {
+export function setNoticePanelHeights(heights: { notices: number | null; status: number | null; progress: number | null }): void {
     ui.noticeHeights = normalizeNoticeHeights(heights);
     applyActivePanelHeight();
 }
@@ -140,13 +144,22 @@ export function setNoticeTab(tab: string): void {
         btn.dataset.active = active ? "true" : "false";
     }
     const isNotices = activeNoticeTab === "notices";
+    const isStatus = activeNoticeTab === "status";
+    const isProgress = activeNoticeTab === "progress";
     noticeList.hidden = !isNotices;
     noticeEmpty.hidden = !isNotices || ui.notices.length > 0;
-    statusBoard.hidden = isNotices;
+    statusBoard.hidden = !isStatus;
+    progressBoard.hidden = !isProgress;
     noticeClear.hidden = !isNotices;
     statusPin.hidden = isNotices;
+    progressCloseOnJump.hidden = !isProgress;
+    progressRoundCount.hidden = !isProgress;
     applyActivePanelHeight();
-    if (!isNotices) renderStatusBoard();
+    if (isStatus) renderStatusBoard();
+    if (isProgress) {
+        syncProgressCloseCheckbox();
+        renderProgressBoard();
+    }
 }
 
 /** 打开面板并切到指定标签（输入区状态项点击入口） */
@@ -174,6 +187,7 @@ export function setExpanded(next?: boolean, force = false): void {
         activatePanel("notices");
         ui.noticeUnread = 0; // 展开就视为看过 (不落盘 → 无需记录已读)
         scrollNoticeListToBottom(); // 弹下来时顺便下拉到最底部
+        if (activeNoticeTab === "progress") renderProgressBoard();
         syncBadge();
     } else {
         if (force && ui.noticePinned) {

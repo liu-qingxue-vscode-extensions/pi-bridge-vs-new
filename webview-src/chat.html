@@ -141,6 +141,8 @@
                     aria-selected="true">通知</button>
                 <button id="notice-tab-status" class="notice-tab" role="tab" data-tab="status"
                     aria-selected="false">状态</button>
+                <button id="notice-tab-progress" class="notice-tab" role="tab" data-tab="progress"
+                    aria-selected="false">轮次</button>
             </div>
         </div>
         <div id="notice-actions" class="top-row collapsed">
@@ -154,6 +156,12 @@
                 </svg>
                 <span id="status-pin-label">锁定</span>
             </button>
+            <label id="progress-close-on-jump" class="notice-action-check" hidden
+                title="点击进度条目跳转后自动收起下拉板">
+                <input type="checkbox" id="progress-close-check" checked />
+                <span>点击后收起</span>
+            </label>
+            <span id="progress-round-count" class="notice-action-info" hidden></span>
         </div>
 
         <!-- 通知/状态列表(展开时滑出 )-->
@@ -164,6 +172,11 @@
             <div id="status-board" hidden>
                 <div id="status-board-list"></div>
                 <div id="status-board-empty">暂无状态</div>
+            </div>
+            <!-- 进度标签页：每一轮用户发起的消息，点击滚动到对应位置 -->
+            <div id="progress-board" hidden>
+                <div id="progress-board-list"></div>
+                <div id="progress-board-empty">暂无轮次</div>
             </div>
             <div id="notice-resize" title="拖动调整面板高度"></div>
             <div id="notice-collapse" title="点击收起">⌃</div>

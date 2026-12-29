@@ -45,6 +45,7 @@ import {
     syncPinButton,
 } from "./noticeboard/panel.js";
 import { setupDragGesture, setupResizeGesture } from "./noticeboard/gestures.js";
+import { setupProgressBoard } from "./progress-board.js";
 import { shouldCloseOnOutsideClick, shouldToggleOnTriggerClick } from "./noticeboard/rules.js";
 
 export {
@@ -91,6 +92,7 @@ export function setupNoticeBoard(): void {
         setNoticeTab(tab.dataset.tab ?? "notices");
     });
     setNoticeTab(getActiveNoticeTab());
+    setupProgressBoard({ onJumped: () => setExpanded(false) });
 
     // 输入区状态项点击 → 打开状态标签页并滚动到对应项
     extStatusSlots.addEventListener("click", (e) => {

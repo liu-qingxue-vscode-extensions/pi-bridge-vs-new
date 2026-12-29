@@ -454,6 +454,16 @@
         }
       },
       {
+        "title": "下拉板:轮次",
+        "properties": {
+          "pi-bridge.progressBoard.closeOnJump": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "点击进度板条目跳转到对应会话位置后，是否自动收起下拉板。"
+          }
+        }
+      },
+      {
         "title": "气泡",
         "properties": {
           "pi-bridge.style.codeAutoFit": {

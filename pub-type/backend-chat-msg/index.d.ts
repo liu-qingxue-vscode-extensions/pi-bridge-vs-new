@@ -150,7 +150,7 @@ export type ChatMessage =
     //  通知/状态下拉板各自记住的高度（px；null = 用默认 CSS 高度）
     | {
         kind: "noticePanelHeights"; payload: {
-            heights: { notices: number | null; status: number | null };
+            heights: { notices: number | null; status: number | null; progress: number | null };
         }
     }
     //  pi 当前状态事实（顶栏状态项）

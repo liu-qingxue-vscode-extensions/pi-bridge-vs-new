@@ -449,6 +449,12 @@ test("postSettings: VS Code 顶层分组 + 嵌套分类 + 枚举/列表/JSON/布
     const bubbleGroup = (vs.children ?? []).find((g) => g.title === "气泡");
     assert.ok(bubbleGroup?.items.some((x) => x.key === "pi-bridge.style.gapRules"), "气泡规则归入气泡分类");
     assert.ok(bubbleGroup?.items.some((x) => x.key === "pi-bridge.style.railWidth"), "竖线宽度归入气泡分类");
+    const progressGroup = (vs.children ?? []).find((g) => g.title === "下拉板:轮次");
+    assert.ok(progressGroup, "应有新分类 下拉板:轮次");
+    const closeOnJump = progressGroup?.items.find((x) => x.key === "pi-bridge.progressBoard.closeOnJump");
+    assert.ok(closeOnJump, "应有进度点击后自动收起配置");
+    assert.equal(closeOnJump?.kind, "boolean");
+    assert.equal(closeOnJump?.value, true);
     // Token 总结的占比标红阈值配置必须出现在设置面板（Token 总结分类）
     const warnPct = fieldOf("pi-bridge.style.tokenSummaryShareWarnPct");
     assert.equal(warnPct.kind, "number");

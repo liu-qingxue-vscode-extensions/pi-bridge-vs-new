@@ -69,16 +69,16 @@ export function activate(context: vscode.ExtensionContext) {
     // ── 第一块板子:侧栏 chat ──
     const chat = new Chat(context.extensionUri, cwd);
     const inputEdit = new InputEditService((text) => chat.setInputText(text));
-    // 通知 / 状态下拉板各自记住的拖动高度（px；globalState 持久化，跨重启保留）
+    // 通知 / 状态 / 进度 下拉板各自记住的拖动高度（px；globalState 持久化，跨重启保留）
     const PANEL_HEIGHTS_KEY = "pi-bridge.chat.noticePanelHeights";
-    const readPanelHeights = (): { notices: number | null; status: number | null } => {
+    const readPanelHeights = (): { notices: number | null; status: number | null; progress: number | null } => {
         const raw = context.globalState.get<unknown>(PANEL_HEIGHTS_KEY);
         const readOne = (field: string): number | null => {
             if (!raw || typeof raw !== "object") return null;
             const v = Object.getOwnPropertyDescriptor(raw, field)?.value;
             return typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.round(v) : null;
         };
-        return { notices: readOne("notices"), status: readOne("status") };
+        return { notices: readOne("notices"), status: readOne("status"), progress: readOne("progress") };
     };
     let panelHeights = readPanelHeights();
     const postToChat: ChatPost = (kind, ...args) => chat.post(kind, ...args);
@@ -225,7 +225,7 @@ export function activate(context: vscode.ExtensionContext) {
     chat.onReady = () => {
         // in-pi 总开关状态（锁按钮显示/隐藏）
         chat.post("inPiGate", { enabled: isInPiInjectionEnabled() });
-        // 通知 / 状态下拉板各自记住的拖动高度
+        // 通知 / 状态 / 进度 下拉板各自记住的拖动高度
         chat.post("noticePanelHeights", { heights: panelHeights });
         // 顶栏 pi 状态快照
         piState.repost();

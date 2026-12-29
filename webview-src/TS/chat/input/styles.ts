@@ -7,6 +7,7 @@ import { setHoverExpandTargets } from "../hover-expand.js";
 import { refreshUsageRatios } from "../usage-bubble.js";
 import { setStatusBlacklist, setStatusItemCount, setStatusPriority } from "../ext-status.js";
 import { setCodeAutoFit } from "../code-fit.js";
+import { syncProgressCloseCheckbox } from "../progress-board.js";
 import {
     parseHoverExpand,
     parseShareWarn,
@@ -58,6 +59,8 @@ export function applyStyleVars(vars: StyleVars): void {
     setStatusBlacklist(parseStringArray(vars["--pi-status-blacklist"]));
     setStatusPriority(parseStringArray(vars["--pi-status-priority"]));
     ui.noticeAutoOpen = vars["--pi-notice-auto-open"] === "on";
+    ui.progressCloseOnJump = vars["--pi-progress-close-on-jump"] !== "off";
+    syncProgressCloseCheckbox();
     // B41:代码过宽自动缩放(默认开 只有显式 "0" 才关)
     setCodeAutoFit(vars["--pi-code-autofit"] !== "0");
 

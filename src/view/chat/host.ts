@@ -69,7 +69,7 @@ export interface ChatHostDeps {
     /** 活跃作业仲裁(唯一事实源 + 统一中断闸门) */
     runtime: AgentRuntime;
     /** 记住通知/状态下拉板各自的高度（宿主 globalState） */
-    saveNoticePanelHeight: (tab: "notices" | "status", height: number) => void;
+    saveNoticePanelHeight: (tab: "notices" | "status" | "progress", height: number) => void;
 }
 
 export class ChatHost {
@@ -167,12 +167,17 @@ export class ChatHost {
                 return this.enableInPi();
             case "saveNoticePanelHeight":
                 if (
-                    (msg.tab === "notices" || msg.tab === "status") &&
+                    (msg.tab === "notices" || msg.tab === "status" || msg.tab === "progress") &&
                     typeof msg.height === "number" &&
                     Number.isFinite(msg.height) &&
                     msg.height > 0
                 ) {
                     this.deps.saveNoticePanelHeight(msg.tab, Math.round(msg.height));
+                }
+                return;
+            case "setProgressCloseOnJump":
+                if (typeof msg.value === "boolean") {
+                    void writeVscodeSetting("pi-bridge.progressBoard.closeOnJump", msg.value);
                 }
                 return;
             case "changeCwd":

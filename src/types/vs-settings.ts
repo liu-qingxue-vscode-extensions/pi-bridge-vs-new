@@ -31,6 +31,7 @@ export const settingDefaults: SettingTypeMap = {
   "pi-bridge.status.itemCount": 3,
   "pi-bridge.status.priority": ["mcp"],
   "pi-bridge.status.blacklist": ["catppuccin-tui"],
+  "pi-bridge.progressBoard.closeOnJump": true,
   "pi-bridge.style.codeAutoFit": true,
   "pi-bridge.style.railColorTool": "",
   "pi-bridge.style.railColorThinking": "",

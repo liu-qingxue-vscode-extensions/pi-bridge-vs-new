@@ -38,9 +38,10 @@ test("chat shortcuts: Tab 仅在下拉板展开时循环标签", () => {
     assert.equal(resolveChatShortcut({ ...base, key: "Tab", ctrlKey: true, boardOpen: true }), null);
 });
 
-test("cycleNoticeTab: 通知 ↔ 状态循环", () => {
+test("cycleNoticeTab: 通知 → 状态 → 进度循环", () => {
     assert.equal(cycleNoticeTab("notices", 1), "status");
-    assert.equal(cycleNoticeTab("status", 1), "notices");
-    assert.equal(cycleNoticeTab("notices", -1), "status");
+    assert.equal(cycleNoticeTab("status", 1), "progress");
+    assert.equal(cycleNoticeTab("progress", 1), "notices");
+    assert.equal(cycleNoticeTab("notices", -1), "progress");
     assert.equal(cycleNoticeTab("status", -1), "notices");
 });

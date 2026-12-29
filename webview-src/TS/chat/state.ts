@@ -37,7 +37,9 @@ export interface UiState {
     tokenSummaryShareWarnPct: number;
     inPiEnabled: boolean;
     noticeAutoOpen: boolean;
-    noticeHeights: { notices: number | null; status: number | null };
+    /** 点击进度条目跳转后是否自动收起下拉板 */
+    progressCloseOnJump: boolean;
+    noticeHeights: { notices: number | null; status: number | null; progress: number | null };
     noticePinned: boolean;
     // 顶栏
     modelLimits: Record<string, number>;
@@ -91,8 +93,9 @@ export const ui: UiState = {
     inPiEnabled: false,
     /** 通知到达时自动展开面板(默认关 ) */
     noticeAutoOpen: false,
+    progressCloseOnJump: true,
     /** 通知 / 状态下拉板各自记住的高度（px；null = 用默认 CSS 高度） */
-    noticeHeights: { notices: null as number | null, status: null as number | null },
+    noticeHeights: { notices: null as number | null, status: null as number | null, progress: null as number | null },
     /** 通知/状态下拉板是否被锁定展开（锁住后只能点下方 ⌃ 收起） */
     noticePinned: false,
     /**
