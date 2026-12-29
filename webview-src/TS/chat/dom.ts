@@ -43,6 +43,7 @@ export const inpiLockOverlay = needEl("inpi-lock-overlay");
 export const inpiLockTitle = needEl("inpi-lock-title");
 export const inpiLockWarning = needEl("inpi-lock-warning");
 export const inpiLockDesc = needEl("inpi-lock-desc");
+export const inpiLockTools = needEl("inpi-lock-tools");
 export const inpiLockClose = needEl("inpi-lock-close");
 export const inpiLockCancel = needEl("inpi-lock-cancel");
 export const inpiLockEnable = needEl("inpi-lock-enable");

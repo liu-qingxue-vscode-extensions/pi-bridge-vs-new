@@ -36,6 +36,7 @@ import { PiStateTracker } from "./view/chat/pi-state.js";
 import { InputEditService } from "./view/input-edit.js";
 import { readChatShortcutConfig } from "./bridge/shortcut-config.js";
 import { readEmptyPageTips } from "./view/empty-tips.js";
+import { inPiToolInfos } from "./in-pi/tool-meta.js";
 
 const log = createVSLogger("main")
 
@@ -225,7 +226,7 @@ export function activate(context: vscode.ExtensionContext) {
     // webview 就绪 → 重放全量快照 + 模型/思考等级 + 自由按钮
     chat.onReady = () => {
         // in-pi 总开关状态（锁按钮显示/隐藏）
-        chat.post("inPiGate", { enabled: isInPiInjectionEnabled() });
+        chat.post("inPiGate", { enabled: isInPiInjectionEnabled(), tools: inPiToolInfos() });
         // 通知 / 状态 / 进度 下拉板各自记住的拖动高度
         chat.post("noticePanelHeights", { heights: panelHeights });
         // 顶栏 pi 状态快照

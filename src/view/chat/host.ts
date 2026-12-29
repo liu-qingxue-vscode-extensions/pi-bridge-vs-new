@@ -22,6 +22,7 @@ import { readVscodeSetting, writeVscodeSetting } from "../settings/vscode-settin
 import { createVSLogger } from "../../logger.js";
 import type { AgentRuntime } from "../../runtime/agent-runtime.js";
 import { IN_PI_INJECT_SETTING, isInPiInjectionEnabled } from "../../pi/in-pi-gate.js";
+import { inPiToolInfos } from "../../in-pi/tool-meta.js";
 import { vsSettings } from "../../vs-settings.js";
 import { adjustMainFont } from "../../bridge/shortcut-config.js";
 import {
@@ -341,7 +342,7 @@ export class ChatHost {
             // 同步刷新快照：保证随后立刻点 ⟳ 时 PiClient 能读到新值
             vsSettings.refresh();
             // 配置变化监听也会推一次；这里直接回执保证即使事件延迟/测试环境也能立刻解锁 UI
-            this.deps.post("inPiGate", { enabled: true });
+            this.deps.post("inPiGate", { enabled: true, tools: inPiToolInfos() });
             log.info("已开启 in-pi 内置扩展注入（重启 pi 后注入生效）");
         } catch (err) {
             log.error(`开启 in-pi 内置扩展注入失败: ${errText(err)}`);

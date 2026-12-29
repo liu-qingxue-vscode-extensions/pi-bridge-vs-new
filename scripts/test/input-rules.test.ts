@@ -12,6 +12,7 @@ import {
     sendButtonState,
     shouldExitInputOnEscape,
     shouldShowOverflowScroll,
+    buildInputPlaceholder,
 } from "../../webview-src/TS/chat/input/rules.js";
 
 test("sendButtonState: 发送按钮双重身份（空闲发送 / 忙碌中断 / 压缩单独提示）", () => {
@@ -68,4 +69,10 @@ test("shouldExitInputOnEscape: 被消费或输入法组词时不退出；无人�
     assert.equal(shouldExitInputOnEscape(false, true), false);
     assert.equal(shouldExitInputOnEscape(true, false), false);
     assert.equal(shouldExitInputOnEscape(true, true), false);
+});
+
+test("输入框 placeholder：基础提示 + 编辑输入框快捷键", () => {
+    assert.equal(buildInputPlaceholder("e"), "Enter 发送，Shift+Enter 换行；焦点在 chat 时，e 键打开编辑器");
+    assert.equal(buildInputPlaceholder(""), "Enter 发送，Shift+Enter 换行");
+    assert.equal(buildInputPlaceholder("  "), "Enter 发送，Shift+Enter 换行");
 });

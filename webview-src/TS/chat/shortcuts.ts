@@ -18,6 +18,7 @@ import { setExpanded } from "./noticeboard.js";
 import { getActiveNoticeTab, setNoticeTab } from "./noticeboard/panel.js";
 import { cycleNoticeTab } from "./noticeboard/rules.js";
 import { resolveChatShortcut } from "./shortcuts-rules.js";
+import { buildInputPlaceholder } from "./input/rules.js";
 import type { ChatShortcutConfig } from "../../../pub-type/backend-chat-msg/shortcuts.js";
 import { DEFAULT_CHAT_SHORTCUTS, withShortcutHint } from "../../../src/bridge/shortcut-config.js";
 
@@ -40,6 +41,12 @@ function applyShortcutTooltips(): void {
     btnSkills.title = withShortcutHint("打开技能面板(编辑器区)", shortcutConfig.skills);
     btnTours.title = withShortcutHint("剧本面板(查看/播放/删除当前项目的讲解剧本)", shortcutConfig.tours);
     btnSettings.title = withShortcutHint("设置(pi 的 settings.json)", shortcutConfig.settings);
+    const placeholder = buildInputPlaceholder(shortcutConfig.editInput);
+    if (inputEl.dataset.lockedPlaceholder) {
+        inputEl.dataset.lockedPlaceholder = placeholder;
+    } else if (!inputEl.classList.contains("prompt-locked")) {
+        inputEl.placeholder = placeholder;
+    }
 }
 
 function isEditableFocus(): boolean {

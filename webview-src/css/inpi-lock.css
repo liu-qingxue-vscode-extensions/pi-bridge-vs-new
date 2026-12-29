@@ -75,6 +75,40 @@
   line-height: 1.6;
   white-space: pre-wrap;
 }
+.lock-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 190px;
+  margin: 0 0 14px;
+  padding: 4px 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, .25));
+  border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, .25));
+}
+.lock-tools[hidden] { display: none !important; }
+.lock-tool {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 2px;
+  line-height: 1.4;
+}
+.lock-tool-name {
+  flex: 0 0 auto;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.86em;
+  color: var(--vscode-textPreformat-foreground, var(--vscode-foreground));
+}
+.lock-tool-summary {
+  flex: 1;
+  min-width: 0;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.86em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .lock-actions {
   display: flex;
   justify-content: flex-end;

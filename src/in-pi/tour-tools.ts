@@ -17,6 +17,12 @@ import {
     tourSummary,
     type Tour,
 } from "../bridge/tour/index.js";
+import {
+    IN_PI_TOUR_LIST_META,
+    IN_PI_TOUR_CREATE_META,
+    IN_PI_TOUR_EDIT_META,
+    IN_PI_TOUR_DELETE_META,
+} from "./tool-meta.js";
 
 const StepSchema = Type.Object({
     file: Type.String({ description: "工作区相对文件路径，如 src/auth/login.ts" }),
@@ -106,11 +112,7 @@ function workspaceRoot(ctx: ExtensionToolContext | undefined): string {
 
 export function registerTourTools(pi: ExtensionAPI): void {
     pi.registerTool({
-        name: "vs_tour_list",
-        label: "List tours (outline)",
-        description:
-            "查看讲解剧本。不传 tour 时列出所有剧本摘要；传 tour（id 或标题）返回 outline（每帧文件/行号/讲解预览）；" +
-            "再传 step（1-based）才返回该帧完整讲解文字。默认不返回全文以节省上下文。",
+        ...IN_PI_TOUR_LIST_META,
         promptSnippet: "vs_tour_list: list tours or get a tour outline/one full step",
         promptGuidelines: [
             "修改/删除剧本前先用 vs_tour_list 查到准确的 id 或标题与帧序号；不要把整份剧本全文塞进上下文。",
@@ -157,14 +159,7 @@ export function registerTourTools(pi: ExtensionAPI): void {
     });
 
     pi.registerTool({
-        name: "vs_tour_create",
-        label: "Create tour (snapshot)",
-        description:
-            "创建一份讲解剧本。步骤参数 steps 是帧数组：每帧只需 {file,line,endLine?,note}（行号 1-based），" +
-            "不需要提供代码内容——工具会从当前干净的工作区读取文件、校验行号，并给每帧绑定当前 Git commit。" +
-            "要求工作区干净（请先提交/清理，工具不会自动 commit）；之后播放时用 Git 推导这些行在真实文件里的当前位置。" +
-            "可选 play=true 时创建完成后立刻在 VS Code 中播放（默认 false）。" +
-            "剧本用于讲解代码，不是修改代码的提案。",
+        ...IN_PI_TOUR_CREATE_META,
         promptSnippet: "vs_tour_create: create a code walkthrough tour bound to current clean Git HEAD",
         promptGuidelines: [
             "创建前确认 git 工作区干净且目标代码已提交；若被脏工作区拒绝，提示用户先提交，不要自行 git commit。",
@@ -198,15 +193,7 @@ export function registerTourTools(pi: ExtensionAPI): void {
     });
 
     pi.registerTool({
-        name: "vs_tour_edit",
-        label: "Edit tour (incremental)",
-        description:
-            "增量修改剧本，只传变更操作，不重写整份。edits 数组按顺序作用于当前帧数组（序号 1-based，随操作实时变化）。" +
-            "支持：set_title / patch_step(改 note/file/line/endLine) / replace_step / insert(帧后插入，after=0 最前) / " +
-            "append(追加帧) / delete / move(from,to)。只改 note/标题/顺序/删除不需要干净工作区；" +
-            "改 file/line/endLine 或新增/替换帧时，要求工作区干净并把这些帧绑定到当前 Git HEAD。" +
-            "失效帧修复：先提交当前代码，再用 patch_step 更新它的 file/line 即可重新激活。" +
-            "可选 play=true 时修改完成后立刻在 VS Code 中播放（默认 false）。",
+        ...IN_PI_TOUR_EDIT_META,
         promptSnippet: "vs_tour_edit: patch a tour incrementally (notes/steps) without resending the whole script",
         promptGuidelines: [
             "修改已有剧本一律用 vs_tour_edit 增量操作，不要重新 vs_tour_create 整份；先 vs_tour_list 查序号。",
@@ -242,11 +229,7 @@ export function registerTourTools(pi: ExtensionAPI): void {
     });
 
     pi.registerTool({
-        name: "vs_tour_delete",
-        label: "Delete tour",
-        description:
-            "删除一份剧本文件及其固定快照的隐藏 ref（不影响代码，也不删除 Git 提交）。" +
-            "tour 为 id 或标题；只在用户明确要求删除某份剧本时调用。",
+        ...IN_PI_TOUR_DELETE_META,
         promptSnippet: "vs_tour_delete: delete a walkthrough tour (only on explicit user request)",
         promptGuidelines: ["只有用户明确要求删除某份剧本时才调用；不确定标题时先 vs_tour_list 列出。"],
         parameters: Type.Object({

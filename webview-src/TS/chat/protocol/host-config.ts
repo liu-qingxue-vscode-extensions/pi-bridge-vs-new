@@ -92,7 +92,7 @@ export function handleConfigHost(msg: BackendMessage): boolean {
         }
         // in-pi 注入总开关：启用后隐藏锁按钮；关闭时显示锁
         case "inPiGate":
-            setInPiGateEnabled(msg.payload?.enabled === true);
+            setInPiGateEnabled(msg.payload?.enabled === true, msg.payload?.tools);
             return true;
         // 某个 in-pi 相关功能在关闭状态下被触发 → 弹出锁/启用弹窗
         case "inPiGatePrompt":

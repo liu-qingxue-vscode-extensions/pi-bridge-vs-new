@@ -14,6 +14,7 @@ import {
     inpiLockTitle,
     inpiLockWarning,
     inpiLockDesc,
+    inpiLockTools,
     inpiLockClose,
     inpiLockCancel,
     inpiLockEnable,
@@ -21,19 +22,64 @@ import {
 import { ui } from "./state.js";
 import { post } from "../post.js";
 
-/** 弹窗文案（唯一真相，后续直接改这里） */
+interface InPiToolInfo {
+    name: string;
+    label: string;
+    description: string;
+}
+
+/** 从现有工具描述取简洁摘要（首句/限长），不另写一份文案 */
+function summarizeToolDescription(desc: string): string {
+    const t = desc.replace(/\s+/g, " ").trim();
+    const end = t.indexOf("。");
+    const sentence = end >= 0 ? t.slice(0, end + 1) : t;
+    return sentence.length > 90 ? `${sentence.slice(0, 89)}…` : sentence;
+}
+
+/** 弹窗固定文案（工具清单由宿主实时推来，不写死在文案里） */
 export const INPI_LOCK_COPY = {
     title: "启用内置扩展注入？",
-    warning: "测试阶段，暂未完善：开启后可能不稳定或出现未预期的行为。",
-    desc:
-        "pi-bridge 的代码提案等能力依赖注入到 pi 进程的内置扩展（in-pi）。" +
-        "默认关闭以尊重你的选择；启用后将在启动或重启 pi 时注入，相关功能才会生效。" +
-        "可随时在设置「启动」中关闭。",
+    warning: "开启后需在启动或重启 pi 时注入；可随时在设置「启动」中关闭。",
+    desc: "pi-bridge 注入到 pi 进程的内置扩展包含以下工具：",
     cancel: "取消",
     enable: "启用",
 };
 
 let initialized = false;
+let injectedTools: InPiToolInfo[] = [];
+
+function normalizeTools(raw: unknown): InPiToolInfo[] {
+    if (!Array.isArray(raw)) return [];
+    const out: InPiToolInfo[] = [];
+    for (const item of raw) {
+        if (!item || typeof item !== "object") continue;
+        const rec = item as { name?: unknown; label?: unknown; description?: unknown };
+        if (typeof rec.name !== "string" || typeof rec.label !== "string" || typeof rec.description !== "string") {
+            continue;
+        }
+        if (!rec.name) continue;
+        out.push({ name: rec.name, label: rec.label, description: rec.description });
+    }
+    return out;
+}
+
+function renderTools(): void {
+    inpiLockTools.textContent = "";
+    inpiLockTools.hidden = injectedTools.length === 0;
+    for (const tool of injectedTools) {
+        const row = document.createElement("div");
+        row.className = "lock-tool";
+        row.title = `${tool.label}\n${tool.description}`;
+        const name = document.createElement("code");
+        name.className = "lock-tool-name";
+        name.textContent = tool.name;
+        const summary = document.createElement("span");
+        summary.className = "lock-tool-summary";
+        summary.textContent = summarizeToolDescription(tool.description);
+        row.append(name, summary);
+        inpiLockTools.appendChild(row);
+    }
+}
 
 function fillCopy(): void {
     inpiLockTitle.textContent = INPI_LOCK_COPY.title;
@@ -41,6 +87,7 @@ function fillCopy(): void {
     inpiLockDesc.textContent = INPI_LOCK_COPY.desc;
     inpiLockCancel.textContent = INPI_LOCK_COPY.cancel;
     inpiLockEnable.textContent = INPI_LOCK_COPY.enable;
+    renderTools();
 }
 
 /** 打开锁弹窗（已启用时不弹） */
@@ -57,9 +104,11 @@ export function closeInPiLockModal(): void {
 }
 
 /** 宿主推来的总开关状态：同步锁按钮显隐与弹窗关闭 */
-export function setInPiGateEnabled(enabled: boolean): void {
+export function setInPiGateEnabled(enabled: boolean, tools?: unknown): void {
     ui.inPiEnabled = enabled === true;
+    if (tools !== undefined) injectedTools = normalizeTools(tools);
     btnInPiLock.hidden = ui.inPiEnabled;
+    if (!inpiLockOverlay.hidden) renderTools();
     if (ui.inPiEnabled) closeInPiLockModal();
 }
 

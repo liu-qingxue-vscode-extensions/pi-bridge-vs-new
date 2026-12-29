@@ -13,6 +13,13 @@ export function sendButtonState(agentBusy: boolean, compactionBusy: boolean): { 
     return { busy, title };
 }
 
+/** 输入框 placeholder：基础发送提示 + 当前「编辑输入框」快捷键提示 */
+export function buildInputPlaceholder(editInputKey: string): string {
+    const base = "Enter 发送，Shift+Enter 换行";
+    const key = editInputKey.trim();
+    return key ? `${base}；焦点在 chat 时，${key} 键打开编辑器` : base;
+}
+
 /** 输入框 Esc：未被其他层消费（defaultPrevented=false）且非输入法组词 → 退出输入框，把焦点交回聊天页 */
 export function shouldExitInputOnEscape(composing: boolean, consumed: boolean): boolean {
     return !composing && !consumed;

@@ -11,6 +11,7 @@ import type { CommandController } from "../view/command/controller.js";
 import { IN_PI_INJECT_SETTING, isInPiInjectionEnabled } from "../pi/in-pi-gate.js";
 import { vsSettings } from "../vs-settings.js";
 import { readChatShortcutConfig } from "../bridge/shortcut-config.js";
+import { inPiToolInfos } from "../in-pi/tool-meta.js";
 
 export interface WatcherWiringDeps {
     chat: Chat;
@@ -27,7 +28,7 @@ export function wireWatchers(deps: WatcherWiringDeps): vscode.Disposable[] {
         // in-pi 总开关变化 → 立刻同步锁按钮显示/隐藏
         {
             dispose: vsSettings.onSC(IN_PI_INJECT_SETTING, () => {
-                chat.post("inPiGate", { enabled: isInPiInjectionEnabled() });
+                chat.post("inPiGate", { enabled: isInPiInjectionEnabled(), tools: inPiToolInfos() });
             }),
         },
         // 配置变了 → 技能面板重扫 / 设置面板刷新 CSS 变量 / 历史模式 / 自由按钮
