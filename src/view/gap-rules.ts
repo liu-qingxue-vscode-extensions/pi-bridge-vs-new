@@ -17,6 +17,18 @@ export type BubbleKind = (typeof BUBBLE_KINDS)[number];
 const VALID = new Set<string>([...BUBBLE_KINDS, "*"]);
 const DEFAULT_GAP = 10;
 
+/** 代码默认间距规则（设置项默认留空，由代码补上） */
+export const DEFAULT_GAP_RULES = [
+    "*:10",
+    "user>*:12",
+    "text>tool:6",
+    "text>thinking:4",
+    "thinking>text:4",
+    "thinking>tool:4",
+    "tool>text:4",
+    "tool>thinking:4",
+] as const;
+
 export interface GapRulesResult {
     /** CSS 变量映射(--pi-gap-turn / --pi-gap-<a>-<b> / --pi-gap-user-any) */
     vars: Record<string, string>;
@@ -31,7 +43,8 @@ export function parseGapRules(rules: unknown): GapRulesResult {
     let anyAny: number | undefined;
     const bad: string[] = [];
 
-    const list = Array.isArray(rules) ? rules : [];
+    // VS Code 设置默认留空；空配置由代码默认规则接管
+    const list = Array.isArray(rules) && rules.length > 0 ? rules : [...DEFAULT_GAP_RULES];
     for (const raw of list) {
         const t = typeof raw === "string" ? raw.trim() : "";
         if (!t) continue;

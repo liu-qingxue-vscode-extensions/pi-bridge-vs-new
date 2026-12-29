@@ -14,6 +14,7 @@ import * as vscode from "vscode";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { FieldView, SettingGroup } from "../../../pub-type/backend-setting-msg.js";
+import { codeDefaultFor, hasCodeDefault } from "../code-defaults.js";
 
 const SECTION = "pi-bridge";
 
@@ -60,7 +61,11 @@ export async function writeVscodeSetting(key: string, value: unknown): Promise<v
 }
 
 function toFieldView(key: string, prop: RawProp): FieldView {
-    const value = readVscodeSetting(key, prop.default ?? null);
+    const codeDefault = codeDefaultFor(key);
+    const fallback = codeDefault !== undefined ? codeDefault : (prop.default ?? null);
+    let value = readVscodeSetting(key, fallback);
+    // VS Code 默认值为空数组时，设置面板按代码默认值展示
+    if (hasCodeDefault(key) && Array.isArray(value) && value.length === 0) value = fallback;
     const desc = prop.markdownDescription ?? prop.description ?? null;
     const type = prop.type;
 

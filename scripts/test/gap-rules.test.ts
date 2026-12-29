@@ -65,15 +65,18 @@ test("优先级: 精确 > A>* > *>B > *>*; 后者覆盖前者", () => {
     assert.equal(vars["--pi-gap-user-any"], "14px");
 });
 
-test("坏规则忽略并返回原文; 非数组/空 → 回退内置默认", () => {
+test("坏规则忽略并返回原文; 非数组/空 → 回退代码默认规则", () => {
     const r = parseGapRules(["*:abc", "foo>bar:4", "text>tool:-1", "text>tool:4", "  "]);
     assert.deepEqual(r.bad, ["*:abc", "foo>bar:4", "text>tool:-1"]);
     assert.equal(r.vars["--pi-gap-text-tool"], "4px");
 
-    const empty = parseGapRules(null);
-    assert.deepEqual(empty.bad, []);
-    assert.equal(empty.vars["--pi-gap-turn"], "10px");
-    assert.equal(empty.vars["--pi-gap-user-any"], "10px");
+    for (const empty of [parseGapRules(null), parseGapRules([])]) {
+        assert.deepEqual(empty.bad, []);
+        assert.equal(empty.vars["--pi-gap-turn"], "10px");
+        assert.equal(empty.vars["--pi-gap-user-any"], "12px");
+        assert.equal(empty.vars["--pi-gap-text-tool"], "6px");
+        assert.equal(empty.vars["--pi-gap-text-thinking"], "4px");
+    }
 });
 
 test("支持 *>B / A>* 小写归一", () => {

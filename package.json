@@ -191,7 +191,7 @@
           },
           "pi-bridge.style.noticeAutoOpen": {
             "type": "boolean",
-            "default": false,
+            "default": true,
             "markdownDescription": "新通知到达时自动展开通知面板。"
           },
           "pi-bridge.notice.onAgentDone": {
@@ -201,7 +201,7 @@
               "vscode",
               "system"
             ],
-            "default": "system",
+            "default": "vscode",
             "enumDescriptions": [
               "不发提醒",
               "VS Code 内通知",
@@ -268,7 +268,60 @@
           },
           "pi-bridge.commands.buttons": {
             "type": "array",
-            "default": [],
+            "default": [
+              {
+                "id": "mxvnui5x-k0lpz",
+                "label": "mode",
+                "type": "group",
+                "hint": "工作模式",
+                "command": "mode",
+                "lockCommand": true,
+                "children": [
+                  {
+                    "id": "mxvnuezw-rpjsd",
+                    "label": "standard",
+                    "type": "button",
+                    "command": "mode",
+                    "fields": [
+                      {
+                        "id": "mxvnuezw-lw7jc",
+                        "label": "",
+                        "kind": "fixed",
+                        "value": "standard"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "mxvnuezw-tdikd",
+                    "label": "full",
+                    "type": "button",
+                    "command": "mode",
+                    "fields": [
+                      {
+                        "id": "mxvnuezw-7jcm7",
+                        "label": "",
+                        "kind": "fixed",
+                        "value": "full"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "mxvnuezw-ium9y",
+                    "label": "read",
+                    "type": "button",
+                    "command": "mode",
+                    "fields": [
+                      {
+                        "id": "mxvnuezw-j4fxc",
+                        "label": "",
+                        "kind": "fixed",
+                        "value": "readonly"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
             "markdownDescription": "自由按钮配置（对象数组；建议用配置页的「＋」编辑，不用手改）。"
           }
         }
@@ -303,28 +356,28 @@
           },
           "pi-bridge.style.inputWidth": {
             "type": "number",
-            "default": 100,
+            "default": 80,
             "minimum": 30,
             "maximum": 100,
             "markdownDescription": "输入框宽度（相对输入区的百分比）；仅 `centerColumn` 关闭时生效。"
           },
           "pi-bridge.style.inputMinRows": {
             "type": "number",
-            "default": 1,
+            "default": 3,
             "minimum": 1,
             "maximum": 20,
             "markdownDescription": "输入框最小行数。"
           },
           "pi-bridge.style.inputMaxRows": {
             "type": "number",
-            "default": 8,
+            "default": 6,
             "minimum": 1,
             "maximum": 50,
             "markdownDescription": "输入框最大行数（超出出现滚动条）。"
           },
           "pi-bridge.style.inputBottomGap": {
             "type": "number",
-            "default": 22,
+            "default": 50,
             "minimum": 0,
             "maximum": 100,
             "markdownDescription": "输入框距视图底部的距离（px）。"
@@ -431,7 +484,7 @@
               "所有工作目录的会话（按 cwd 分组）",
               "只列出当前工作目录的会话"
             ],
-            "default": "all",
+            "default": "current",
             "markdownDescription": "会话面板显示范围：`all` 所有目录 / `current` 仅当前工作目录。"
           },
           "pi-bridge.sessions.closeAfterAction": {
@@ -459,12 +512,24 @@
         "properties": {
           "pi-bridge.debug.enabled": {
             "type": "boolean",
-            "default": true,
+            "default": false,
             "markdownDescription": "调试板开关；关闭后不再接收事件（节省内存）。"
           },
           "pi-bridge.debug.collapse": {
             "type": "array",
-            "default": [],
+            "default": [
+              "message_update",
+              "tool_execution_update",
+              " stderr",
+              "extension_ui_request:method=notify",
+              "agent_settled",
+              "response:command=prompt",
+              "response:command=get_commands",
+              "entry_appended:entry.type=custom",
+              "message_start:message.role=custom",
+              "message_end:message.role=system",
+              "extension_ui_request:method=setStatus"
+            ],
             "items": {
               "type": "string"
             },
@@ -472,7 +537,7 @@
           },
           "pi-bridge.debug.bufferSize": {
             "type": "string",
-            "default": "500",
+            "default": "3000",
             "markdownDescription": "调试板保留的事件条数：正整数，或 `max` 表示不限制。"
           }
         }
@@ -482,7 +547,7 @@
         "properties": {
           "pi-bridge.status.itemCount": {
             "type": "number",
-            "default": 4,
+            "default": 3,
             "minimum": 1,
             "maximum": 10,
             "markdownDescription": "输入区状态栏显示的 status 项目数量。每项宽度固定；内容过长省略、悬停显示全文；未注册到的后续项目不显示；点击状态项会打开状态栏并定位。"
@@ -492,7 +557,9 @@
             "items": {
               "type": "string"
             },
-            "default": [],
+            "default": [
+              "mcp"
+            ],
             "markdownDescription": "输入区状态栏的优先级顺序（扩展 statusKey 数组）：越靠前越优先、排越左；未列出的按注册顺序排在后面；超出项目数的会被忽略。状态板里可通过锁按钮/拖动调整。"
           },
           "pi-bridge.status.blacklist": {
@@ -500,12 +567,14 @@
             "items": {
               "type": "string"
             },
-            "default": [],
+            "default": [
+              "catppuccin-tui"
+            ],
             "markdownDescription": "状态栏黑名单：按扩展的 statusKey 精确匹配（区分大小写）。匹配到的状态项不显示，也不占用槽位。"
           },
           "pi-bridge.status.itemWidth": {
             "type": "number",
-            "default": 112,
+            "default": 201,
             "minimum": 40,
             "maximum": 400,
             "markdownDescription": "单个状态项目的固定宽度（px）。内容超过宽度会省略，悬停显示完整内容。"
@@ -517,14 +586,14 @@
         "properties": {
           "pi-bridge.font.main": {
             "type": "number",
-            "default": 0,
+            "default": 1,
             "minimum": -20,
             "maximum": 40,
             "markdownDescription": "主字号：相对 VS Code 字号的增减（px）。0 = 跟随 VS Code 字号；正数变大、负数变小。所有页面正文、用户气泡、正文气泡默认都用主字号。"
           },
           "pi-bridge.font.input": {
             "type": "number",
-            "default": 1,
+            "default": 2,
             "minimum": -20,
             "maximum": 40,
             "markdownDescription": "输入框字号：相对主字号的增减（px）。0 = 与主字号相同。"
@@ -538,21 +607,21 @@
           },
           "pi-bridge.font.settings": {
             "type": "number",
-            "default": -1,
+            "default": 3,
             "minimum": -20,
             "maximum": 40,
             "markdownDescription": "设置面板标题/标签/描述字号：相对主字号的增减（px）。0 = 与主字号相同。"
           },
           "pi-bridge.font.tool": {
             "type": "number",
-            "default": 0,
+            "default": 1,
             "minimum": -20,
             "maximum": 40,
             "markdownDescription": "工具块字号：相对主字号的增减（px）。0 = 与主字号相同。"
           },
           "pi-bridge.font.code": {
             "type": "number",
-            "default": -1,
+            "default": 3,
             "minimum": -20,
             "maximum": 40,
             "markdownDescription": "正文 Markdown 代码块字号：相对主字号的增减（px）。0 = 与主字号相同；负数更小；默认 -1（比主字号小 1px）。"
@@ -650,7 +719,7 @@
         "properties": {
           "pi-bridge.style.centerColumn": {
             "type": "boolean",
-            "default": false,
+            "default": true,
             "markdownDescription": "居中内容列模式：气泡区与输入区按 `bubbleWidth` 对齐成同一列。"
           },
           "pi-bridge.style.bubbleWidth": {
@@ -684,17 +753,8 @@
             "items": {
               "type": "string"
             },
-            "default": [
-              "*:10",
-              "user>*:12",
-              "text>tool:6",
-              "text>thinking:4",
-              "thinking>text:4",
-              "thinking>tool:4",
-              "tool>text:4",
-              "tool>thinking:4"
-            ],
-            "markdownDescription": "气泡间距规则（字符串数组）：`A>B:像素`；A/B 可为 `user` `text` `thinking` `tool` `compaction` `custom` `*`。`*:10` 为默认相邻间距，`user>*:12` 表示用户气泡后接任意气泡。"
+            "default": [],
+            "markdownDescription": "气泡间距规则（字符串数组）：`A>B:像素`；A/B 可为 `user` `text` `thinking` `tool` `compaction` `custom` `*`。`*:10` 为默认相邻间距，`user>*:12` 表示用户气泡后接任意气泡。留空使用代码默认规则。"
           }
         },
         "markdownDescription": "**气泡区的主场** - 宽度 / 边距 / 尺寸 都在这 \n\n所有百分比都相对[对话区]:\n```\n对话区 = 主区宽度 − 自由按钮容器宽度\n```\n(容器那一刀已经在布局里减掉了 这里的 % 直接就是对话区的 % )\n\n两套方案,各管各的:\n· **居中关** → `bubbleWidth` + `leftGap`(AI)· `rightGap`(用户)\n· **居中开** → 只用 `bubbleWidth` 当内容列宽,列自动居中(不需要边距参数 )"
@@ -726,12 +786,12 @@
         "properties": {
           "pi-bridge.style.thinkCollapsed": {
             "type": "boolean",
-            "default": false,
+            "default": true,
             "markdownDescription": "思考气泡默认收起（未收起时保持展开，可点击折叠）。"
           },
           "pi-bridge.style.toolCollapsed": {
             "type": "boolean",
-            "default": false,
+            "default": true,
             "markdownDescription": "工具气泡默认收起（未收起时保持展开，可点击折叠）。"
           },
           "pi-bridge.style.toolFold": {
@@ -740,10 +800,10 @@
               "type": "string"
             },
             "default": [
-              "bash:1:0",
-              "edit:0:0",
-              "read:0:0",
-              "write:0:0",
+              "bash:1:3",
+              "edit:1:3",
+              "read:1:3",
+              "write:2:3",
               "*:2:1"
             ],
             "markdownDescription": "工具块收起规则：`工具名:头行数:尾行数` 或 `工具名:all`，`*` 兜底。例：`bash:1:0`、`*:2:1`。"
@@ -761,7 +821,7 @@
             },
             "uniqueItems": true,
             "default": [
-              "tokenSummary"
+              "thinking"
             ],
             "markdownDescription": "允许鼠标悬停自动展开的块类型：`thinking`（思考过程）、`tool`（工具块）、`compaction`（压缩摘要）、`tokenSummary`（Token 总结）。默认只开启 `tokenSummary`；未列出的块仍可点击展开。悬停需停留片刻才展开，移开延迟收起。"
           }
@@ -805,7 +865,7 @@
         "properties": {
           "pi-bridge.proposal.requestOnDecision": {
             "type": "boolean",
-            "default": true,
+            "default": false,
             "markdownDescription": "接受或拒绝提案后，把决定注入上下文；开启时立刻发起模型请求，关闭则只注入上下文、等下一次用户消息再继续。可在设置面板或 VS Code 设置中修改。"
           }
         }

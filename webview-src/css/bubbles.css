@@ -49,8 +49,10 @@ html { font-size: var(--pi-font-base); }
 }
 /* 用户气泡的[颜色/边框](视觉属性 - 仍在 .bubble 上 )*/
 .bubble.user {
-    background: var(--pi-bg-user, var(--vscode-button-background));
-    color: var(--vscode-button-foreground);
+    /* 留空跟随主题：相对侧栏背景混入一点白（类似输入框，但稍亮一点） */
+    background: var(--vscode-editorWidget-background);
+    background: var(--pi-bg-user, color-mix(in srgb, var(--vscode-sideBar-background, #1e1e1e) 80%, #ffffff 20%));
+    color: var(--vscode-foreground);
     border-color: var(--pi-border-user, var(--pi-border-bubble, transparent));
 }
 /* 用户消息 → AI 第一个气泡(覆盖默认间距)*/
