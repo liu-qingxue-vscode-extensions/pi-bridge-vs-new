@@ -64,3 +64,34 @@ test("规则配置：key 值类型只接受单键，字母转小写，代码默�
     assert.deepEqual(bad.values, { open: "o", close: ":" });
     assert.deepEqual(withRuleValue([], keySchema, "close", "x"), ["close:x"]);
 });
+
+test("规则配置：css/color 值类型与对象级范围/单位元数据", () => {
+    const cssSchema: RuleConfigSchema = {
+        options: [{ id: "bubblePadding", label: "气泡内边距" }],
+        value: { kind: "css" },
+        baseDefault: "",
+        codeDefaults: ["bubblePadding:8px 12px"],
+    };
+    assert.deepEqual(parseRuleConfig([], cssSchema).values, { bubblePadding: "8px 12px" });
+    assert.deepEqual(parseRuleConfig(["bubblePadding:4px 6px"], cssSchema).values, { bubblePadding: "4px 6px" });
+    assert.deepEqual(parseRuleConfig(["bubblePadding:"], cssSchema).bad, ["bubblePadding:"]);
+
+    const colorSchema: RuleConfigSchema = {
+        options: [{ id: "bashBg", label: "bash 背景色" }],
+        value: { kind: "color" },
+        baseDefault: "",
+        codeDefaults: ["bashBg:#000000"],
+    };
+    assert.deepEqual(parseRuleConfig([], colorSchema).values, { bashBg: "#000000" });
+    assert.deepEqual(parseRuleConfig(["bashBg:"], colorSchema).values, { bashBg: "" }, "颜色留空 = 跟随主题");
+    assert.deepEqual(parseRuleConfig(["bashBg:red"], colorSchema).values, { bashBg: "red" });
+
+    const widthSchema: RuleConfigSchema = {
+        options: [{ id: "inputWidth", label: "输入框宽度", unit: "%", min: 30, max: 100 }],
+        value: { kind: "number", min: 0 },
+        baseDefault: 0,
+        codeDefaults: ["inputWidth:80"],
+    };
+    assert.equal(parseRuleConfig(["inputWidth:20"], widthSchema).values["inputWidth"], 80, "越界被丢弃回默认");
+    assert.equal(parseRuleConfig(["inputWidth:50"], widthSchema).values["inputWidth"], 50);
+});

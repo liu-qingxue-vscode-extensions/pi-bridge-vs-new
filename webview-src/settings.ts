@@ -19,6 +19,7 @@ import { setupPanelCloseShortcut } from "./TS/panel-shortcut.js";
 import { post } from "./TS/post";
 import { needEl } from "./TS/get-dom";
 import { buildRuleEditor } from "./TS/settings-rules";
+import { renderSettingDesc } from "./TS/settings-md";
 import { BackendMessage } from "../pub-type/backend-msg";
 import { FieldView, SettingGroup } from "../pub-type/backend-setting-msg";
 
@@ -93,11 +94,12 @@ function buildRow(f: FieldView): HTMLElement {
     labelBox.className = "s-label";
     const name = document.createElement("span");
     name.textContent = f.label;
+    if (f.key.startsWith("pi-bridge.")) name.className = "s-source";
     labelBox.appendChild(name);
     if (f.desc) {
-        const d = document.createElement("span");
+        const d = document.createElement("div");
         d.className = "s-desc";
-        d.textContent = f.desc;
+        d.innerHTML = renderSettingDesc(f.desc);
         labelBox.appendChild(d);
     }
     if (f.needsRestart) {

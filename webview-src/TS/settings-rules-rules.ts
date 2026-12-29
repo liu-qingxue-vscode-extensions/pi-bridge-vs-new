@@ -1,6 +1,6 @@
 /**
  * settings-rules-rules - 规则表格纯规则（可单测）
- * 对象唯一性、值校验（数字范围 / 单键）、互斥判定与序列化。
+ * 对象唯一性、值校验（数字范围 / 单键 / CSS / 颜色）、互斥判定与序列化。
  */
 import type { FieldView } from "../../pub-type/backend-setting-msg";
 import { normalizeRuleKeyValue } from "../../src/view/rule-config.js";
@@ -11,14 +11,25 @@ export interface RuleTableRow {
     lastGood: string;
 }
 
-export function ruleValueValid(raw: string, f: FieldView): boolean {
+type FieldOption = NonNullable<FieldView["options"]>[number];
+
+export function ruleOptionFor(f: FieldView, key: string): FieldOption | null {
+    if (!key) return null;
+    return (f.options ?? []).find((o) => o.value === key) ?? null;
+}
+
+export function ruleValueValid(raw: string, f: FieldView, option?: FieldOption | null): boolean {
     if (f.ruleValueKind === "key") return normalizeRuleKeyValue(raw) !== null;
+    if (f.ruleValueKind === "css") return raw.trim().length > 0;
+    if (f.ruleValueKind === "color") return !raw.includes("\n") && !raw.includes("\r");
     const t = raw.trim();
     if (!t) return false;
     const n = Number(t);
     if (!Number.isFinite(n)) return false;
-    if (f.min !== null && n < f.min) return false;
-    if (f.max !== null && n > f.max) return false;
+    const min = option?.min ?? f.min;
+    const max = option?.max ?? f.max;
+    if (min !== null && n < min) return false;
+    if (max !== null && n > max) return false;
     return true;
 }
 
@@ -33,11 +44,18 @@ export function parseRuleTableRows(raw: unknown, f: FieldView): RuleTableRow[] {
         if (idx > 0) {
             const key = t.slice(0, idx).trim();
             const rawValue = t.slice(idx + 1).trim();
+            const option = ruleOptionFor(f, key);
             if (f.ruleValueKind === "key") {
                 const normalized = normalizeRuleKeyValue(rawValue);
                 rows.push({ key, value: normalized ?? rawValue, lastGood: normalized ?? "" });
+            } else if (f.ruleValueKind === "color") {
+                rows.push({ key, value: rawValue, lastGood: rawValue });
             } else {
-                rows.push({ key, value: rawValue, lastGood: ruleValueValid(rawValue, f) ? rawValue : "" });
+                rows.push({
+                    key,
+                    value: rawValue,
+                    lastGood: ruleValueValid(rawValue, f, option) ? rawValue : "",
+                });
             }
         } else {
             rows.push({ key: t, value: "", lastGood: "" });
@@ -51,8 +69,17 @@ export function serializeRuleTableRows(rows: RuleTableRow[], f: FieldView): stri
     for (const r of rows) {
         const key = r.key.trim();
         if (!key) continue;
-        const raw = ruleValueValid(r.value, f) ? r.value : r.lastGood;
-        if (!ruleValueValid(raw, f)) continue;
+        const option = ruleOptionFor(f, key);
+        if (f.ruleValueKind === "color") {
+            out.push(`${key}:${r.value.trim()}`);
+            continue;
+        }
+        const raw = ruleValueValid(r.value, f, option) ? r.value : r.lastGood;
+        if (!ruleValueValid(raw, f, option)) continue;
+        if (f.ruleValueKind === "css") {
+            out.push(`${key}:${raw.trim()}`);
+            continue;
+        }
         const text = f.ruleValueKind === "key" ? (normalizeRuleKeyValue(raw) ?? "") : String(Number(raw.trim()));
         if (!text) continue;
         out.push(`${key}:${text}`);

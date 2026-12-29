@@ -3,12 +3,19 @@ export interface FieldView {
     label: string;
     desc: string | null;
     kind: "text" | "number" | "boolean" | "select" | "list" | "extlist" | "providers" | "json" | "rules";
-    options: { value: string; label: string; title?: string }[] | null;
+    options: {
+        value: string;
+        label: string;
+        title?: string;
+        unit?: string;
+        min?: number;
+        max?: number;
+    }[] | null;
     min: number | null;
     max: number | null;
     needsRestart: boolean;
     /** 规则表格的值类型；非 rules 字段为 null */
-    ruleValueKind: "number" | "key" | null;
+    ruleValueKind: "number" | "key" | "css" | "color" | null;
     value: unknown;
     exists: boolean;
 }

@@ -90,6 +90,9 @@ function toFieldView(key: string, prop: RawProp): FieldView {
                     value: o.id,
                     label: ruleObjectDisplayLabel(o),
                     ...(title ? { title } : {}),
+                    ...(o.unit ? { unit: o.unit } : {}),
+                    ...(o.min !== undefined ? { min: o.min } : {}),
+                    ...(o.max !== undefined ? { max: o.max } : {}),
                 };
             }),
             min: ruleSchema.value.kind === "number" ? ruleSchema.value.min : null,
@@ -217,6 +220,8 @@ export function readVscodeConfigGroups(extensionPath: string): SettingGroup[] {
     if (!Array.isArray(raw)) return [];
 
     const groups: SettingGroup[] = [];
+    const styleChildren: SettingGroup[] = [];
+    const STYLE_GROUP_TITLES = new Set(["字号", "宽度", "高度", "间距", "内边距", "圆角", "颜色"]);
     for (const g of raw as RawConfigGroup[]) {
         if (!g || typeof g !== "object" || !g.properties) continue;
         const items: FieldView[] = [];
@@ -226,7 +231,13 @@ export function readVscodeConfigGroups(extensionPath: string): SettingGroup[] {
         }
         if (!items.length) continue;
         const title = (g.title ?? "其他").replace(/^pi-bridge:\s*/, "");
-        groups.push({ title, items });
+        const group: SettingGroup = { title, items };
+        if (STYLE_GROUP_TITLES.has(title)) styleChildren.push(group);
+        else groups.push(group);
+    }
+    // 原生 VS Code 不支持嵌套；设置面板里把属性类分类收进「样式」父分类
+    if (styleChildren.length > 0) {
+        groups.push({ title: "样式", items: [], children: styleChildren });
     }
     return groups;
 }

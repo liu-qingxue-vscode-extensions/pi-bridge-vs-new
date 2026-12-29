@@ -92,3 +92,48 @@ test("规则表格：快捷键规则按单键校验，重复键退回（不覆�
     rows[0].lastGood = "x";
     assert.deepEqual(serializeRuleTableRows(rows, keyField), ["sessions:x", "settings:,"]);
 });
+
+test("规则表格：css 值非空校验、颜色允许留空并保留行", () => {
+    const cssField: FieldView = {
+        ...field,
+        key: "pi-bridge.style.paddingRules",
+        ruleValueKind: "css",
+        options: [{ value: "bubblePadding", label: "bubblePadding" }],
+        value: ["bubblePadding:8px 12px"],
+    };
+    const cssRows = parseRuleTableRows(cssField.value, cssField);
+    assert.equal(ruleValueValid("8px 12px", cssField), true);
+    assert.equal(ruleValueValid("  ", cssField), false);
+    cssRows[0].value = "4px 6px";
+    assert.deepEqual(serializeRuleTableRows(cssRows, cssField), ["bubblePadding:4px 6px"]);
+
+    const colorField: FieldView = {
+        ...field,
+        key: "pi-bridge.style.colorRules",
+        ruleValueKind: "color",
+        options: [{ value: "bgUser", label: "bgUser" }, { value: "bashBg", label: "bashBg" }],
+        value: ["bgUser:", "bashBg:#000000"],
+    };
+    const colorRows = parseRuleTableRows(colorField.value, colorField);
+    assert.equal(ruleValueValid("", colorField), true);
+    assert.deepEqual(serializeRuleTableRows(colorRows, colorField), ["bgUser:", "bashBg:#000000"]);
+    colorRows[1].value = "";
+    assert.deepEqual(serializeRuleTableRows(colorRows, colorField), ["bgUser:", "bashBg:"]);
+});
+
+test("规则表格：对象级单位/范围覆盖全局范围", () => {
+    const widthField: FieldView = {
+        ...field,
+        key: "pi-bridge.style.widthRules",
+        min: 0,
+        max: 1000,
+        options: [
+            { value: "inputWidth", label: "inputWidth", unit: "%", min: 30, max: 100 },
+            { value: "cmdRailWidth", label: "cmdRailWidth", unit: "px" },
+        ],
+    };
+    assert.equal(ruleValueValid("20", widthField, widthField.options?.[0]), false);
+    assert.equal(ruleValueValid("80", widthField, widthField.options?.[0]), true);
+    assert.equal(ruleValueValid("20", widthField, widthField.options?.[1]), true);
+    assert.equal(ruleValueValid("20", widthField), true, "不传对象元数据时用全局范围");
+});

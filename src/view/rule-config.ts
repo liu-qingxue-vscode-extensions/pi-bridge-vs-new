@@ -13,6 +13,11 @@ export interface RuleObjectOption {
     label: string;
     /** 中文说明（多语言变量为 zh 时作为 title） */
     description?: string;
+    /** 数值单位的显示/拼装元数据（如 px / % / vh） */
+    unit?: string;
+    /** 覆盖全局数值范围（可选） */
+    min?: number;
+    max?: number;
 }
 
 /** 规则对象显示语言：现在局部固定英文；未来可上抬为全局多语言配置 */
@@ -38,7 +43,15 @@ export interface RuleKeyValueSpec {
     kind: "key";
 }
 
-export type RuleValueSpec = RuleNumberValueSpec | RuleKeyValueSpec;
+export interface RuleCssValueSpec {
+    kind: "css";
+}
+
+export interface RuleColorValueSpec {
+    kind: "color";
+}
+
+export type RuleValueSpec = RuleNumberValueSpec | RuleKeyValueSpec | RuleCssValueSpec | RuleColorValueSpec;
 export type RuleValue = number | string;
 
 export interface RuleConfigSchema {
@@ -73,20 +86,27 @@ export function ruleValueToText(value: RuleValue): string {
     return typeof value === "number" ? String(value) : value;
 }
 
-function parseValue(raw: string, spec: RuleValueSpec): RuleValue | null {
+function parseValue(raw: string, spec: RuleValueSpec, option: RuleObjectOption): RuleValue | null {
     if (spec.kind === "key") return normalizeRuleKeyValue(raw);
+    if (spec.kind === "css") {
+        const t = raw.trim();
+        return t ? t : null;
+    }
+    if (spec.kind === "color") return raw.trim();
     if (!NUMBER_RE.test(raw)) return null;
     const n = Number(raw);
     if (!Number.isFinite(n)) return null;
-    if (n < spec.min) return null;
-    if (spec.max !== undefined && n > spec.max) return null;
+    const min = option.min ?? spec.min;
+    const max = option.max ?? spec.max;
+    if (n < min) return null;
+    if (max !== undefined && n > max) return null;
     return n;
 }
 
 function parseOne(
     raw: unknown,
     schema: RuleConfigSchema,
-    canonicalIds: ReadonlyMap<string, string>,
+    canonicalIds: ReadonlyMap<string, RuleObjectOption>,
 ): { key: string; value: RuleValue } | { bad: string } | null {
     if (typeof raw !== "string") return null;
     const t = raw.trim();
@@ -95,17 +115,17 @@ function parseOne(
     if (idx <= 0) return { bad: t };
     const rawKey = t.slice(0, idx).trim();
     const rawValue = t.slice(idx + 1).trim();
-    const key = canonicalIds.get(rawKey.toLowerCase());
-    if (!key) return { bad: t };
-    const value = parseValue(rawValue, schema.value);
+    const option = canonicalIds.get(rawKey.toLowerCase());
+    if (!option) return { bad: t };
+    const value = parseValue(rawValue, schema.value, option);
     if (value === null) return { bad: t };
-    return { key, value };
+    return { key: option.id, value };
 }
 
 function parseLayer(
     rules: readonly unknown[],
     schema: RuleConfigSchema,
-    canonicalIds: ReadonlyMap<string, string>,
+    canonicalIds: ReadonlyMap<string, RuleObjectOption>,
 ): { map: Record<string, RuleValue>; bad: string[] } {
     const map: Record<string, RuleValue> = {};
     const bad: string[] = [];
@@ -123,7 +143,7 @@ function parseLayer(
 
 /** 解析规则配置：用户配置层覆盖代码默认层，再覆盖内置兜底 */
 export function parseRuleConfig(rules: unknown, schema: RuleConfigSchema): RuleConfigParseResult {
-    const canonicalIds = new Map(schema.options.map((o) => [o.id.toLowerCase(), o.id]));
+    const canonicalIds = new Map(schema.options.map((o) => [o.id.toLowerCase(), o]));
     const codeLayer = parseLayer(schema.codeDefaults, schema, canonicalIds);
     const userLayer = Array.isArray(rules)
         ? parseLayer(rules, schema, canonicalIds)

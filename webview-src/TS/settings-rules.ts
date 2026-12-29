@@ -11,6 +11,7 @@ import {
     canUseRuleKey,
     keyUsedByOthers,
     parseRuleTableRows,
+    ruleOptionFor,
     ruleValueValid,
     serializeRuleTableRows,
 } from "./settings-rules-rules";
@@ -35,7 +36,10 @@ export function buildRuleEditor(f: FieldView, row: HTMLElement, markDirty: MarkR
             const hKey = document.createElement("span");
             hKey.textContent = "对象";
             const hVal = document.createElement("span");
-            hVal.textContent = f.ruleValueKind === "key" ? "按键" : "值";
+            hVal.textContent =
+                f.ruleValueKind === "key" ? "按键" :
+                f.ruleValueKind === "color" ? "颜色" :
+                f.ruleValueKind === "css" ? "CSS" : "值";
             const hAct = document.createElement("span");
             head.append(hKey, hVal, hAct);
             box.appendChild(head);
@@ -78,6 +82,7 @@ export function buildRuleEditor(f: FieldView, row: HTMLElement, markDirty: MarkR
                 update();
             });
 
+            const fieldOption = ruleOptionFor(f, r.key);
             let inp: HTMLInputElement;
             if (f.ruleValueKind === "key") {
                 const ki = document.createElement("input");
@@ -106,22 +111,45 @@ export function buildRuleEditor(f: FieldView, row: HTMLElement, markDirty: MarkR
                     update();
                 });
                 inp = ki;
+            } else if (f.ruleValueKind === "color" || f.ruleValueKind === "css") {
+                const ti = document.createElement("input");
+                ti.type = "text";
+                ti.placeholder = f.ruleValueKind === "color" ? "颜色（留空跟随主题）" : "CSS 简写（如 8px 12px）";
+                ti.value = r.value;
+                ti.addEventListener("input", () => {
+                    r.value = ti.value;
+                    if (ruleValueValid(r.value, f, fieldOption)) r.lastGood = r.value.trim();
+                    update();
+                });
+                ti.addEventListener("change", () => {
+                    if (!ruleValueValid(ti.value, f, fieldOption)) {
+                        ti.value = r.lastGood;
+                        r.value = r.lastGood;
+                    } else {
+                        r.value = ti.value.trim();
+                        r.lastGood = r.value;
+                    }
+                    update();
+                });
+                inp = ti;
             } else {
                 const ni = document.createElement("input");
                 ni.type = "number";
-                ni.step = f.min !== null || f.max !== null ? "1" : "any";
-                ni.placeholder = "数值";
-                if (f.min !== null) ni.min = String(f.min);
-                if (f.max !== null) ni.max = String(f.max);
+                const min = fieldOption?.min ?? f.min;
+                const max = fieldOption?.max ?? f.max;
+                ni.step = min !== null || max !== null ? "1" : "any";
+                ni.placeholder = fieldOption?.unit ? `数值（${fieldOption.unit}）` : "数值";
+                if (min !== null) ni.min = String(min);
+                if (max !== null) ni.max = String(max);
                 ni.value = r.value;
                 ni.addEventListener("input", () => {
                     r.value = ni.value;
-                    if (ruleValueValid(r.value, f)) r.lastGood = r.value.trim();
+                    if (ruleValueValid(r.value, f, fieldOption)) r.lastGood = r.value.trim();
                     update();
                 });
                 ni.addEventListener("change", () => {
                     // 非法/越界/清空：退回上次有效值
-                    if (!ruleValueValid(ni.value, f)) {
+                    if (!ruleValueValid(ni.value, f, fieldOption)) {
                         ni.value = r.lastGood;
                         r.value = r.lastGood;
                     } else {

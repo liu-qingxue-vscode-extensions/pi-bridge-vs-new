@@ -177,18 +177,6 @@
             "minimum": 1,
             "markdownDescription": "通知列表保留的条数上限（环形缓冲，超出丢最旧的）。"
           },
-          "pi-bridge.style.noticePanelHeight": {
-            "type": "number",
-            "default": 40,
-            "minimum": 5,
-            "maximum": 95,
-            "markdownDescription": "通知面板展开后的高度（占视图高度的百分比，单位 vh）。"
-          },
-          "pi-bridge.style.noticeItemPadding": {
-            "type": "string",
-            "default": "6px 8px 6px 10px",
-            "markdownDescription": "通知条目内边距（CSS padding 简写，如 `6px 8px`）。"
-          },
           "pi-bridge.style.noticeAutoOpen": {
             "type": "boolean",
             "default": true,
@@ -212,32 +200,6 @@
         }
       },
       {
-        "title": "顶栏与按钮行",
-        "properties": {
-          "pi-bridge.style.sessionTitleWidth": {
-            "type": "number",
-            "default": 160,
-            "minimum": 60,
-            "maximum": 600,
-            "markdownDescription": "按钮行中间会话名区域的宽度（px）；名字过长会自动缩小字号。"
-          },
-          "pi-bridge.style.appToolbarHeight": {
-            "type": "number",
-            "default": 36,
-            "minimum": 20,
-            "maximum": 80,
-            "markdownDescription": "按钮行高度（px），其中的方块按钮等比缩放。"
-          },
-          "pi-bridge.style.topBarHeight": {
-            "type": "number",
-            "default": 26,
-            "minimum": 16,
-            "maximum": 64,
-            "markdownDescription": "顶部状态栏（花费 / out / cache / 电池）高度（px）。"
-          }
-        }
-      },
-      {
         "title": "自由按钮容器",
         "properties": {
           "pi-bridge.style.cmdRailShow": {
@@ -245,26 +207,12 @@
             "default": true,
             "markdownDescription": "显示气泡区左侧的自由按钮容器。"
           },
-          "pi-bridge.style.cmdRailWidth": {
-            "type": "number",
-            "default": 42,
-            "minimum": 0,
-            "maximum": 200,
-            "markdownDescription": "自由按钮容器宽度（px）；同时决定气泡区与输入区左侧让出量。"
-          },
           "pi-bridge.style.cmdRailBtnSize": {
             "type": "number",
             "default": 28,
             "minimum": 16,
             "maximum": 80,
             "markdownDescription": "自由按钮的边长（px）。"
-          },
-          "pi-bridge.style.cmdRailGap": {
-            "type": "number",
-            "default": 5,
-            "minimum": 0,
-            "maximum": 40,
-            "markdownDescription": "自由按钮之间的间距（px）。"
           },
           "pi-bridge.commands.buttons": {
             "type": "array",
@@ -342,25 +290,6 @@
             "default": "steer",
             "markdownDescription": "插话默认方式：`steer` = 立即插话（当前轮次结束后尽快插入，快）；`follow_up` = 排队跟话（等整个任务结束后再插入，慢）。排队条上右键可切换当前插话的方式。"
           },
-          "pi-bridge.style.inputRadius": {
-            "type": "number",
-            "default": 14,
-            "minimum": 0,
-            "maximum": 40,
-            "markdownDescription": "输入框圆角（px）。"
-          },
-          "pi-bridge.style.inputPadding": {
-            "type": "string",
-            "default": "12px 14px 10px",
-            "markdownDescription": "输入框内边距（CSS padding 简写，即文字与边框之间的空白）。"
-          },
-          "pi-bridge.style.inputWidth": {
-            "type": "number",
-            "default": 80,
-            "minimum": 30,
-            "maximum": 100,
-            "markdownDescription": "输入框宽度（相对输入区的百分比）；仅 `centerColumn` 关闭时生效。"
-          },
           "pi-bridge.style.inputMinRows": {
             "type": "number",
             "default": 3,
@@ -374,13 +303,6 @@
             "minimum": 1,
             "maximum": 50,
             "markdownDescription": "输入框最大行数（超出出现滚动条）。"
-          },
-          "pi-bridge.style.inputBottomGap": {
-            "type": "number",
-            "default": 50,
-            "minimum": 0,
-            "maximum": 100,
-            "markdownDescription": "输入框距视图底部的距离（px）。"
           }
         }
       },
@@ -393,18 +315,7 @@
               "type": "string"
             },
             "default": [],
-            "markdownDescription": "聊天区单键快捷键（字符串数组）：`对象:单键`；对象：`sessions` `settings` `skills` `tours` `noticeboard` `fontIncrease` `fontDecrease` `editInput`。每个值只接受单个字符，字母统一小写；只在聊天区焦点且非输入框时生效。留空使用代码默认规则。"
-          }
-        }
-      },
-      {
-        "title": "面板:设置",
-        "properties": {
-          "pi-bridge.style.settingsPanelPadX": {
-            "type": "number",
-            "default": 10,
-            "minimum": 0,
-            "markdownDescription": "设置面板内容区左右内边距（px）。"
+            "markdownDescription": "聊天区单键快捷键（字符串数组）：`对象:单键`。\n\n对象：\n- `sessions`（会话面板）\n- `settings`（设置面板）\n- `skills`（技能面板）\n- `tours`（剧本面板）\n- `noticeboard`（通知板）\n- `fontIncrease`（增大主字号）\n- `fontDecrease`（减小主字号）\n- `editInput`（编辑输入框虚拟文件）\n\n每个值只接受单个字符，字母统一小写；只在聊天区焦点且非输入框时生效。留空使用代码默认规则。"
           }
         }
       },
@@ -539,37 +450,12 @@
               "catppuccin-tui"
             ],
             "markdownDescription": "状态栏黑名单：按扩展的 statusKey 精确匹配（区分大小写）。匹配到的状态项不显示，也不占用槽位。"
-          },
-          "pi-bridge.status.itemWidth": {
-            "type": "number",
-            "default": 201,
-            "minimum": 40,
-            "maximum": 400,
-            "markdownDescription": "单个状态项目的固定宽度（px）。内容超过宽度会省略，悬停显示完整内容。"
           }
         }
       },
       {
-        "title": "字号",
+        "title": "气泡",
         "properties": {
-          "pi-bridge.font.rules": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "default": [],
-            "markdownDescription": "字号规则（字符串数组）：`对象:相对字号的增减像素`；对象为 `main`（主字号，相对 VS Code 字号）`input` `notice` `settings` `tool` `code`（都相对主字号）。例：`main:1`、`input:2`。留空使用代码默认规则。"
-          }
-        }
-      },
-      {
-        "title": "气泡:工具气泡",
-        "properties": {
-          "pi-bridge.style.bashBg": {
-            "type": "string",
-            "default": "#000000",
-            "markdownDescription": "bash 工具块的终端底色（颜色值）；默认 `#000000`。"
-          },
           "pi-bridge.style.codeAutoFit": {
             "type": "boolean",
             "default": true,
@@ -580,45 +466,10 @@
             "default": "",
             "markdownDescription": "工具气泡左侧竖线颜色；留空跟随主题。"
           },
-          "pi-bridge.style.borderTool": {
-            "type": "string",
-            "default": "",
-            "markdownDescription": "工具气泡边框颜色；留空跟随主题。"
-          },
-          "pi-bridge.style.compactedBg": {
-            "type": "string",
-            "default": "",
-            "markdownDescription": "完整历史模式下「已压缩」区段的底色；留空用内置紫色。"
-          },
-          "pi-bridge.style.compactedSplitBg": {
-            "type": "string",
-            "default": "",
-            "markdownDescription": "完整历史模式下「已压缩 / 未压缩」分界条颜色；留空用内置紫色。"
-          }
-        }
-      },
-      {
-        "title": "气泡:思考气泡",
-        "properties": {
-          "pi-bridge.style.bgThinking": {
-            "type": "string",
-            "default": "",
-            "markdownDescription": "思考气泡背景色；留空跟随主题。"
-          },
           "pi-bridge.style.railColorThinking": {
             "type": "string",
             "default": "",
             "markdownDescription": "思考气泡左侧竖线颜色；留空跟随主题。"
-          }
-        }
-      },
-      {
-        "title": "气泡:用户气泡",
-        "properties": {
-          "pi-bridge.style.bgUser": {
-            "type": "string",
-            "default": "",
-            "markdownDescription": "用户气泡背景色；留空跟随主题。"
           },
           "pi-bridge.style.userMinWidth": {
             "type": "number",
@@ -627,11 +478,6 @@
             "maximum": 100,
             "markdownDescription": "用户气泡最小宽度（相对视图宽度的百分比）。"
           },
-          "pi-bridge.style.borderUser": {
-            "type": "string",
-            "default": "",
-            "markdownDescription": "用户气泡边框颜色；留空跟随主题。"
-          },
           "pi-bridge.style.userMaxWidth": {
             "type": "number",
             "default": 88,
@@ -639,48 +485,10 @@
             "maximum": 100,
             "markdownDescription": "用户气泡最大宽度（相对视图宽度的百分比）。"
           },
-          "pi-bridge.style.rightGap": {
-            "type": "number",
-            "default": 3,
-            "minimum": 0,
-            "maximum": 40,
-            "markdownDescription": "用户气泡右边距（相对对话区的百分比）；仅 `centerColumn` 关闭时生效。"
-          }
-        }
-      },
-      {
-        "title": "气泡:main",
-        "properties": {
           "pi-bridge.style.centerColumn": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "居中内容列模式：气泡区与输入区按 `bubbleWidth` 对齐成同一列。"
-          },
-          "pi-bridge.style.bubbleWidth": {
-            "type": "number",
-            "default": 88,
-            "minimum": 0,
-            "maximum": 100,
-            "markdownDescription": "气泡宽度（相对对话区的百分比）；两种模式共用。"
-          },
-          "pi-bridge.style.leftGap": {
-            "type": "number",
-            "default": 3,
-            "minimum": 0,
-            "maximum": 40,
-            "markdownDescription": "AI 气泡左边距（相对对话区的百分比）；仅 `centerColumn` 关闭时生效。"
-          },
-          "pi-bridge.style.bubblePadding": {
-            "type": "string",
-            "default": "8px 12px",
-            "markdownDescription": "气泡内边距（CSS padding 简写）。"
-          },
-          "pi-bridge.style.bubbleRadius": {
-            "type": "number",
-            "default": 6,
-            "minimum": 0,
-            "maximum": 30,
-            "markdownDescription": "气泡圆角（px），0 = 方角。"
           },
           "pi-bridge.style.gapRules": {
             "type": "array",
@@ -688,23 +496,7 @@
               "type": "string"
             },
             "default": [],
-            "markdownDescription": "气泡间距规则（字符串数组）：`A>B:像素`；A/B 可为 `user` `text` `thinking` `tool` `compaction` `custom` `*`。`*:10` 为默认相邻间距，`user>*:12` 表示用户气泡后接任意气泡。留空使用代码默认规则。"
-          }
-        },
-        "markdownDescription": "**气泡区的主场** - 宽度 / 边距 / 尺寸 都在这 \n\n所有百分比都相对[对话区]:\n```\n对话区 = 主区宽度 − 自由按钮容器宽度\n```\n(容器那一刀已经在布局里减掉了 这里的 % 直接就是对话区的 % )\n\n两套方案,各管各的:\n· **居中关** → `bubbleWidth` + `leftGap`(AI)· `rightGap`(用户)\n· **居中开** → 只用 `bubbleWidth` 当内容列宽,列自动居中(不需要边距参数 )"
-      },
-      {
-        "title": "气泡:正文气泡",
-        "properties": {
-          "pi-bridge.style.borderBubble": {
-            "type": "string",
-            "default": "",
-            "markdownDescription": "普通气泡边框颜色；留空跟随主题。"
-          },
-          "pi-bridge.style.bgText": {
-            "type": "string",
-            "default": "",
-            "markdownDescription": "正文气泡背景色；留空跟随主题。"
+            "markdownDescription": "气泡间距规则（字符串数组）：`A>B:像素`。\n\n对象：\n- `user`（用户气泡）\n- `text`（正文气泡）\n- `thinking`（思考气泡）\n- `tool`（工具气泡）\n- `compaction`（压缩标记）\n- `custom`（自定义气泡）\n- `*`（任意气泡）\n\n`*:10` 为默认相邻间距，`user>*:12` 表示用户气泡后接任意气泡。留空使用代码默认规则。"
           },
           "pi-bridge.style.railWidth": {
             "type": "number",
@@ -779,7 +571,7 @@
         }
       },
       {
-        "title": "交互",
+        "title": "交互面板",
         "properties": {
           "pi-bridge.interaction.autoClose": {
             "type": "boolean",
@@ -801,6 +593,103 @@
             "type": "boolean",
             "default": false,
             "markdownDescription": "接受或拒绝提案后，把决定注入上下文；开启时立刻发起模型请求，关闭则只注入上下文、等下一次用户消息再继续。可在设置面板或 VS Code 设置中修改。"
+          }
+        }
+      },
+      {
+        "title": "字号",
+        "properties": {
+          "pi-bridge.font.rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "markdownDescription": "字号规则（字符串数组）：`对象:相对字号的增减像素`。\n\n对象：\n- `main`（主字号，相对 VS Code 字号）\n- `input`（输入框）\n- `notice`（通知列表）\n- `settings`（设置面板）\n- `tool`（工具块）\n- `code`（正文代码块）\n\n例：`main:1`、`input:2`。留空使用代码默认规则。"
+          }
+        }
+      },
+      {
+        "title": "宽度",
+        "properties": {
+          "pi-bridge.style.widthRules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "markdownDescription": "宽度规则（字符串数组）：`对象:数字`。\n\n对象：\n- `bubbleWidth`（气泡区宽度，%）\n- `inputWidth`（输入框宽度，%）\n- `cmdRailWidth`（左侧自由按钮容器宽度，px）\n- `sessionTitleWidth`（按钮行中间会话标题区域宽度，px）\n- `status.itemWidth`（输入区状态栏单项宽度，px）\n\n留空使用代码默认规则。"
+          }
+        }
+      },
+      {
+        "title": "高度",
+        "properties": {
+          "pi-bridge.style.heightRules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "markdownDescription": "高度规则（字符串数组）：`对象:数字`。\n\n对象：\n- `appToolbarHeight`（按钮行高度，px）\n- `topBarHeight`（顶部状态栏高度，px）\n- `noticePanelHeight`（通知面板展开高度，vh）\n\n留空使用代码默认规则。"
+          }
+        }
+      },
+      {
+        "title": "间距",
+        "properties": {
+          "pi-bridge.style.spacingRules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "markdownDescription": "间距规则（字符串数组）：`对象:数字`。\n\n对象：\n- `leftGap`（AI 气泡左边距，%）\n- `rightGap`（用户气泡右边距，%）\n- `inputBottomGap`（输入框距视图底部距离，px）\n- `cmdRailGap`（自由按钮间距，px）\n\n气泡两两间距仍由 `pi-bridge.style.gapRules` 控制。留空使用代码默认规则。"
+          }
+        }
+      },
+      {
+        "title": "内边距",
+        "properties": {
+          "pi-bridge.style.paddingRules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "markdownDescription": "内边距规则（字符串数组）：`对象:CSS padding 简写`。\n\n对象：\n- `bubblePadding`（气泡内边距）\n- `inputPadding`（输入框内边距）\n- `noticeItemPadding`（通知条目内边距）\n\n示例：`bubblePadding:8px 12px`。留空使用代码默认规则。"
+          },
+          "pi-bridge.style.settingsPanelPadX": {
+            "type": "number",
+            "default": 10,
+            "minimum": 0,
+            "markdownDescription": "设置面板内容区左右内边距（px）。"
+          }
+        }
+      },
+      {
+        "title": "圆角",
+        "properties": {
+          "pi-bridge.style.radiusRules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "markdownDescription": "圆角规则（字符串数组）：`对象:数字`。\n\n对象：\n- `inputRadius`（输入框圆角，px）\n- `bubbleRadius`（气泡圆角，px）\n\n留空使用代码默认规则。"
+          }
+        }
+      },
+      {
+        "title": "颜色",
+        "properties": {
+          "pi-bridge.style.colorRules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "markdownDescription": "颜色规则（字符串数组）：`对象:颜色值`；颜色值留空表示跟随主题。\n\n对象：\n- `bgUser`（用户气泡背景）\n- `bgThinking`（思考气泡背景）\n- `bgText`（正文气泡背景）\n- `bashBg`（bash 工具块终端背景）\n- `compactedBg`（已压缩区段背景）\n- `compactedSplitBg`（压缩分界条背景）\n- `borderUser`（用户气泡边框）\n- `borderBubble`（普通气泡边框）\n- `borderTool`（工具气泡边框）\n\n留空使用代码默认规则。"
           }
         }
       }

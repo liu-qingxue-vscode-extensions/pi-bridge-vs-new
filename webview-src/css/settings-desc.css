@@ -1,0 +1,25 @@
+/* 设置描述的 Markdown 渲染样式（列表/代码/段落） */
+.s-desc p { margin: 0 0 4px; }
+.s-desc p:last-child { margin-bottom: 0; }
+.s-desc ul { margin: 2px 0 4px; padding-left: 18px; }
+.s-desc ol { margin: 2px 0 4px; padding-left: 20px; }
+.s-desc li { margin: 1px 0; }
+.s-desc code {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: .92em;
+  background: var(--vscode-textCodeBlock-background, rgba(128,128,128,.16));
+  padding: 0 3px;
+  border-radius: 2px;
+}
+.s-desc strong { font-weight: 600; }
+.s-desc a { color: var(--vscode-textLink-foreground); }
+
+/* 配置源英文键：小字体、灰色斜体，降低存在感 */
+.s-source {
+  display: block;
+  font-size: 0.77rem;
+  font-style: italic;
+  color: var(--vscode-descriptionForeground, var(--vscode-foreground));
+  opacity: 0.68;
+  line-height: 1.35;
+}

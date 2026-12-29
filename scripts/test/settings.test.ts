@@ -251,12 +251,12 @@ test("save: 只有 VS Code 设置时不写 pi settings、不重推设置，只�
         showPanel: () => {},
         onSessionDirChanged: async () => {},
     });
-    await actions.save({ "pi-bridge.status.itemWidth": 140 });
+    await actions.save({ "pi-bridge.style.inputMinRows": 9 });
     assert.equal(fs.readFileSync(settingsPath(), "utf8"), before, "不应改 pi settings.json");
     assert.equal(reloaded, 0, "只改 VS Code 设置不应重读重推设置");
-    assert.equal(getConfig("pi-bridge", "status.itemWidth"), 140);
+    assert.equal(getConfig("pi-bridge", "style.inputMinRows"), 9);
     assert.deepEqual(acks, [
-        { kind: "settingsSaved", payload: { keys: ["pi-bridge.status.itemWidth"] } },
+        { kind: "settingsSaved", payload: { keys: ["pi-bridge.style.inputMinRows"] } },
     ]);
 });
 
@@ -351,7 +351,7 @@ test("patchSettings: 深合并只改目标字段，保留嵌套对象兄弟字�
 
 test("settings.json 损坏时锁定面板：解析失败不覆盖、不写任何字段", async () => {
     const raw = fs.readFileSync(settingsPath(), "utf8");
-    const beforeWidth = getConfig("pi-bridge", "status.itemWidth");
+    const beforeWidth = getConfig("pi-bridge", "style.inputMinRows");
     try {
         fs.writeFileSync(settingsPath(), "{ broken json", "utf8");
         postSettings();
@@ -367,10 +367,10 @@ test("settings.json 损坏时锁定面板：解析失败不覆盖、不写任何
         });
         await actions.save({
             defaultThinkingLevel: "high",
-            "pi-bridge.status.itemWidth": 133,
+            "pi-bridge.style.inputMinRows": 12,
         });
         assert.equal(fs.readFileSync(settingsPath(), "utf8"), "{ broken json", "坏文件不能被覆盖");
-        assert.equal(getConfig("pi-bridge", "status.itemWidth"), beforeWidth, "锁定期间 VS Code 设置也不写");
+        assert.equal(getConfig("pi-bridge", "style.inputMinRows"), beforeWidth, "锁定期间 VS Code 设置也不写");
         const errors = getErrorMessages();
         assert.ok(errors.some((x) => x.includes("已损坏") && x.includes("锁定")), "应提示已锁定");
     } finally {
@@ -397,7 +397,14 @@ test("postSettings: VS Code 顶层分组 + 嵌套分类 + 枚举/列表/JSON/布
     const titles = (vs.children ?? []).map((g) => g.title);
     assert.ok(titles.includes("启动"));
     assert.ok(titles.includes("会话"));
-    assert.ok(titles.includes("气泡:main"), "分类标题去掉 pi-bridge: 前缀");
+    assert.ok(titles.includes("气泡"), "气泡各子分类合并为「气泡」");
+    const styleGroup = (vs.children ?? []).find((g) => g.title === "样式");
+    assert.ok(styleGroup, "设置面板应有嵌套的「样式」父分类");
+    assert.deepEqual(
+        (styleGroup?.children ?? []).map((g) => g.title),
+        ["字号", "宽度", "高度", "间距", "内边距", "圆角", "颜色"],
+    );
+    assert.equal(titles.includes("宽度"), false, "宽度等属性类应嵌套在样式下");
     // pi 的 settings.json 组里不能再重复出现 pi-bridge.* 字段
     for (const g of payload.groups) {
         if (g.title === "VS Code") continue;
@@ -415,10 +422,33 @@ test("postSettings: VS Code 顶层分组 + 嵌套分类 + 枚举/列表/JSON/布
     assert.equal(launchArgs.value instanceof Array, true);
     const buttons = fieldOf("pi-bridge.commands.buttons");
     assert.equal(buttons.kind, "json");
-    const width = fieldOf("pi-bridge.style.inputWidth");
-    assert.equal(width.kind, "number");
-    assert.equal(width.min, 30);
-    assert.equal(width.max, 100);
+    // 宽度规则：inputWidth 等移入规则表，单位/范围在对象描述里
+    const widthRules = fieldOf("pi-bridge.style.widthRules");
+    assert.equal(widthRules.kind, "rules");
+    assert.equal(widthRules.ruleValueKind, "number");
+    assert.deepEqual(widthRules.options?.map((o) => o.value), [
+        "bubbleWidth", "inputWidth", "cmdRailWidth", "sessionTitleWidth", "status.itemWidth",
+    ]);
+    const inputWidthOpt = widthRules.options?.find((o) => o.value === "inputWidth");
+    assert.equal(inputWidthOpt?.unit, "%");
+    assert.equal(inputWidthOpt?.min, 30);
+    assert.equal(inputWidthOpt?.max, 100);
+    assert.ok((widthRules.value as string[]).includes("inputWidth:80"));
+    assert.ok((widthRules.value as string[]).includes("sessionTitleWidth:160"));
+    assert.ok((widthRules.value as string[]).includes("status.itemWidth:201"));
+    const styleTitles = (styleGroup?.children ?? []).map((g) => g.title);
+    for (const t of ["宽度", "高度", "间距", "内边距", "圆角", "颜色"]) {
+        assert.ok(styleTitles.includes(t), `样式下应有分类 ${t}`);
+    }
+    assert.ok(titles.includes("气泡"), "应有分类 气泡");
+    assert.equal(titles.includes("顶栏与按钮行"), false, "顶栏与按钮行分类已删除");
+    assert.equal(titles.includes("面板:设置"), false, "面板:设置空分类已删除");
+    assert.equal(titles.some((t) => t.startsWith("气泡:")), false, "气泡子分类已合并");
+    const padGroup = (styleGroup?.children ?? []).find((g) => g.title === "内边距");
+    assert.ok(padGroup?.items.some((x) => x.key === "pi-bridge.style.settingsPanelPadX"), "settingsPanelPadX 移入内边距分类");
+    const bubbleGroup = (vs.children ?? []).find((g) => g.title === "气泡");
+    assert.ok(bubbleGroup?.items.some((x) => x.key === "pi-bridge.style.gapRules"), "气泡规则归入气泡分类");
+    assert.ok(bubbleGroup?.items.some((x) => x.key === "pi-bridge.style.railWidth"), "竖线宽度归入气泡分类");
     // Token 总结的占比标红阈值配置必须出现在设置面板（Token 总结分类）
     const warnPct = fieldOf("pi-bridge.style.tokenSummaryShareWarnPct");
     assert.equal(warnPct.kind, "number");

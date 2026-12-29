@@ -14,12 +14,15 @@ import * as vscode from "vscode";
 import { createVSLogger } from "../logger.js";
 import { parseGapRules } from "./gap-rules.js";
 import { fontCssVars } from "./font-rules.js";
+import { styleRuleVars } from "./style-rules.js";
 
 const log = createVSLogger("view/style-config");
 /** 已警告过的坏间距规则(防刷屏) */
 const badGapRules = new Set<string>();
 /** 已警告过的坏字号规则(防刷屏) */
 const badFontRules = new Set<string>();
+/** 已警告过的坏视觉规则(防刷屏) */
+const badStyleRules = new Set<string>();
 
 /** 读取设置 → CSS 变量映射(只包含需要覆盖的项) */
 export function readStyleVars(): Record<string, string> {
@@ -52,6 +55,17 @@ export function readStyleVars(): Record<string, string> {
     }
     Object.assign(vars, fontRes.vars);
 
+    // 视觉规则：宽度/高度/间距/圆角/内边距/颜色
+    const styleRes = styleRuleVars((key) => cfg.get<unknown>(key));
+    for (const b of styleRes.bad) {
+        const tag = `${b.label}:${b.rule}`;
+        if (!badStyleRules.has(tag)) {
+            badStyleRules.add(tag);
+            log.warn(`${b.label}看不懂, 已跳过: ${b.rule}`);
+        }
+    }
+    Object.assign(vars, styleRes.vars);
+
     // 输入区状态栏项目数
     const statusCfg = vscode.workspace.getConfiguration("pi-bridge.status");
     const rawStatusItems = statusCfg.get<number>("itemCount", 4);
@@ -70,26 +84,7 @@ export function readStyleVars(): Record<string, string> {
         ? [...new Set(rawPriority.filter((x): x is string => typeof x === "string" && x.trim().length > 0).map((x) => x.trim()))]
         : [];
     vars["--pi-status-priority"] = JSON.stringify(priority);
-    const rawStatusWidth = statusCfg.get<number>("itemWidth", 112);
-    const statusWidth =
-        typeof rawStatusWidth === "number" && Number.isFinite(rawStatusWidth)
-            ? Math.max(40, Math.min(400, Math.round(rawStatusWidth)))
-            : 112;
-    vars["--pi-status-item-w"] = `${statusWidth}px`;
-
-    // 外观
-    num("bubbleWidth", "--pi-bubble-width", "%");
-    num("bubbleRadius", "--pi-bubble-radius");
-    raw("bubblePadding", "--pi-bubble-padding");
-    num("leftGap", "--pi-left-gap", "%"); // AI 气泡的[左边距](B32 )
-    //   只有左边 AI 气泡是左对齐的 右边距对它没意义
-    //   只在 centerColumn 关闭时生效
-    //   单位必须是 % 固定 px 在侧栏变宽时比例会乱
-    //
-    // 用户气泡的[右边距](B32 用户抓到的缺口 )
-    //   用户原话:“用户气泡的宽度是动态宽度 但右对齐的右边距呢?”
-    //   ⇒ 确实缺 没有它就没法知道用户气泡离右边多远
-    num("rightGap", "--pi-right-gap", "%");
+    // 外观：剩余未规则化的单项
     num("userMinWidth", "--pi-user-min-width", "%"); // 用户气泡的最小宽度(百分比 )
     num("userMaxWidth", "--pi-user-max-width", "%"); // 用户气泡的最大宽度(超过就换行 )
     // 设置面板的内边距(字号已统一由 pi-bridge.font.rules 的 settings 控制)
@@ -131,12 +126,6 @@ export function readStyleVars(): Record<string, string> {
             : 1;
     vars["--pi-token-summary-share-warn"] = String(shareWarn);
 
-    // B45:已压缩区段的颜色(留空 ⇒ 用 CSS 里的内置默认值 )
-    const compactedBg = cfg.get<string>("compactedBg", "").trim();
-    if (compactedBg) vars["--pi-compacted-bg"] = compactedBg;
-    const compactedSplitBg = cfg.get<string>("compactedSplitBg", "").trim();
-    if (compactedSplitBg) vars["--pi-compacted-split-bg"] = compactedSplitBg;
-
     // B38:resultLabel 已删(结果区那个头没了 )
 
     // 自由按钮容器(B32 )- 气泡区左侧那根竖排快捷命令条
@@ -148,9 +137,7 @@ export function readStyleVars(): Record<string, string> {
     //     ③ #input-area 的 left      (输入区左边让出多少 )
     //   为什么必须同一个变量?
     //     分开写迟早会忘掉一处 → 三者对不齐 看起来像 bug
-    num("cmdRailWidth", "--pi-cmd-rail-w");
     num("cmdRailBtnSize", "--pi-cmd-btn-size");
-    num("cmdRailGap", "--pi-cmd-gap");
     // 显示开关:用 CSS 变量直接传 display
     //   为什么不跟 centered 一样让 webview 切类?
     //     切类需要 JS 配合(多一处耦合 )
@@ -161,21 +148,8 @@ export function readStyleVars(): Record<string, string> {
     if (!railShow) vars["--pi-cmd-rail-w"] = "0px";
 
     // 输入框(行数类传空单位:只是数字,由 JS 读取后自己算像素)
-    num("inputRadius", "--pi-input-radius");
-    raw("inputPadding", "--pi-input-padding");
-    num("inputWidth", "--pi-input-width", "%");
     num("inputMinRows", "--pi-input-min-rows", "");
     num("inputMaxRows", "--pi-input-max-rows", "");
-    num("inputBottomGap", "--pi-input-bottom-gap");
-
-    // 顶栏(topbar)
-    num("topBarHeight", "--pi-topbar-height");
-
-    // 按钮行(顶栏下方那一行):高度可配 → 里面的方块按钮[等比]跟着变
-    num("appToolbarHeight", "--pi-app-toolbar-height");
-
-    // 会话名展示区宽度(固定 名字长时自动缩字号 )
-    num("sessionTitleWidth", "--pi-session-title-width");
 
     // 工具气泡的两个滚动开关(用户要求 )
     //   关掉 → 全部展开(屏幕大时舒服 )
@@ -183,12 +157,6 @@ export function readStyleVars(): Record<string, string> {
     // B35:会话面板的高度 / 底色[已删]
     //   面板搬到编辑器区了 它是一整页 没有“高度占比”这回事
     //   (对应配置项也一并从 package.json 删了 否则守门员报断点 ② )
-
-    // 通知面板(B8)- 展开后的最大高度
-    // 单位用 vh 而不是 %:面板的父元素高度由内容决定,百分数会解析失败
-    //   (webview 里的 vh = 视图自身高度 正是我们要的“占视图多少”)
-    num("noticePanelHeight", "--pi-notice-panel-height", "vh");
-    raw("noticeItemPadding", "--pi-notice-item-padding");
 
     // 气泡间距: 规则数组 → --pi-gap-turn + 25 个组合变量
     const gapRes = parseGapRules(cfg.get<string[]>("gapRules", []));
@@ -200,22 +168,10 @@ export function readStyleVars(): Record<string, string> {
     }
     Object.assign(vars, gapRes.vars);
 
-    // 左侧竖线
+    // 左侧竖线（颜色仍留在气泡分组，宽度独立）
     num("railWidth", "--pi-rail-width");
     raw("railColorThinking", "--pi-rail-color-thinking");
     raw("railColorTool", "--pi-rail-color-tool");
-
-    // 边框
-    raw("borderBubble", "--pi-border-bubble");
-    raw("borderUser", "--pi-border-user");
-    raw("borderTool", "--pi-border-tool");
-
-    // 背景色
-    raw("bgUser", "--pi-bg-user");
-    raw("bgThinking", "--pi-bg-thinking");
-    raw("bgText", "--pi-bg-text");
-    // B38:bash 工具块的[终端底色](默认纯黑 清空则跟随主题 )
-    raw("bashBg", "--pi-bash-bg");
     // 工具块字号已统一由 pi-bridge.font.rules 的 tool 控制
     // B38:工具折叠规则(一行字符串 → 前端自己解析)
     //   为什么用一个字符串而不是数组?→ CSS 变量只能装字符串,数组要转义,难写难调
