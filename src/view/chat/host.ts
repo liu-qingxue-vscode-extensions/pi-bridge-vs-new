@@ -23,6 +23,7 @@ import { createVSLogger } from "../../logger.js";
 import type { AgentRuntime } from "../../runtime/agent-runtime.js";
 import { IN_PI_INJECT_SETTING, isInPiInjectionEnabled } from "../../pi/in-pi-gate.js";
 import { inPiToolInfos } from "../../in-pi/tool-meta.js";
+import { requestTranslation } from "../../bridge/translate.js";
 import { vsSettings } from "../../vs-settings.js";
 import { adjustMainFont } from "../../bridge/shortcut-config.js";
 import {
@@ -78,6 +79,8 @@ export class ChatHost {
     private readonly models: ModelControls;
     private readonly lifecycle: ChatLifecycle;
     private readonly afterTurnAbort: AfterTurnAbort;
+    /** 思考翻译请求串行队列（一次只打一个请求） */
+    private translateQueue: Promise<void> = Promise.resolve();
 
     constructor(private readonly deps: ChatHostDeps) {
         this.queue = new ChatQueue({ pi: deps.pi, post: deps.post });
@@ -200,6 +203,9 @@ export class ChatHost {
                 return;
             case "editInput":
                 this.deps.openInputEdit(msg.text);
+                return;
+            case "translateText":
+                this.translateText(msg.id, msg.text);
                 return;
             case "adjustMainFont": {
                 const curRaw = readVscodeSetting("pi-bridge.font.rules", []);
@@ -346,6 +352,39 @@ export class ChatHost {
             log.info("已开启 in-pi 内置扩展注入（重启 pi 后注入生效）");
         } catch (err) {
             log.error(`开启 in-pi 内置扩展注入失败: ${errText(err)}`);
+        }
+    }
+
+    /** 思考过程翻译：串行排队；每次请求现读开关/接口地址，不做任何缓存或落盘 */
+    private translateText(id: number, text: string): void {
+        this.translateQueue = this.translateQueue
+            .then(() => this.performTranslateText(id, text))
+            .catch((err) => log.error(`翻译队列异常: ${errText(err)}`));
+    }
+
+    private async performTranslateText(id: number, text: string): Promise<void> {
+        if (typeof id !== "number" || typeof text !== "string") return;
+        if (readVscodeSetting("pi-bridge.translate.enabled", false) !== true) {
+            this.deps.post("translateResult", { id, ok: false, error: "思考过程翻译未开启" });
+            return;
+        }
+        if (!text.trim()) {
+            this.deps.post("translateResult", { id, ok: false, error: "翻译文本为空" });
+            return;
+        }
+        const rawEndpoint = readVscodeSetting("pi-bridge.translate.endpoint", "");
+        const endpoint = typeof rawEndpoint === "string" ? rawEndpoint.trim() : "";
+        if (!endpoint) {
+            this.deps.post("translateResult", { id, ok: false, error: "未配置翻译接口地址" });
+            return;
+        }
+        try {
+            const translated = await requestTranslation(endpoint, text);
+            this.deps.post("translateResult", { id, ok: true, text: translated });
+        } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            log.warn(`思考翻译失败: ${message}`);
+            this.deps.post("translateResult", { id, ok: false, error: message });
         }
     }
 

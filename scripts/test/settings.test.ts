@@ -448,7 +448,11 @@ test("postSettings: VS Code 顶层分组 + 嵌套分类 + 枚举/列表/JSON/布
             ["pi-bridge.style.showTokenSummary", "pi-bridge.style.tokenSummaryShareWarnPct"],
             ["pi-bridge.interaction.closeDelay"],
             ["pi-bridge.proposal.requestOnDecision"],
-            ["pi-bridge.translate.enabled", "pi-bridge.translate.endpoint"],
+            [
+                "pi-bridge.translate.enabled",
+                "pi-bridge.translate.endpoint",
+                "pi-bridge.translate.autoLatestThinking",
+            ],
         ],
     );
     const translateGroup = (otherGroup?.children ?? []).find((g) => g.title === "翻译");
@@ -552,4 +556,21 @@ test("postSettings: 快捷键规则对象下拉包含已配置自由按钮", () 
     const opt = shortcutRules.options?.find((o) => o.value === "cmd.demo-btn");
     assert.ok(opt, "自由按钮应进入快捷键动态对象");
     assert.equal(opt?.label, "演示按钮");
+});
+
+test("package.json: 翻译是独立的 VS Code 分类，设置面板仍嵌套在「其他」下", () => {
+    const pkg = JSON.parse(fs.readFileSync("package.json", "utf8")) as {
+        contributes: { configuration: { title?: string; properties?: Record<string, unknown> }[] };
+    };
+    const groups = pkg.contributes.configuration;
+    const translate = groups.find((g) => g.title === "翻译");
+    assert.ok(translate, "VS Code 应有独立翻译分类");
+    assert.deepEqual(Object.keys(translate.properties ?? {}), [
+        "pi-bridge.translate.enabled",
+        "pi-bridge.translate.endpoint",
+        "pi-bridge.translate.autoLatestThinking",
+    ]);
+    const other = groups.find((g) => g.title === "其他");
+    assert.ok(other);
+    assert.equal(Object.keys(other.properties ?? {}).some((k) => k.startsWith("pi-bridge.translate.")), false);
 });

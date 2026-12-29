@@ -8,7 +8,7 @@
  *   · markdown/mermaid.ts  Mermaid 按需加载 + 串行渲染
  *   · markdown/events.ts   事件委托（mermaid 切换 / 复制代码）
  */
-export { appendMarkdown, finishMarkdown, renderMarkdown } from "./markdown/stream.js";
+export { appendMarkdown, finishMarkdown, getMarkdownRaw, renderMarkdown } from "./markdown/stream.js";
 export { setHighlightTheme, scheduleHighlight } from "./markdown/highlight.js";
 export { scheduleMermaid } from "./markdown/mermaid.js";
 export { setupMarkdown } from "./markdown/events.js";

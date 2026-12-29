@@ -522,8 +522,8 @@
         "properties": {
           "pi-bridge.style.thinkCollapsed": {
             "type": "boolean",
-            "default": true,
-            "markdownDescription": "思考气泡默认收起（未收起时保持展开，可点击折叠）。"
+            "default": false,
+            "markdownDescription": "新产生的思考气泡在结束后是否默认收起（默认不收起）。打开对话时已有的历史思考气泡总是收起，不受此配置影响。"
           },
           "pi-bridge.style.toolCollapsed": {
             "type": "boolean",
@@ -588,16 +588,26 @@
             "type": "boolean",
             "default": false,
             "markdownDescription": "接受或拒绝提案后，把决定注入上下文；开启时立刻发起模型请求，关闭则只注入上下文、等下一次用户消息再继续。可在设置面板或 VS Code 设置中修改。"
-          },
+          }
+        }
+      },
+      {
+        "title": "翻译",
+        "properties": {
           "pi-bridge.translate.enabled": {
             "type": "boolean",
             "default": false,
-            "markdownDescription": "启用翻译功能。"
+            "markdownDescription": "思考过程翻译开关：开启后可在思考过程上右键手动翻译（只做前端临时替换，不缓存、不落盘）。"
           },
           "pi-bridge.translate.endpoint": {
             "type": "string",
             "default": "",
-            "markdownDescription": "翻译接口地址（完整 URL）：`http://IP:端口` 或 `https://域名/路径`，支持本机、局域网或公网地址。例：`http://127.0.0.1:8000`。"
+            "markdownDescription": "翻译接口地址（完整 URL）：`http://IP:端口` 或 `https://域名/路径`，支持本机、局域网或公网地址。接口约定：`POST` JSON `{ text }` → 返回 JSON `{ text }`。例：`http://127.0.0.1:8787`。"
+          },
+          "pi-bridge.translate.autoLatestThinking": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "自动翻译最新思考：开启后按换行为单位自动翻译最新思考块（只做前端临时替换，不缓存、不落盘）。"
           }
         }
       },

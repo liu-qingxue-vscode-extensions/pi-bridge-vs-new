@@ -47,6 +47,7 @@ export interface SettingTypeMap {
   "pi-bridge.proposal.requestOnDecision": boolean;
   "pi-bridge.translate.enabled": boolean;
   "pi-bridge.translate.endpoint": string;
+  "pi-bridge.translate.autoLatestThinking": boolean;
   "pi-bridge.font.rules": string[];
   "pi-bridge.style.widthRules": string[];
   "pi-bridge.style.heightRules": string[];
@@ -95,7 +96,7 @@ export interface SettingDefaultMap {
   "pi-bridge.style.centerColumn": true;
   "pi-bridge.style.gapRules": [];
   "pi-bridge.style.railWidth": 2;
-  "pi-bridge.style.thinkCollapsed": true;
+  "pi-bridge.style.thinkCollapsed": false;
   "pi-bridge.style.toolCollapsed": true;
   "pi-bridge.style.toolFold": ["bash:1:3","edit:1:3","read:1:3","write:2:3","*:2:1"];
   "pi-bridge.style.hoverExpand": ["thinking"];
@@ -105,6 +106,7 @@ export interface SettingDefaultMap {
   "pi-bridge.proposal.requestOnDecision": false;
   "pi-bridge.translate.enabled": false;
   "pi-bridge.translate.endpoint": "";
+  "pi-bridge.translate.autoLatestThinking": false;
   "pi-bridge.font.rules": [];
   "pi-bridge.style.widthRules": [];
   "pi-bridge.style.heightRules": [];

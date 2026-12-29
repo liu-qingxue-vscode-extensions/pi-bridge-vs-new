@@ -114,6 +114,17 @@ export function readStyleVars(): Record<string, string> {
 
     // 默认折叠开关(同样用特殊值传,webview 自己处理)
     vars["--pi-think-collapsed"] = cfg.get<boolean>("thinkCollapsed", false) ? "on" : "off";
+    // 思考过程翻译开关（默认关闭）
+    vars["--pi-translate-enabled"] = vscode.workspace
+        .getConfiguration("pi-bridge.translate")
+        .get<boolean>("enabled", false)
+        ? "on"
+        : "off";
+    vars["--pi-translate-auto-latest-thinking"] = vscode.workspace
+        .getConfiguration("pi-bridge.translate")
+        .get<boolean>("autoLatestThinking", false)
+        ? "on"
+        : "off";
     vars["--pi-tool-collapsed"] = cfg.get<boolean>("toolCollapsed", false) ? "on" : "off";
     // 模型回答末尾的真实 usage Token 总结开关（默认开）
     vars["--pi-show-token-summary"] = cfg.get<boolean>("showTokenSummary", true) ? "on" : "off";
@@ -242,7 +253,8 @@ export function onStyleChange(handler: () => void): vscode.Disposable {
             e.affectsConfiguration("pi-bridge.style") ||
             e.affectsConfiguration("pi-bridge.font") ||
             e.affectsConfiguration("pi-bridge.status") ||
-            e.affectsConfiguration("pi-bridge.progressBoard")
+            e.affectsConfiguration("pi-bridge.progressBoard") ||
+            e.affectsConfiguration("pi-bridge.translate")
         ) {
             handler();
         }

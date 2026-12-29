@@ -113,6 +113,8 @@ export type FrontendMessage =
     | { kind: "adjustMainFont"; delta: number }
     // 按 E：把输入框内容打开到可编辑虚拟文件
     | { kind: "editInput"; text: string }
+    //  思考过程翻译：前端按块请求，宿主代理调用翻译接口（无缓存）
+    | { kind: "translateText"; id: number; text: string }
     //  B27:拉命令列表(斜杠补全用  问 pi 的 get_commands )
     | { kind: "listCommands" }
     //  供应商凭据(B24):写的是 auth.json  不是 settings.json

@@ -40,7 +40,8 @@ export function wireWatchers(deps: WatcherWiringDeps): vscode.Disposable[] {
                 (e.affectsConfiguration("pi-bridge.style") ||
                     e.affectsConfiguration("pi-bridge.font") ||
                     e.affectsConfiguration("pi-bridge.status") ||
-                    e.affectsConfiguration("pi-bridge.progressBoard")) &&
+                    e.affectsConfiguration("pi-bridge.progressBoard") ||
+                    e.affectsConfiguration("pi-bridge.translate")) &&
                 settingsPanel.isOpen()
             ) {
                 settingsPanel.refreshStyle();

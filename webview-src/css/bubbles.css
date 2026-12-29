@@ -175,6 +175,43 @@ html { font-size: var(--pi-font-base); }
   cursor: pointer; /* 整块点击 = 折叠/展开 */
 }
 .bubble.thinking .head { padding: 2px 0; }
+/* 箭头与横线之间：平时不占位，翻译在途时才临时腾出空间显示「翻译」+ 转圈 */
+.bubble.thinking .head-toggle {
+  gap: 6px;
+}
+.think-translate-status {
+  display: none;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  height: 14px;
+  font-size: 0.82em;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--vscode-descriptionForeground);
+}
+.think-translate-status[data-active="true"] {
+  display: inline-flex;
+  flex: 0 0 auto;
+  min-width: 68px;
+  animation: pi-think-status-in .12s ease-out;
+}
+@keyframes pi-think-status-in {
+  from { opacity: 0; transform: translateX(-3px); }
+  to { opacity: 1; transform: none; }
+}
+.think-translate-spinner {
+  width: 11px;
+  height: 11px;
+  box-sizing: border-box;
+  border: 1.5px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: pi-think-spin .75s linear infinite;
+}
+@keyframes pi-think-spin {
+  to { transform: rotate(360deg); }
+}
 /* 「已思考(用时 X 秒)」后面画一条横线延伸到整行 → 折叠提示更明显 */
 .bubble.thinking .head-toggle::after {
   content: "";
@@ -192,6 +229,50 @@ html { font-size: var(--pi-font-base); }
   font-style: italic;
 }
 .bubble.thinking[data-open="false"] .think-body { display: none; }
+/* 翻译态：隐藏原文 DOM（保留给 markdown 流状态），只显示临时译文层 */
+.bubble.thinking .think-body[data-translated="true"] > .md-block:not(.think-translated) {
+  display: none;
+}
+.bubble.thinking .think-body > .think-translated {
+  white-space: pre-wrap;
+}
+.bubble.thinking .think-body > .think-auto-translated {
+  white-space: normal;
+}
+.bubble.thinking .think-auto-line {
+  white-space: pre-wrap;
+  min-height: 1.2em;
+  border-radius: 4px;
+}
+
+/* 思考块翻译落位时闪一下（提示此处刚被替换） */
+.bubble.thinking .think-translate-flash {
+  animation: pi-think-translate-flash 480ms ease-out;
+  border-radius: 4px;
+}
+@keyframes pi-think-translate-flash {
+  0% {
+    opacity: .35;
+    transform: translateY(2px) scale(.994);
+    filter: brightness(1.7);
+    background: rgba(255, 255, 255, .42);
+    box-shadow: 0 0 12px rgba(255, 255, 255, .35);
+  }
+  45% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: brightness(1.15);
+    background: rgba(255, 255, 255, .2);
+    box-shadow: 0 0 6px rgba(255, 255, 255, .18);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+    filter: none;
+    background: transparent;
+    box-shadow: none;
+  }
+}
 
 /* 思考过程里的 Markdown: 沿用同一渲染器, 但间距收紧
    正文的段落/列表间距(10px)对"旁白式思考"太宽(用户截图反馈) */

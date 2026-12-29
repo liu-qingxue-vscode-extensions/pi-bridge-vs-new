@@ -36,6 +36,10 @@ export interface UiState {
     tokenSummaryHoverExpand: boolean;
     tokenSummaryShareWarnPct: number;
     inPiEnabled: boolean;
+    /** 思考过程翻译开关（影响右键翻译与自动翻译总闸） */
+    translateEnabled: boolean;
+    /** 自动翻译最新思考块开关 */
+    translateAutoLatestThinking: boolean;
     noticeAutoOpen: boolean;
     /** 点击进度条目跳转后是否自动收起下拉板 */
     progressCloseOnJump: boolean;
@@ -91,6 +95,8 @@ export const ui: UiState = {
     tokenSummaryShareWarnPct: 1,
     /** in-pi 内置扩展注入总开关（配置 pi-bridge.launch.injectInPi，默认关闭） */
     inPiEnabled: false,
+    translateEnabled: false,
+    translateAutoLatestThinking: false,
     /** 通知到达时自动展开面板(默认关 ) */
     noticeAutoOpen: false,
     progressCloseOnJump: true,

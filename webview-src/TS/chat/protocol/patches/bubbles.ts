@@ -28,6 +28,8 @@ import type { ChatPatch } from "../../../back-type.js";
 export function handleBubblePatch(patch: ChatPatch): boolean {
     switch (patch.kind) {
         case "startBubble": {
+            // 新一轮消息开始前，兜底封掉上一段未收到 thinking_end 的思考块
+            markThinkDone();
             ui.role = patch.role;
             ui.bubble = null; // 等第一个段到来时再建
             if (patch.role === "assistant") liveStartAssistant();
@@ -50,6 +52,8 @@ export function handleBubblePatch(patch: ChatPatch): boolean {
             return true;
 
         case "endBubble": {
+            // 消息结束兜底：中断/异常/漏发 thinking_end 时也要封口思考块
+            markThinkDone();
             // B29:这条消息的正文段结束 → 把 MD 尾块“封”掉
             endSegment();
             // 异常结束(截断/中断/出错)→ 在最后一条 AI 气泡底部补一行提示
@@ -127,6 +131,8 @@ export function handleBubblePatch(patch: ChatPatch): boolean {
             return true;
 
         case "thinkStart":
+            // 新的思考阶段开始前，若上一个思考块尚未封口先封口
+            markThinkDone();
             removePending();
             ui.thinkStartAt = Date.now();
             return true;

@@ -14,6 +14,7 @@ import { setSessionTitle } from "../sessions.js";
 import { setRailCommands } from "../cmdrail.js";
 import { fillToolBubble } from "../tool/index.js";
 import { handleTourActionResult } from "../tool/renderers/vs-tour-create.js";
+import { handleTranslateResult } from "../thinking/translate.js";
 import { autoGrow, syncPadding } from "../input.js";
 import { clearNotices, setExpanded } from "../noticeboard.js";
 import { post } from "../../post.js";
@@ -122,6 +123,9 @@ export function handleChatHost(msg: BackendMessage): boolean {
             return true;
         case "tourActionResult":
             handleTourActionResult(msg.payload);
+            return true;
+        case "translateResult":
+            handleTranslateResult(msg.payload);
             return true;
         default:
             return false;

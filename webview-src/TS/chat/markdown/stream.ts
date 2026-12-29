@@ -174,6 +174,11 @@ export function finishMarkdown(host: HTMLElement): void {
  * 必须[一次性]交给 marked 不能再切块
  *   否则脚注的引用与定义分属两块 → 解析不出来
  */
+/** 读取流式 Markdown 累积原文（没有状态时返回空串） */
+export function getMarkdownRaw(host: HTMLElement): string {
+    return states.get(host)?.raw ?? "";
+}
+
 export function renderMarkdown(host: HTMLElement, raw: string): void {
     dirtyHosts.delete(host);
     host.classList.add("md");

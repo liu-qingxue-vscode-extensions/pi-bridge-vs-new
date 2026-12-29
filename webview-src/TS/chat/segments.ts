@@ -10,7 +10,8 @@
  */
 import { ui } from "./state.js";
 import { createBubble, removePending, scrollToBottom } from "./bubbles.js";
-import { createThinkingBubble } from "./thinking.js";
+import { createThinkingBubble, markThinkDone } from "./thinking.js";
+import { onThinkingDelta } from "./thinking/translate.js";
 import { appendMarkdown, finishMarkdown } from "./markdown.js";
 
 /** 追加文本到"当前气泡"(thinking / text);类型变了就新建气泡 */
@@ -18,13 +19,16 @@ export function appendSegment(kind: "thinking" | "text", text: string): void {
     removePending(); // 真实内容来了 → 撤掉占位
     if (kind === "thinking") {
         if (!ui.bubble || !ui.bubble.classList.contains("thinking")) {
-            ui.bubble = createThinkingBubble();
+            ui.bubble = createThinkingBubble(undefined, { active: true });
             if (!ui.thinkStartAt) ui.thinkStartAt = Date.now(); // 兜底计时
         }
         // 思考过程也走 MD 渲染(复用正文那套流式增量)
         const body = ui.bubble.querySelector<HTMLElement>(".think-body");
         if (body) appendMarkdown(body, text);
+        if (ui.bubble) onThinkingDelta(ui.bubble);
     } else {
+        // 正文开始 = 思考阶段结束（即使没收到 thinking_end 也在这里封口）
+        markThinkDone();
         if (!ui.bubble || !ui.bubble.classList.contains(kind)) {
             ui.bubble = createBubble(kind);
         }

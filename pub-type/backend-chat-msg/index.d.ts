@@ -121,6 +121,15 @@ export type ChatMessage =
         }
     }
     | { kind: "setInputText"; payload: { text: string } }
+    //  思考过程翻译结果（前端只做临时 DOM 替换，不落盘）
+    | {
+        kind: "translateResult"; payload: {
+            id: number;
+            ok: boolean;
+            text?: string;
+            error?: string;
+        }
+    }
     | { kind: "focusInput" }
     | { kind: "insertToInput"; payload: { text: string } }
     | { kind: "sendText"; payload: { text: string } }

@@ -8,6 +8,7 @@ import { refreshUsageRatios } from "../usage-bubble.js";
 import { setStatusBlacklist, setStatusItemCount, setStatusPriority } from "../ext-status.js";
 import { setCodeAutoFit } from "../code-fit.js";
 import { syncProgressCloseCheckbox } from "../progress-board.js";
+import { applyTranslateSettings } from "../thinking/translate.js";
 import {
     parseHoverExpand,
     parseShareWarn,
@@ -35,6 +36,10 @@ export function applyStyleVars(vars: StyleVars): void {
     // 居中内容列开关 + 默认折叠开关(布尔不能当 CSS 变量用 → 切类 / 存状态)
     root.classList.toggle("centered", vars["--pi-centered-mode"] === "on");
     ui.defaultThinkCollapsed = vars["--pi-think-collapsed"] === "on";
+    applyTranslateSettings(
+        vars["--pi-translate-enabled"] === "on",
+        vars["--pi-translate-auto-latest-thinking"] === "on",
+    );
     ui.defaultToolCollapsed = vars["--pi-tool-collapsed"] === "on";
     ui.showTokenSummary = vars["--pi-show-token-summary"] !== "off";
 

@@ -5,6 +5,7 @@
  */
 import { ui } from "../../state.js";
 import { removePending } from "../../bubbles.js";
+import { markThinkDone } from "../../thinking.js";
 import {
     appendToolArgsRaw,
     createToolBubble,
@@ -27,6 +28,8 @@ const log = createLogger("chat/protocol/tools");
 export function handleToolPatch(patch: ChatPatch): boolean {
     switch (patch.kind) {
         case "toolStart": {
+            // 工具调用开始 = 思考阶段结束（兜底封口）
+            markThinkDone();
             removePending();
             const b = createToolBubble(patch.callId, patch.name);
             // B39:命令摘要是先到的(重放时)→ 从常驻表补填

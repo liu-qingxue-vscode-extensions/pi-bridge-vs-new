@@ -243,8 +243,9 @@ export function readVscodeConfigGroups(extensionPath: string): SettingGroup[] {
         },
         { title: "交互面板", keys: ["pi-bridge.interaction.closeDelay"] },
         { title: "代码提案", keys: ["pi-bridge.proposal.requestOnDecision"] },
-        { title: "翻译", keys: ["pi-bridge.translate.enabled", "pi-bridge.translate.endpoint"] },
     ];
+    let otherParent: SettingGroup | null = null;
+    let translationGroup: SettingGroup | null = null;
     for (const g of raw as RawConfigGroup[]) {
         if (!g || typeof g !== "object" || !g.properties) continue;
         const items: FieldView[] = [];
@@ -254,6 +255,10 @@ export function readVscodeConfigGroups(extensionPath: string): SettingGroup[] {
         }
         if (!items.length) continue;
         const title = (g.title ?? "其他").replace(/^pi-bridge:\s*/, "");
+        if (title === "翻译") {
+            translationGroup = { title, items };
+            continue;
+        }
         if (title === "其他") {
             const byKey = new Map(items.map((it) => [it.key, it]));
             const used = new Set<string>();
@@ -269,7 +274,8 @@ export function readVscodeConfigGroups(extensionPath: string): SettingGroup[] {
                 if (childItems.length) children.push({ title: def.title, items: childItems });
             }
             const rest = items.filter((it) => !used.has(it.key));
-            groups.push({ title, items: rest, children });
+            otherParent = { title, items: rest, children };
+            groups.push(otherParent);
             continue;
         }
         const group: SettingGroup = { title, items };
@@ -288,6 +294,13 @@ export function readVscodeConfigGroups(extensionPath: string): SettingGroup[] {
         (g): g is SettingGroup => g !== undefined,
     );
     if (boardParent) boardParent.children = boardChildren;
+    if (translationGroup) {
+        if (otherParent) {
+            otherParent.children = [...(otherParent.children ?? []), translationGroup];
+        } else {
+            groups.push(translationGroup);
+        }
+    }
     if (styleChildren.length > 0) {
         groups.push({ title: "样式", items: [], children: styleChildren });
     }

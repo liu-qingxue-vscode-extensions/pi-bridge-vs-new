@@ -140,6 +140,26 @@ export function setupHoverExpand(): void {
     if (initialized) return;
     initialized = true;
 
+    // 右键悬停展开的块（准备操作其右键菜单）→ 固定为手动展开，
+    // 否则鼠标移向菜单时 mouseout 会立即收起正在操作的内容。
+    messagesEl.addEventListener(
+        "contextmenu",
+        (e) => {
+            const wrap = wrapperOf(e.target);
+            if (!wrap) return;
+            const st = states.get(wrap);
+            if (!st?.hoverOpen) return;
+            const bubble = wrap.querySelector<HTMLElement>(".bubble");
+            if (!bubble) return;
+            st.openTimer = clearTimer(st.openTimer);
+            st.suppressUntilLeave = false;
+            st.hoverOpen = false;
+            dispatchHover(wrap, false);
+            bubble.dataset.open = "true";
+        },
+        true,
+    );
+
     messagesEl.addEventListener("mouseover", (e) => {
         const wrap = wrapperOf(e.target);
         if (!wrap) return;
