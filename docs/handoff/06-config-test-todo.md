@@ -1,6 +1,8 @@
 # 配置 / 测试 / 待办
 
 
+- 视觉规则配置（默认 []、代码默认层）：`pi-bridge.style.widthRules` / `heightRules` / `spacingRules` / `paddingRules` / `radiusRules` / `colorRules`；`pi-bridge.shortcuts.rules`（支持自由按钮 `cmd.<id>`）；旧零散键已不识别。
+- 轮次板配置：`pi-bridge.progressBoard.closeOnJump`（默认 true，分类「下拉板:轮次」）。
 - 用户 codium 设置里可能含旧 `pi-bridge.style.*FontSize` / 旧 `pi-bridge.font.*`（已不识别，可删）；字号统一为规则配置 `pi-bridge.font.rules`（字符串数组 `对象:增量`，默认 []，代码默认层给出当前默认值）。
 - `pi-bridge.style.showTokenSummary` 默认 true；`tokenSummaryShareWarnPct` 默认 1（占比 > 阈值标红）；旧 `tokenSummaryHoverExpand` 已移除，改由 `hoverExpand` 控制。
 - `pi-bridge.style.hoverExpand` 默认 `["tokenSummary"]`（可选 thinking/tool/compaction/tokenSummary）；`thinkCollapsed/toolCollapsed/toolFold` 已迁到「收缩与悬停」分类。

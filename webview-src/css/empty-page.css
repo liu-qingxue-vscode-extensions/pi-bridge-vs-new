@@ -4,10 +4,11 @@
   top: calc(var(--pi-topbar-height) + var(--pi-app-toolbar-height, 28px));
   left: 0;
   right: var(--pi-scrollbar-w, 12px);
-  bottom: 0;
+  /* 只占消息区：底边让出输入区，否则透明浮层会挡住输入框的点击/聚焦 */
+  bottom: var(--pi-input-reserve, 120px);
   z-index: 1;
   overflow-y: auto;
-  padding: 20px 16px calc(var(--pi-input-reserve, 120px) + 16px);
+  padding: 20px 16px 16px;
   display: flex;
   align-items: center;
   justify-content: center;

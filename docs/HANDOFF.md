@@ -3,9 +3,9 @@
 > 项目: `pi-bridge-vs-new`（把 pi 包装成 VS Code 扩展的重写版）
 > 旧仓: `/home/liuqingxue/Projects/pi-bridge-vs`（只当“要做哪些事”的参考，不照抄结构）
 > 功能清单: `docs/PORTING.md`；架构: `docs/ARCHITECTURE.md`
-> 当前提交: `0.0.59`（用户气泡主题背景 + 规则配置代码默认值 + 同步当前配置默认值）
-> 前序提交: `ac24f0e 0.0.58`（单键快捷键系统/面板键盘交互/输入框虚拟文件编辑）、`731d26c 0.0.57`（顶栏事件流/请求交互/交互通知）、`95289a3 0.0.56`（失败 response 通知/cache miss/通用 heredoc）、`8816e8c 0.0.55`、`5bf8429 0.0.54`
-> 工作区：0.0.59 改动待提交；306 项测试全通过；**每次改动完成后都要 `npm run pack`**（0.0.41 起）；pack 后需完全退出 codium 重开
+> 当前提交: `0.0.65`（输入框提示动态快捷键 + in-pi 注入锁工具清单实装）
+> 前序提交: `72e0ab8 0.0.64`（快捷键支持自由按钮）、`b1a37f8 0.0.63`（空会话页/快捷键表/轮换提示）、`513e778 0.0.62`（轮次标签页/关闭配置）、`96cde07 0.0.61`（视觉规则/分类整理）、`78f5822 0.0.60`（通用规则框架）
+> 工作区：0.0.65 后文档快照改动待提交；344 项测试全通过；**每次改动完成后都要 `npm run pack`**（0.0.41 起）；pack 后需完全退出 codium 重开
 > **压缩前先读：`docs/handoff/00-memory.md`（重点记忆快照）**
 > 用户编辑器是 **codium**；装完必须**完全退出重开**，不能只 reload
 > 另一独立审核扩展: `/home/liuqingxue/Projects/pi-audit`；外部插件: `/home/liuqingxue/Projects/pi-tool-detail`（`tool_detail_get`）
