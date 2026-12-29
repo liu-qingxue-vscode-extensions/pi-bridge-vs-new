@@ -1,23 +1,60 @@
 /**
- * gap-rules - 气泡间距规则解析(纯函数, 可单测)
+ * gap-rules - 气泡间距规则（笛卡尔对象：A>B 的有限组合，通配套默认层）
  *
- * [规则格式] 字符串数组, 每项一条:
- *   `A>B:像素`    A 气泡后紧跟 B 气泡的间距(A/B 可细分)
- *   `A>*:像素`    A 后接任意气泡的间距(如 user>*:12)
- *   `*>B:像素`    任意气泡后接 B 的间距
- *   `*:像素`      默认相邻间距(= *>*)
- *   对象类型: user(用户) / text(正文) / thinking(思考) / tool(工具) / compaction(压缩) / custom(自定义消息)
- *
- * [优先级] 精确 A>B > A>* > *>B > *>* > 内置 10px; 同 key 后者覆盖前者
- * [产出]  直接给 CSS 的变量映射: --pi-gap-turn(兜底) + 36 个具体组合
+ * 规则格式：字符串数组，每项 `对象:像素`：
+ *   `A>B:像素`  A 后接 B；`A>*:像素` A 后接任意；`*>B:像素` 任意后接 B；`*:像素` 默认任意
+ * 有效对象：user/text/thinking/tool/compaction/custom 两两组合 + 上述通配项（共 49 个有限对象）。
+ * 生效优先级：用户配置层 > 代码默认层 > 内置 10px；层内：精确 > A>* > *>B > *>*。
  */
+import type { RuleConfigSchema, RuleObjectOption, RuleValue } from "./rule-config.js";
+import { parseRuleConfig } from "./rule-config.js";
+
 export const BUBBLE_KINDS = ["user", "text", "thinking", "tool", "compaction", "custom"] as const;
 export type BubbleKind = (typeof BUBBLE_KINDS)[number];
 
-const VALID = new Set<string>([...BUBBLE_KINDS, "*"]);
 const DEFAULT_GAP = 10;
+const BUBBLE_LABELS: Record<BubbleKind, string> = {
+    user: "用户",
+    text: "正文",
+    thinking: "思考",
+    tool: "工具",
+    compaction: "压缩",
+    custom: "自定义",
+};
 
-/** 代码默认间距规则（设置项默认留空，由代码补上） */
+function gapOptions(): RuleObjectOption[] {
+    const out: RuleObjectOption[] = [
+        { id: "*", label: "任意 → 任意（兜底）", description: "默认相邻间距" },
+    ];
+    for (const a of BUBBLE_KINDS) {
+        out.push({
+            id: `${a}>*`,
+            label: `${BUBBLE_LABELS[a]} → 任意`,
+            description: `${BUBBLE_LABELS[a]}后接任意气泡`,
+        });
+    }
+    for (const b of BUBBLE_KINDS) {
+        out.push({
+            id: `*>${b}`,
+            label: `任意 → ${BUBBLE_LABELS[b]}`,
+            description: `任意气泡后接${BUBBLE_LABELS[b]}`,
+        });
+    }
+    for (const a of BUBBLE_KINDS) {
+        for (const b of BUBBLE_KINDS) {
+            out.push({
+                id: `${a}>${b}`,
+                label: `${BUBBLE_LABELS[a]} → ${BUBBLE_LABELS[b]}`,
+                description: `${BUBBLE_LABELS[a]}后接${BUBBLE_LABELS[b]}的间距`,
+            });
+        }
+    }
+    return out;
+}
+
+export const GAP_RULE_CONFIG_KEY = "pi-bridge.style.gapRules";
+
+/** 代码默认层（VS Code 设置默认留空，空时由代码默认层生效） */
 export const DEFAULT_GAP_RULES = [
     "*:10",
     "user>*:12",
@@ -29,6 +66,13 @@ export const DEFAULT_GAP_RULES = [
     "tool>thinking:4",
 ] as const;
 
+export const GAP_RULE_SCHEMA: RuleConfigSchema = {
+    options: gapOptions(),
+    value: { kind: "number", min: 0 },
+    baseDefault: DEFAULT_GAP,
+    codeDefaults: DEFAULT_GAP_RULES,
+};
+
 export interface GapRulesResult {
     /** CSS 变量映射(--pi-gap-turn / --pi-gap-<a>-<b> / --pi-gap-user-any) */
     vars: Record<string, string>;
@@ -36,51 +80,44 @@ export interface GapRulesResult {
     bad: string[];
 }
 
-export function parseGapRules(rules: unknown): GapRulesResult {
-    const exact = new Map<string, number>();
-    const rowAny = new Map<string, number>();
-    const colAny = new Map<string, number>();
-    let anyAny: number | undefined;
-    const bad: string[] = [];
+function resolveInLayer(map: Record<string, number>, a: BubbleKind, b: BubbleKind): number | undefined {
+    return map[`${a}>${b}`] ?? map[`${a}>*`] ?? map[`*>${b}`] ?? map["*"];
+}
 
-    // VS Code 设置默认留空；空配置由代码默认规则接管
-    const list = Array.isArray(rules) && rules.length > 0 ? rules : [...DEFAULT_GAP_RULES];
-    for (const raw of list) {
-        const t = typeof raw === "string" ? raw.trim() : "";
-        if (!t) continue;
-        const m = /^([^>:]+)(?:>([^>:]+))?\s*:\s*(\d+(?:\.\d+)?)$/.exec(t);
-        if (!m) {
-            bad.push(t);
-            continue;
-        }
-        const a = m[1].trim().toLowerCase();
-        const b = (m[2]?.trim().toLowerCase()) ?? "*";
-        if (!VALID.has(a) || !VALID.has(b)) {
-            bad.push(t);
-            continue;
-        }
-        const px = Number(m[3]);
-        if (!Number.isFinite(px) || px < 0) {
-            bad.push(t);
-            continue;
-        }
-        if (a === "*" && b === "*") anyAny = px;
-        else if (a === "*") colAny.set(b, px);
-        else if (b === "*") rowAny.set(a, px);
-        else exact.set(`${a}>${b}`, px);
+function resolvePair(
+    configured: Record<string, number>,
+    code: Record<string, number>,
+    a: BubbleKind,
+    b: BubbleKind,
+): number {
+    return resolveInLayer(configured, a, b) ?? resolveInLayer(code, a, b) ?? DEFAULT_GAP;
+}
+
+function asNumberMap(map: Record<string, RuleValue>): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(map)) {
+        if (typeof v === "number" && Number.isFinite(v)) out[k] = v;
     }
+    return out;
+}
 
-    const def = anyAny ?? DEFAULT_GAP;
+export function parseGapRules(rules: unknown): GapRulesResult {
+    const parsed = parseRuleConfig(rules, GAP_RULE_SCHEMA);
+    const configured = asNumberMap(parsed.configured);
+    const code = asNumberMap(parsed.code);
     const resolve = (a: BubbleKind, b: BubbleKind): number =>
-        exact.get(`${a}>${b}`) ?? rowAny.get(a) ?? colAny.get(b) ?? anyAny ?? DEFAULT_GAP;
-
-    const vars: Record<string, string> = { "--pi-gap-turn": `${def}px` };
+        resolvePair(configured, code, a, b);
+    const defaultGap = configured["*"] ?? code["*"] ?? DEFAULT_GAP;
+    const vars: Record<string, string> = { "--pi-gap-turn": `${defaultGap}px` };
     for (const a of BUBBLE_KINDS) {
         for (const b of BUBBLE_KINDS) {
             vars[`--pi-gap-${a}-${b}`] = `${resolve(a, b)}px`;
         }
     }
-    // 用户气泡后接"非对话气泡"(通知 / 占位)也要保住 user>* 的值
-    vars["--pi-gap-user-any"] = `${rowAny.get("user") ?? anyAny ?? DEFAULT_GAP}px`;
-    return { vars, bad };
+    // 用户气泡后接"非对话气泡"(通知 / 占位)也要保住 user>* 的值（仍按层优先）
+    const userAnyIn = (map: Record<string, number>): number | undefined =>
+        map["user>*"] ?? map["*"];
+    const userAny = userAnyIn(configured) ?? userAnyIn(code) ?? DEFAULT_GAP;
+    vars["--pi-gap-user-any"] = `${userAny}px`;
+    return { vars, bad: parsed.bad };
 }

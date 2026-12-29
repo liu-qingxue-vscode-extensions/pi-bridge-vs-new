@@ -1,0 +1,66 @@
+/** 通用规则配置：有限对象、分层默认值、重复覆盖、序列化 */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parseRuleConfig, withRuleValue, type RuleConfigSchema } from "../../src/view/rule-config.js";
+
+const schema: RuleConfigSchema = {
+    options: [
+        { id: "a", label: "A" },
+        { id: "b", label: "B" },
+        { id: "c", label: "C" },
+    ],
+    value: { kind: "number", min: -10, max: 10, step: 1 },
+    baseDefault: 0,
+    codeDefaults: ["a:1", "b:2"],
+};
+
+test("规则配置：空/缺省使用代码默认层；未给代码默认的对象用 baseDefault", () => {
+    for (const empty of [undefined, null, []]) {
+        const r = parseRuleConfig(empty, schema);
+        assert.deepEqual(r.bad, []);
+        assert.deepEqual(r.values, { a: 1, b: 2, c: 0 });
+    }
+});
+
+test("规则配置：用户配置层覆盖代码默认层，且不抹掉未覆盖对象", () => {
+    const r = parseRuleConfig(["a:5", "c:-3"], schema);
+    assert.deepEqual(r.bad, []);
+    assert.deepEqual(r.values, { a: 5, b: 2, c: -3 });
+    assert.deepEqual(r.configured, { a: 5, c: -3 });
+    assert.deepEqual(r.code, { a: 1, b: 2 });
+});
+
+test("规则配置：同对象重复后者覆盖；未知对象/坏格式/越界进 bad", () => {
+    const r = parseRuleConfig(["a:3", "a:4", "x:1", "b", "b:x", "b:11", "c:-11", "  "], schema);
+    assert.deepEqual(r.bad, ["x:1", "b", "b:x", "b:11", "c:-11"]);
+    assert.deepEqual(r.values, { a: 4, b: 2, c: 0 });
+});
+
+test("withRuleValue：保留其它用户项，不把代码默认层展开写入", () => {
+    const next = withRuleValue([], schema, "a", 7);
+    assert.deepEqual(next, ["a:7"]);
+    assert.deepEqual(parseRuleConfig(next, schema).values, { a: 7, b: 2, c: 0 });
+
+    const next2 = withRuleValue(["c:3"], schema, "b", 9);
+    assert.deepEqual(next2, ["b:9", "c:3"]);
+});
+
+test("规则配置：key 值类型只接受单键，字母转小写，代码默认层补齐", () => {
+    const keySchema: RuleConfigSchema = {
+        options: [
+            { id: "open", label: "打开" },
+            { id: "close", label: "关闭" },
+        ],
+        value: { kind: "key" },
+        baseDefault: "",
+        codeDefaults: ["open:o"],
+    };
+    assert.deepEqual(parseRuleConfig([], keySchema).values, { open: "o", close: "" });
+    const r = parseRuleConfig(["open:O", "close:,"], keySchema);
+    assert.deepEqual(r.bad, []);
+    assert.deepEqual(r.values, { open: "o", close: "," });
+    const bad = parseRuleConfig(["open:xx", "close::"], keySchema);
+    assert.deepEqual(bad.bad, ["open:xx"]);
+    assert.deepEqual(bad.values, { open: "o", close: ":" });
+    assert.deepEqual(withRuleValue([], keySchema, "close", "x"), ["close:x"]);
+});

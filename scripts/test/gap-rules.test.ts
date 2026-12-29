@@ -86,3 +86,17 @@ test("支持 *>B / A>* 小写归一", () => {
     assert.equal(r.vars["--pi-gap-text-tool"], "2px");
     assert.equal(r.vars["--pi-gap-user-tool"], "11px", "A>* 优先于 *>B");
 });
+
+test("分层优先级：用户配置层只覆盖自己涉及的对象，未覆盖仍走代码默认层", () => {
+    const r = parseGapRules(["text>tool:20"]);
+    assert.deepEqual(r.bad, []);
+    assert.equal(r.vars["--pi-gap-text-tool"], "20px", "用户精确覆盖");
+    assert.equal(r.vars["--pi-gap-user-text"], "12px", "代码默认 user>* 仍生效");
+    assert.equal(r.vars["--pi-gap-text-thinking"], "4px", "代码默认 text>thinking 仍生效");
+    assert.equal(r.vars["--pi-gap-tool-tool"], "10px", "代码默认 *:10 仍生效");
+
+    const wildcard = parseGapRules(["*:8"]);
+    assert.equal(wildcard.vars["--pi-gap-turn"], "8px");
+    assert.equal(wildcard.vars["--pi-gap-text-tool"], "8px", "用户配置层 * 覆盖代码默认层");
+    assert.equal(wildcard.vars["--pi-gap-user-any"], "8px");
+});

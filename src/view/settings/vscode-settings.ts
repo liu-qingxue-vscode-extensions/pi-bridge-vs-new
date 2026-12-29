@@ -15,6 +15,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { FieldView, SettingGroup } from "../../../pub-type/backend-setting-msg.js";
 import { codeDefaultFor, hasCodeDefault } from "../code-defaults.js";
+import { ruleSchemaFor } from "../rule-configs.js";
+import { ruleObjectDisplayLabel, ruleObjectDisplayTitle } from "../rule-config.js";
 
 const SECTION = "pi-bridge";
 
@@ -69,6 +71,36 @@ function toFieldView(key: string, prop: RawProp): FieldView {
     const desc = prop.markdownDescription ?? prop.description ?? null;
     const type = prop.type;
 
+    // 通用规则配置：有限对象下拉 + 值，设置面板渲染成表格
+    const ruleSchema = ruleSchemaFor(key);
+    if (ruleSchema) {
+        const rawRules = readVscodeSetting(key, ruleSchema.codeDefaults);
+        const rules =
+            Array.isArray(rawRules) && rawRules.length > 0
+                ? rawRules.filter((x): x is string => typeof x === "string")
+                : [...ruleSchema.codeDefaults];
+        return {
+            key,
+            label: key.replace(/^pi-bridge\./, ""),
+            desc,
+            kind: "rules",
+            options: ruleSchema.options.map((o) => {
+                const title = ruleObjectDisplayTitle(o);
+                return {
+                    value: o.id,
+                    label: ruleObjectDisplayLabel(o),
+                    ...(title ? { title } : {}),
+                };
+            }),
+            min: ruleSchema.value.kind === "number" ? ruleSchema.value.min : null,
+            max: ruleSchema.value.kind === "number" && ruleSchema.value.max !== undefined ? ruleSchema.value.max : null,
+            needsRestart: false,
+            ruleValueKind: ruleSchema.value.kind,
+            value: rules,
+            exists: true,
+        };
+    }
+
     if (type === "boolean") {
         return {
             key,
@@ -79,6 +111,7 @@ function toFieldView(key: string, prop: RawProp): FieldView {
             min: null,
             max: null,
             needsRestart: false,
+            ruleValueKind: null,
             value: value === true,
             exists: true,
         };
@@ -93,6 +126,7 @@ function toFieldView(key: string, prop: RawProp): FieldView {
             min: typeof prop.minimum === "number" ? prop.minimum : null,
             max: typeof prop.maximum === "number" ? prop.maximum : null,
             needsRestart: false,
+            ruleValueKind: null,
             value: typeof value === "number" ? value : null,
             exists: true,
         };
@@ -112,6 +146,7 @@ function toFieldView(key: string, prop: RawProp): FieldView {
             min: null,
             max: null,
             needsRestart: false,
+            ruleValueKind: null,
             value: value ?? "",
             exists: true,
         };
@@ -130,6 +165,7 @@ function toFieldView(key: string, prop: RawProp): FieldView {
                 min: null,
                 max: null,
                 needsRestart: false,
+                ruleValueKind: null,
                 value: Array.isArray(value) ? value : [],
                 exists: true,
             };
@@ -144,6 +180,7 @@ function toFieldView(key: string, prop: RawProp): FieldView {
             min: null,
             max: null,
             needsRestart: false,
+            ruleValueKind: null,
             value,
             exists: true,
         };
@@ -158,6 +195,7 @@ function toFieldView(key: string, prop: RawProp): FieldView {
         min: null,
         max: null,
         needsRestart: false,
+        ruleValueKind: null,
         value: value === null || value === undefined ? "" : String(value),
         exists: true,
     };

@@ -21,6 +21,7 @@
 import * as vscode from "vscode";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { fontMainDelta } from "./font-rules.js";
 
 /** 生成 32 位随机 nonce(每次加载都不同) */
 function getNonce(): string {
@@ -74,10 +75,11 @@ export function loadWebviewHtml(
 
     const base = fileName.replace(/\.[^.]*$/, ""); // chat.html → chat
 
-    // 主字号：VS Code 字号 + pi-bridge.font.main 的增减值。
+    // 主字号：VS Code 字号 + pi-bridge.font.rules 中 main 的增减值。
     // 所有 webview 页都注入，保证没走 styleVars 的面板也有 --pi-font-base。
-    const mainDeltaRaw = vscode.workspace.getConfiguration("pi-bridge.font").get<number>("main", 0);
-    const mainDelta = typeof mainDeltaRaw === "number" && Number.isFinite(mainDeltaRaw) ? mainDeltaRaw : 0;
+    const mainDelta = fontMainDelta(
+        vscode.workspace.getConfiguration("pi-bridge.font").get<unknown>("rules", []),
+    );
     const baseFont =
         mainDelta === 0
             ? "var(--vscode-font-size, 13px)"

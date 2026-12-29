@@ -13,10 +13,13 @@
 import * as vscode from "vscode";
 import { createVSLogger } from "../logger.js";
 import { parseGapRules } from "./gap-rules.js";
+import { fontCssVars } from "./font-rules.js";
 
 const log = createVSLogger("view/style-config");
 /** 已警告过的坏间距规则(防刷屏) */
 const badGapRules = new Set<string>();
+/** 已警告过的坏字号规则(防刷屏) */
+const badFontRules = new Set<string>();
 
 /** 读取设置 → CSS 变量映射(只包含需要覆盖的项) */
 export function readStyleVars(): Record<string, string> {
@@ -37,22 +40,17 @@ export function readStyleVars(): Record<string, string> {
         if (typeof v === "string" && v.trim() !== "") vars[cssVar] = v.trim();
     };
 
-    // 字号：pi-bridge.font.* 都是“相对增减多少 px”
-    //   主字号 = VS Code 字号(--vscode-font-size) + main
-    //   其它分项 = 主字号 + 各自增减值
+    // 字号规则：pi-bridge.font.rules（有限对象 main/input/notice/settings/tool/code）
+    //   主字号 = VS Code 字号(--vscode-font-size) + main；其它分项 = 主字号 + 各自增减值
     const fontCfg = vscode.workspace.getConfiguration("pi-bridge.font");
-    const delta = (key: string, fallback: number): number => {
-        const v = fontCfg.get<number>(key, fallback);
-        return typeof v === "number" && Number.isFinite(v) ? v : fallback;
-    };
-    const addPx = (base: string, d: number): string =>
-        d === 0 ? base : `calc(${base} ${d > 0 ? "+" : "-"} ${Math.abs(d)}px)`;
-    vars["--pi-font-base"] = addPx("var(--vscode-font-size, 13px)", delta("main", 0));
-    vars["--pi-input-font-size"] = addPx("var(--pi-font-base)", delta("input", 1));
-    vars["--pi-notice-font-size"] = addPx("var(--pi-font-base)", delta("notice", -1));
-    vars["--pi-settings-font"] = addPx("var(--pi-font-base)", delta("settings", -1));
-    vars["--pi-tool-font-size"] = addPx("var(--pi-font-base)", delta("tool", 0));
-    vars["--pi-md-code-font-size"] = addPx("var(--pi-font-base)", delta("code", -1));
+    const fontRes = fontCssVars(fontCfg.get<unknown>("rules", []));
+    for (const b of fontRes.bad) {
+        if (!badFontRules.has(b)) {
+            badFontRules.add(b);
+            log.warn(`字号规则看不懂, 已跳过: ${b}`);
+        }
+    }
+    Object.assign(vars, fontRes.vars);
 
     // 输入区状态栏项目数
     const statusCfg = vscode.workspace.getConfiguration("pi-bridge.status");
@@ -94,7 +92,7 @@ export function readStyleVars(): Record<string, string> {
     num("rightGap", "--pi-right-gap", "%");
     num("userMinWidth", "--pi-user-min-width", "%"); // 用户气泡的最小宽度(百分比 )
     num("userMaxWidth", "--pi-user-max-width", "%"); // 用户气泡的最大宽度(超过就换行 )
-    // 设置面板的内边距(字号已统一迁到 pi-bridge.font.*)
+    // 设置面板的内边距(字号已统一由 pi-bridge.font.rules 的 settings 控制)
     num("settingsPanelPadX", "--pi-settings-pad-x", "px");
     // 技能面板的字号(B25)
 
@@ -218,7 +216,7 @@ export function readStyleVars(): Record<string, string> {
     raw("bgText", "--pi-bg-text");
     // B38:bash 工具块的[终端底色](默认纯黑 清空则跟随主题 )
     raw("bashBg", "--pi-bash-bg");
-    // 工具块字号已统一迁到 pi-bridge.font.tool
+    // 工具块字号已统一由 pi-bridge.font.rules 的 tool 控制
     // B38:工具折叠规则(一行字符串 → 前端自己解析)
     //   为什么用一个字符串而不是数组?→ CSS 变量只能装字符串,数组要转义,难写难调
     // B38:数组(VS Code 设置里是"添加项"UI )→ 用 ; 拼成 CSS 变量

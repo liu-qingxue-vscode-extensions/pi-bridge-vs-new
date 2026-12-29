@@ -3,9 +3,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
     DEFAULT_CHAT_SHORTCUTS,
+    DEFAULT_SHORTCUT_RULES,
+    SHORTCUT_OBJECTS,
+    SHORTCUT_RULE_CONFIG_KEY,
+    SHORTCUT_RULE_SCHEMA,
     adjustMainFont,
-    normalizeShortcutSetting,
     normalizeSingleKey,
+    parseChatShortcutRules,
     readChatShortcutConfig,
     withShortcutHint,
 } from "../../src/bridge/shortcut-config.js";
@@ -20,21 +24,31 @@ test("normalizeSingleKey: 只接受单个非空白字符，字母小写，非法
     assert.equal(normalizeSingleKey(123, "x"), "x");
 });
 
-test("readChatShortcutConfig: 未配置/非法回默认，合法单键覆盖", () => {
+test("readChatShortcutConfig: 单一规则配置，未配置回默认，合法单键覆盖", () => {
+    assert.equal(SHORTCUT_RULE_CONFIG_KEY, "pi-bridge.shortcuts.rules");
     assert.deepEqual(readChatShortcutConfig(() => undefined), DEFAULT_CHAT_SHORTCUTS);
     const cfg = readChatShortcutConfig((key) => {
-        if (key === "pi-bridge.shortcuts.sessions") return "a";
-        if (key === "pi-bridge.shortcuts.settings") return "too-long";
-        if (key === "pi-bridge.shortcuts.noticeboard") return "m";
-        return undefined;
+        assert.equal(key, SHORTCUT_RULE_CONFIG_KEY);
+        return ["sessions:a", "settings:too-long", "noticeboard:M"];
     });
     assert.deepEqual(cfg, { ...DEFAULT_CHAT_SHORTCUTS, sessions: "a", noticeboard: "m" });
 });
 
-test("normalizeShortcutSetting: 只处理快捷键键", () => {
-    assert.equal(normalizeShortcutSetting("pi-bridge.shortcuts.skills", "K"), "k");
-    assert.equal(normalizeShortcutSetting("pi-bridge.shortcuts.tours", "??"), "t");
-    assert.equal(normalizeShortcutSetting("pi-bridge.style.inputRadius", "10"), null);
+test("快捷键规则 schema: 有限对象、单键值、代码默认层", () => {
+    assert.deepEqual(SHORTCUT_OBJECTS.map((o) => o.id), [
+        "sessions", "settings", "skills", "tours", "noticeboard", "fontIncrease", "fontDecrease", "editInput",
+    ]);
+    assert.equal(SHORTCUT_RULE_SCHEMA.value.kind, "key");
+    assert.deepEqual(DEFAULT_SHORTCUT_RULES, [
+        "sessions:s", "settings:,", "skills:k", "tours:t",
+        "noticeboard:n", "fontIncrease:+", "fontDecrease:-", "editInput:e",
+    ]);
+    assert.deepEqual(parseChatShortcutRules([]).config, DEFAULT_CHAT_SHORTCUTS);
+    const r = parseChatShortcutRules(["sessions:A", "skills:??", "settings::", "editInput:e"]);
+    assert.equal(r.config.sessions, "a");
+    assert.equal(r.config.settings, ":");
+    assert.equal(r.config.skills, "k");
+    assert.deepEqual(r.bad, ["skills:??"]);
 });
 
 test("resolveChatShortcut: 使用自定义单键配置", () => {

@@ -425,6 +425,33 @@ test("postSettings: VS Code 顶层分组 + 嵌套分类 + 枚举/列表/JSON/布
     assert.equal(warnPct.value, 1);
     assert.equal(warnPct.min, 0);
     assert.equal(warnPct.max, 100);
+    // 字号规则：单一配置项，面板渲染成有限对象规则表格（默认值来自代码层）
+    const fontRules = fieldOf("pi-bridge.font.rules");
+    assert.equal(fontRules.kind, "rules");
+    assert.deepEqual(fontRules.options?.map((o) => o.value), ["main", "input", "notice", "settings", "tool", "code"]);
+    assert.deepEqual(fontRules.options?.map((o) => o.label), ["main", "input", "notice", "settings", "tool", "code"], "当前显示英文对象标识");
+    assert.equal(fontRules.min, -20);
+    assert.equal(fontRules.max, 40);
+    assert.ok((fontRules.value as string[]).includes("main:1"));
+    assert.ok((fontRules.value as string[]).includes("code:3"));
+    // 快捷键规则：单一配置项 + 单键表格（对象互斥/按键捕获）
+    const shortcutRules = fieldOf("pi-bridge.shortcuts.rules");
+    assert.equal(shortcutRules.kind, "rules");
+    assert.equal(shortcutRules.ruleValueKind, "key");
+    assert.deepEqual(shortcutRules.options?.map((o) => o.value), [
+        "sessions", "settings", "skills", "tours", "noticeboard", "fontIncrease", "fontDecrease", "editInput",
+    ]);
+    assert.deepEqual(shortcutRules.options?.map((o) => o.label), [
+        "sessions", "settings", "skills", "tours", "noticeboard", "fontIncrease", "fontDecrease", "editInput",
+    ]);
+    assert.ok((shortcutRules.value as string[]).includes("sessions:s"));
+    assert.ok((shortcutRules.value as string[]).includes("editInput:e"));
+    // 间距规则复用同一套规则表格字段
+    const gapRules = fieldOf("pi-bridge.style.gapRules");
+    assert.equal(gapRules.kind, "rules");
+    assert.ok(gapRules.options?.some((o) => o.value === "user>*"));
+    assert.ok(gapRules.options?.some((o) => o.value === "user>text"));
+    assert.ok((gapRules.value as string[]).includes("user>*:12"));
     const tokenGroup = (vs.children ?? []).find((g) => g.title === "Token 总结");
     assert.ok(tokenGroup, "应有 Token 总结分类");
     assert.ok(tokenGroup.items.some((x) => x.key === "pi-bridge.style.tokenSummaryShareWarnPct"));

@@ -1,0 +1,61 @@
+/* 有限对象规则表格（字号规则 / 间距规则等；设置面板） */
+.s-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  min-width: 180px;
+}
+.s-rule-head,
+.s-rule-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.1fr) minmax(80px, .7fr) 28px;
+  gap: 6px;
+  align-items: center;
+}
+.s-rule-head {
+  font-size: .77rem;
+  opacity: .55;
+  padding: 0 2px;
+}
+.s-rule-row select,
+.s-rule-row input[type="number"] {
+  width: 100%;
+  min-width: 0;
+  padding: 2px 6px;
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
+  border-radius: 3px;
+  background: var(--vscode-input-background, transparent);
+  color: var(--vscode-input-foreground, var(--vscode-foreground));
+  font-size: .846rem;
+  font-family: inherit;
+}
+.s-rule-del,
+.s-rule-add {
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
+  border-radius: 3px;
+  background: transparent;
+  color: var(--vscode-foreground);
+  font-family: inherit;
+  cursor: pointer;
+}
+.s-rule-del {
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  font-size: .8rem;
+}
+.s-rule-del:hover {
+  border-color: var(--vscode-charts-red, #e05252);
+  color: var(--vscode-charts-red, #e05252);
+}
+.s-rule-foot { display: flex; justify-content: flex-start; margin-top: 1px; }
+.s-rule-add {
+  padding: 2px 9px;
+  font-size: .82rem;
+  border-style: dashed;
+}
+.s-rule-add:hover { background: var(--vscode-toolbar-hoverBackground, rgba(128,128,128,.24)); }
+.s-rule-add[disabled] { opacity: .4; cursor: default; }
+/* 规则表格这类设置：悬停在设置项范围内不高亮整行 */
+.s-item:has(.s-rules):hover { background: transparent; }

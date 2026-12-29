@@ -1,0 +1,17 @@
+/**
+ * rule-configs - 规则配置键 → schema 的注册表（代码默认值也从这里来）
+ */
+import type { RuleConfigSchema } from "./rule-config.js";
+import { FONT_RULE_SCHEMA, FONT_RULE_CONFIG_KEY } from "./font-rules.js";
+import { GAP_RULE_SCHEMA, GAP_RULE_CONFIG_KEY } from "./gap-rules.js";
+import { SHORTCUT_RULE_SCHEMA, SHORTCUT_RULE_CONFIG_KEY } from "../bridge/shortcut-config.js";
+
+export const RULE_CONFIGS: Record<string, RuleConfigSchema> = {
+    [GAP_RULE_CONFIG_KEY]: GAP_RULE_SCHEMA,
+    [FONT_RULE_CONFIG_KEY]: FONT_RULE_SCHEMA,
+    [SHORTCUT_RULE_CONFIG_KEY]: SHORTCUT_RULE_SCHEMA,
+};
+
+export function ruleSchemaFor(key: string): RuleConfigSchema | undefined {
+    return RULE_CONFIGS[key];
+}

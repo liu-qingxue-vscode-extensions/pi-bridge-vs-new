@@ -141,7 +141,7 @@
     },
     "configuration": [
       {
-        "title": "pi-bridge:启动",
+        "title": "启动",
         "properties": {
           "pi-bridge.piCliPath": {
             "type": "string",
@@ -169,7 +169,7 @@
         }
       },
       {
-        "title": "pi-bridge:通知",
+        "title": "通知",
         "properties": {
           "pi-bridge.notice.bufferSize": {
             "type": "number",
@@ -212,7 +212,7 @@
         }
       },
       {
-        "title": "pi-bridge:顶栏与按钮行",
+        "title": "顶栏与按钮行",
         "properties": {
           "pi-bridge.style.sessionTitleWidth": {
             "type": "number",
@@ -238,7 +238,7 @@
         }
       },
       {
-        "title": "pi-bridge:自由按钮容器",
+        "title": "自由按钮容器",
         "properties": {
           "pi-bridge.style.cmdRailShow": {
             "type": "boolean",
@@ -327,7 +327,7 @@
         }
       },
       {
-        "title": "pi-bridge:输入区",
+        "title": "输入区",
         "properties": {
           "pi-bridge.input.insertMode": {
             "type": "string",
@@ -385,52 +385,20 @@
         }
       },
       {
-        "title": "pi-bridge:快捷键",
+        "title": "快捷键",
         "properties": {
-          "pi-bridge.shortcuts.sessions": {
-            "type": "string",
-            "default": "s",
-            "markdownDescription": "聊天区焦点（非输入框）按此单键打开会话面板；面板聚焦时再按同键关闭。只支持单键。"
-          },
-          "pi-bridge.shortcuts.settings": {
-            "type": "string",
-            "default": ",",
-            "markdownDescription": "聊天区焦点（非输入框）按此单键打开设置面板；面板聚焦时再按同键关闭。只支持单键。"
-          },
-          "pi-bridge.shortcuts.skills": {
-            "type": "string",
-            "default": "k",
-            "markdownDescription": "聊天区焦点（非输入框）按此单键打开技能面板；面板聚焦时再按同键关闭。只支持单键。"
-          },
-          "pi-bridge.shortcuts.tours": {
-            "type": "string",
-            "default": "t",
-            "markdownDescription": "聊天区焦点（非输入框）按此单键打开剧本面板；面板聚焦时再按同键关闭。只支持单键。"
-          },
-          "pi-bridge.shortcuts.noticeboard": {
-            "type": "string",
-            "default": "n",
-            "markdownDescription": "聊天区焦点（非输入框）按此单键展开/收起通知/状态下拉板。只支持单键。"
-          },
-          "pi-bridge.shortcuts.fontIncrease": {
-            "type": "string",
-            "default": "+",
-            "markdownDescription": "聊天区焦点（非输入框）按此单键增大主字号（pi-bridge.font.main +1）。只支持单键。"
-          },
-          "pi-bridge.shortcuts.fontDecrease": {
-            "type": "string",
-            "default": "-",
-            "markdownDescription": "聊天区焦点（非输入框）按此单键减小主字号（pi-bridge.font.main -1）。只支持单键。"
-          },
-          "pi-bridge.shortcuts.editInput": {
-            "type": "string",
-            "default": "e",
-            "markdownDescription": "聊天区焦点（非输入框）按此单键把输入框内容打开到可编辑虚拟文件；保存后自动关闭并回填输入框。只支持单键。"
+          "pi-bridge.shortcuts.rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "markdownDescription": "聊天区单键快捷键（字符串数组）：`对象:单键`；对象：`sessions` `settings` `skills` `tours` `noticeboard` `fontIncrease` `fontDecrease` `editInput`。每个值只接受单个字符，字母统一小写；只在聊天区焦点且非输入框时生效。留空使用代码默认规则。"
           }
         }
       },
       {
-        "title": "pi-bridge:面板:设置",
+        "title": "面板:设置",
         "properties": {
           "pi-bridge.style.settingsPanelPadX": {
             "type": "number",
@@ -441,7 +409,7 @@
         }
       },
       {
-        "title": "pi-bridge:面板:技能",
+        "title": "面板:技能",
         "properties": {
           "pi-bridge.skills.clickAction": {
             "type": "string",
@@ -472,7 +440,7 @@
         }
       },
       {
-        "title": "pi-bridge:会话",
+        "title": "会话",
         "properties": {
           "pi-bridge.sessions.scope": {
             "type": "string",
@@ -508,7 +476,7 @@
         }
       },
       {
-        "title": "pi-bridge:调试板",
+        "title": "调试板",
         "properties": {
           "pi-bridge.debug.enabled": {
             "type": "boolean",
@@ -543,7 +511,7 @@
         }
       },
       {
-        "title": "pi-bridge:状态栏",
+        "title": "状态栏",
         "properties": {
           "pi-bridge.status.itemCount": {
             "type": "number",
@@ -582,54 +550,20 @@
         }
       },
       {
-        "title": "pi-bridge:字号",
+        "title": "字号",
         "properties": {
-          "pi-bridge.font.main": {
-            "type": "number",
-            "default": 1,
-            "minimum": -20,
-            "maximum": 40,
-            "markdownDescription": "主字号：相对 VS Code 字号的增减（px）。0 = 跟随 VS Code 字号；正数变大、负数变小。所有页面正文、用户气泡、正文气泡默认都用主字号。"
-          },
-          "pi-bridge.font.input": {
-            "type": "number",
-            "default": 2,
-            "minimum": -20,
-            "maximum": 40,
-            "markdownDescription": "输入框字号：相对主字号的增减（px）。0 = 与主字号相同。"
-          },
-          "pi-bridge.font.notice": {
-            "type": "number",
-            "default": -1,
-            "minimum": -20,
-            "maximum": 40,
-            "markdownDescription": "通知列表字号：相对主字号的增减（px）。0 = 与主字号相同。"
-          },
-          "pi-bridge.font.settings": {
-            "type": "number",
-            "default": 3,
-            "minimum": -20,
-            "maximum": 40,
-            "markdownDescription": "设置面板标题/标签/描述字号：相对主字号的增减（px）。0 = 与主字号相同。"
-          },
-          "pi-bridge.font.tool": {
-            "type": "number",
-            "default": 1,
-            "minimum": -20,
-            "maximum": 40,
-            "markdownDescription": "工具块字号：相对主字号的增减（px）。0 = 与主字号相同。"
-          },
-          "pi-bridge.font.code": {
-            "type": "number",
-            "default": 3,
-            "minimum": -20,
-            "maximum": 40,
-            "markdownDescription": "正文 Markdown 代码块字号：相对主字号的增减（px）。0 = 与主字号相同；负数更小；默认 -1（比主字号小 1px）。"
+          "pi-bridge.font.rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "markdownDescription": "字号规则（字符串数组）：`对象:相对字号的增减像素`；对象为 `main`（主字号，相对 VS Code 字号）`input` `notice` `settings` `tool` `code`（都相对主字号）。例：`main:1`、`input:2`。留空使用代码默认规则。"
           }
         }
       },
       {
-        "title": "pi-bridge:气泡:工具气泡",
+        "title": "气泡:工具气泡",
         "properties": {
           "pi-bridge.style.bashBg": {
             "type": "string",
@@ -664,7 +598,7 @@
         }
       },
       {
-        "title": "pi-bridge:气泡:思考气泡",
+        "title": "气泡:思考气泡",
         "properties": {
           "pi-bridge.style.bgThinking": {
             "type": "string",
@@ -679,7 +613,7 @@
         }
       },
       {
-        "title": "pi-bridge:气泡:用户气泡",
+        "title": "气泡:用户气泡",
         "properties": {
           "pi-bridge.style.bgUser": {
             "type": "string",
@@ -715,7 +649,7 @@
         }
       },
       {
-        "title": "pi-bridge:气泡:main",
+        "title": "气泡:main",
         "properties": {
           "pi-bridge.style.centerColumn": {
             "type": "boolean",
@@ -760,7 +694,7 @@
         "markdownDescription": "**气泡区的主场** - 宽度 / 边距 / 尺寸 都在这 \n\n所有百分比都相对[对话区]:\n```\n对话区 = 主区宽度 − 自由按钮容器宽度\n```\n(容器那一刀已经在布局里减掉了 这里的 % 直接就是对话区的 % )\n\n两套方案,各管各的:\n· **居中关** → `bubbleWidth` + `leftGap`(AI)· `rightGap`(用户)\n· **居中开** → 只用 `bubbleWidth` 当内容列宽,列自动居中(不需要边距参数 )"
       },
       {
-        "title": "pi-bridge:气泡:正文气泡",
+        "title": "气泡:正文气泡",
         "properties": {
           "pi-bridge.style.borderBubble": {
             "type": "string",
@@ -782,7 +716,7 @@
         }
       },
       {
-        "title": "pi-bridge:收缩与悬停",
+        "title": "收缩与悬停",
         "properties": {
           "pi-bridge.style.thinkCollapsed": {
             "type": "boolean",
@@ -828,7 +762,7 @@
         }
       },
       {
-        "title": "pi-bridge:Token 总结",
+        "title": "Token 总结",
         "properties": {
           "pi-bridge.style.showTokenSummary": {
             "type": "boolean",
@@ -845,7 +779,7 @@
         }
       },
       {
-        "title": "pi-bridge:交互",
+        "title": "交互",
         "properties": {
           "pi-bridge.interaction.autoClose": {
             "type": "boolean",
@@ -861,7 +795,7 @@
         }
       },
       {
-        "title": "pi-bridge:代码提案",
+        "title": "代码提案",
         "properties": {
           "pi-bridge.proposal.requestOnDecision": {
             "type": "boolean",

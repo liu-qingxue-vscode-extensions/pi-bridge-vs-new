@@ -105,7 +105,7 @@ export type FrontendMessage =
     | { kind: "interactionFocus" }
     // 编辑器区面板内再按同一个键 → 关闭面板并把焦点还给聊天
     | { kind: "closePanel" }
-    // 聊天区 +/- 调整主字号（宿主写 pi-bridge.font.main）
+    // 聊天区 +/- 调整主字号（宿主写 pi-bridge.font.rules 的 main）
     | { kind: "adjustMainFont"; delta: number }
     // 按 E：把输入框内容打开到可编辑虚拟文件
     | { kind: "editInput"; text: string }

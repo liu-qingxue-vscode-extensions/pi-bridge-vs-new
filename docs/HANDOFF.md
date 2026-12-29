@@ -3,9 +3,9 @@
 > 项目: `pi-bridge-vs-new`（把 pi 包装成 VS Code 扩展的重写版）
 > 旧仓: `/home/liuqingxue/Projects/pi-bridge-vs`（只当“要做哪些事”的参考，不照抄结构）
 > 功能清单: `docs/PORTING.md`；架构: `docs/ARCHITECTURE.md`
-> 当前提交: `0.0.56`（本轮：失败 response 通知 + cache miss 警告 + 通用 heredoc 代码块）
-> 前序提交: `8816e8c 0.0.55`（bash 逐句/heredoc + 行限 120 + 通知滚底）、`5bf8429 0.0.54`（剧本工具渲染/play 参数/面板收起）、`10253c2 0.0.53`（错误兜底默认渲染器）、`a75ffd8 0.0.52`（ls/find + 提案文案）、`9ea6549 0.0.51`
-> 工作区：本轮 0.0.56 改动待提交；284 项测试全通过；**每次改动完成后都要 `npm run pack`**（0.0.41 起）；pack 后需完全退出 codium 重开
+> 当前提交: `0.0.59`（用户气泡主题背景 + 规则配置代码默认值 + 同步当前配置默认值）
+> 前序提交: `ac24f0e 0.0.58`（单键快捷键系统/面板键盘交互/输入框虚拟文件编辑）、`731d26c 0.0.57`（顶栏事件流/请求交互/交互通知）、`95289a3 0.0.56`（失败 response 通知/cache miss/通用 heredoc）、`8816e8c 0.0.55`、`5bf8429 0.0.54`
+> 工作区：0.0.59 改动待提交；306 项测试全通过；**每次改动完成后都要 `npm run pack`**（0.0.41 起）；pack 后需完全退出 codium 重开
 > **压缩前先读：`docs/handoff/00-memory.md`（重点记忆快照）**
 > 用户编辑器是 **codium**；装完必须**完全退出重开**，不能只 reload
 > 另一独立审核扩展: `/home/liuqingxue/Projects/pi-audit`；外部插件: `/home/liuqingxue/Projects/pi-tool-detail`（`tool_detail_get`）

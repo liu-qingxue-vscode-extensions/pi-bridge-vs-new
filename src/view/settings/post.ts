@@ -88,6 +88,7 @@ export function createSettingsPoster(deps: {
                     min: null,
                     max: null,
                     needsRestart: f.needsRestart ?? false,
+                    ruleValueKind: null,
                     value: listAuth(),
                     exists: true,
                 };
@@ -101,6 +102,7 @@ export function createSettingsPoster(deps: {
                 min: f.min ?? null,
                 max: f.max ?? null,
                 needsRestart: f.needsRestart ?? false,
+                ruleValueKind: null,
                 value,
                 exists: getByPath(all, f.key) !== undefined,
             };

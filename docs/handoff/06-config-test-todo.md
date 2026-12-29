@@ -1,11 +1,11 @@
 # 配置 / 测试 / 待办
 
 
-- 用户 codium 设置里可能含旧 `pi-bridge.style.*FontSize`（已不识别，可删）；新字号设置 `pi-bridge.font.*`。
+- 用户 codium 设置里可能含旧 `pi-bridge.style.*FontSize` / 旧 `pi-bridge.font.*`（已不识别，可删）；字号统一为规则配置 `pi-bridge.font.rules`（字符串数组 `对象:增量`，默认 []，代码默认层给出当前默认值）。
 - `pi-bridge.style.showTokenSummary` 默认 true；`tokenSummaryShareWarnPct` 默认 1（占比 > 阈值标红）；旧 `tokenSummaryHoverExpand` 已移除，改由 `hoverExpand` 控制。
 - `pi-bridge.style.hoverExpand` 默认 `["tokenSummary"]`（可选 thinking/tool/compaction/tokenSummary）；`thinkCollapsed/toolCollapsed/toolFold` 已迁到「收缩与悬停」分类。
 - `pi-bridge.input.insertMode` 默认 `steer`（可选 `follow_up`）。
-- `pi-bridge.font.code` 默认 `-1`（正文 MD 代码块字号相对主字号 px）。
+- 字号默认层：`main:1`、`input:2`、`notice:-1`、`settings:3`、`tool:1`、`code:3`（代码默认层；用户配置按对象覆盖）。
 - `pi-bridge.launch.injectInPi` 默认 `false`（in-pi 扩展注入总开关/锁）。
 - `pi-bridge.proposal.requestOnDecision` 默认 `true`：决策后是否立刻触发模型请求；提案评论正文第二个按钮可直接切换（动作指向文案）。旧 `proposal.autoReveal / revealNext` 已删除，新提案总是自动跳到目标位置。
 - 状态栏 `pi-bridge.status.{itemCount=4,itemWidth=112,blacklist=[],priority=[]}`。
@@ -18,7 +18,7 @@
 ## 5. 测试 / 验证
 
 - `npm run compile`（10 步，**mermaid 入口在 `scripts/f5/build-webview-ts.mjs` 中必须启用**，产出 `dist/webview/mermaid.js`）
-- `npm test`（284 项：全通过；node:sqlite 会打 ExperimentalWarning，正常）
+- `npm test`（316 项：全通过；node:sqlite 会打 ExperimentalWarning，正常）
 - **每次改完都要 `npm run pack`**（0.0.41 起）；pack 后需完全退出 codium 重开
 - `npm run test:e2e:proposal`（真实 pi，vs_pause 包装 vs_propose）
 - `docs/HANDOFF.md` 入口 + `docs/handoff/*.md` 分卷需要持续更新；每次改完打包只跑 `npm run pack`

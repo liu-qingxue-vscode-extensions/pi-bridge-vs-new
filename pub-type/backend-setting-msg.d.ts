@@ -2,11 +2,13 @@ export interface FieldView {
     key: string;
     label: string;
     desc: string | null;
-    kind: "text" | "number" | "boolean" | "select" | "list" | "extlist" | "providers" | "json";
+    kind: "text" | "number" | "boolean" | "select" | "list" | "extlist" | "providers" | "json" | "rules";
     options: { value: string; label: string; title?: string }[] | null;
     min: number | null;
     max: number | null;
     needsRestart: boolean;
+    /** 规则表格的值类型；非 rules 字段为 null */
+    ruleValueKind: "number" | "key" | null;
     value: unknown;
     exists: boolean;
 }

@@ -37,6 +37,7 @@ import type { PiAllEvent } from "../../types/pi-type.js";
 import { openFileAtLine } from "./editor-open.js";
 import { runGrepFindInFiles } from "./grep-search.js";
 import type { ChatPost } from "./chat-post.js";
+import { fontMainDelta, setFontRuleValue } from "../font-rules.js";
 
 const log = createVSLogger("chat-host");
 
@@ -189,10 +190,12 @@ export class ChatHost {
                 this.deps.openInputEdit(msg.text);
                 return;
             case "adjustMainFont": {
-                const curRaw = readVscodeSetting("pi-bridge.font.main", 0);
-                const cur = typeof curRaw === "number" && Number.isFinite(curRaw) ? curRaw : 0;
+                const curRaw = readVscodeSetting("pi-bridge.font.rules", []);
+                const cur = fontMainDelta(curRaw);
                 const next = adjustMainFont(cur, msg.delta);
-                if (next !== cur) void writeVscodeSetting("pi-bridge.font.main", next);
+                if (next !== cur) {
+                    void writeVscodeSetting("pi-bridge.font.rules", setFontRuleValue(curRaw, "main", next));
+                }
                 return;
             }
             case "tourPlay":
