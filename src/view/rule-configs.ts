@@ -4,7 +4,12 @@
 import type { RuleConfigSchema } from "./rule-config.js";
 import { FONT_RULE_SCHEMA, FONT_RULE_CONFIG_KEY } from "./font-rules.js";
 import { GAP_RULE_SCHEMA, GAP_RULE_CONFIG_KEY } from "./gap-rules.js";
-import { SHORTCUT_RULE_SCHEMA, SHORTCUT_RULE_CONFIG_KEY } from "../bridge/shortcut-config.js";
+import {
+    SHORTCUT_RULE_SCHEMA,
+    SHORTCUT_RULE_CONFIG_KEY,
+    shortcutRuleSchemaFor,
+    type ShortcutFreeButton,
+} from "../bridge/shortcut-config.js";
 import {
     WIDTH_RULE_CONFIG_KEY,
     WIDTH_RULE_SCHEMA,
@@ -32,6 +37,12 @@ export const RULE_CONFIGS: Record<string, RuleConfigSchema> = {
     [COLOR_RULE_CONFIG_KEY]: COLOR_RULE_SCHEMA,
 };
 
-export function ruleSchemaFor(key: string): RuleConfigSchema | undefined {
+export function ruleSchemaFor(
+    key: string,
+    shortcutButtons?: readonly ShortcutFreeButton[],
+): RuleConfigSchema | undefined {
+    if (key === SHORTCUT_RULE_CONFIG_KEY && shortcutButtons) {
+        return shortcutRuleSchemaFor(shortcutButtons);
+    }
     return RULE_CONFIGS[key];
 }

@@ -8,4 +8,6 @@ export interface ChatShortcutConfig {
     fontIncrease: string;
     fontDecrease: string;
     editInput: string;
+    /** 已配置自由按钮 id → 单键（动态对象，来自 commands.buttons） */
+    freeButtons: Record<string, string>;
 }

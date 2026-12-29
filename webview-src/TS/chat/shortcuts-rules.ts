@@ -12,7 +12,8 @@ export type ChatShortcutAction =
     | "cycleBoardTab"
     | "fontIncrease"
     | "fontDecrease"
-    | "editInput";
+    | "editInput"
+    | { kind: "runFreeButton"; id: string };
 
 export interface ChatShortcutInput {
     key: string;
@@ -34,16 +35,19 @@ export function resolveChatShortcut(
     if (input.composing || input.editable) return null;
     if (input.ctrlKey || input.metaKey || input.altKey) return null;
     if (input.key === "Tab") return input.boardOpen ? "cycleBoardTab" : null;
-    const key = input.key.toLowerCase();
-    if (key === config.sessions) return "openSessions";
-    if (key === config.settings) return "openSettings";
-    if (key === config.skills) return "openSkills";
-    if (key === config.tours) return "openTours";
-    if (key === config.noticeboard) return "toggleBoard";
-    if (key === config.fontIncrease.toLowerCase() || (config.fontIncrease === "+" && key === "=")) {
+    const pressed = input.key.toLowerCase();
+    if (pressed === config.sessions) return "openSessions";
+    if (pressed === config.settings) return "openSettings";
+    if (pressed === config.skills) return "openSkills";
+    if (pressed === config.tours) return "openTours";
+    if (pressed === config.noticeboard) return "toggleBoard";
+    if (pressed === config.fontIncrease.toLowerCase() || (config.fontIncrease === "+" && pressed === "=")) {
         return "fontIncrease";
     }
-    if (key === config.fontDecrease.toLowerCase()) return "fontDecrease";
-    if (key === config.editInput.toLowerCase()) return "editInput";
+    if (pressed === config.fontDecrease.toLowerCase()) return "fontDecrease";
+    if (pressed === config.editInput.toLowerCase()) return "editInput";
+    for (const [id, key] of Object.entries(config.freeButtons ?? {})) {
+        if (key && key.toLowerCase() === pressed) return { kind: "runFreeButton", id };
+    }
     return null;
 }

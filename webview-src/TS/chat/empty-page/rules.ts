@@ -11,7 +11,7 @@ export interface EmptyShortcutTable {
     hiddenCount: number;
 }
 
-export const MAX_EMPTY_SHORTCUT_ROWS = 8;
+export const MAX_EMPTY_SHORTCUT_ROWS = 12;
 
 export function buildShortcutTable(
     entries: readonly EmptyShortcutEntry[],

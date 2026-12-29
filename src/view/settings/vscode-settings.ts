@@ -17,6 +17,10 @@ import type { FieldView, SettingGroup } from "../../../pub-type/backend-setting-
 import { codeDefaultFor, hasCodeDefault } from "../code-defaults.js";
 import { ruleSchemaFor } from "../rule-configs.js";
 import { ruleObjectDisplayLabel, ruleObjectDisplayTitle } from "../rule-config.js";
+import {
+    SHORTCUT_RULE_CONFIG_KEY,
+    flattenConfiguredButtons,
+} from "../../bridge/shortcut-config.js";
 
 const SECTION = "pi-bridge";
 
@@ -72,7 +76,11 @@ function toFieldView(key: string, prop: RawProp): FieldView {
     const type = prop.type;
 
     // 通用规则配置：有限对象下拉 + 值，设置面板渲染成表格
-    const ruleSchema = ruleSchemaFor(key);
+    const shortcutButtons =
+        key === SHORTCUT_RULE_CONFIG_KEY
+            ? flattenConfiguredButtons(readVscodeSetting("pi-bridge.commands.buttons", []))
+            : undefined;
+    const ruleSchema = ruleSchemaFor(key, shortcutButtons);
     if (ruleSchema) {
         const rawRules = readVscodeSetting(key, ruleSchema.codeDefaults);
         const rules =

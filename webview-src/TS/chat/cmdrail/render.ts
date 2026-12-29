@@ -221,9 +221,14 @@ export function renderRail(): void {
 }
 
 /** 宿主推来整份按钮列表（不走自己的 window message 监听，统一由 apply 分发） */
+export function getRailCommands(): CmdItem[] {
+    return items;
+}
+
 export function setRailCommands(list: CmdItem[]): void {
     items = Array.isArray(list) ? list : [];
     render();
+    window.dispatchEvent(new Event("pi-rail-commands-changed"));
 }
 
 /** 弹层的三个关闭时机：点外面 / Esc / 滚动或缩放 */

@@ -11,10 +11,10 @@
  *   · cmdrail/render.ts 渲染 + 弹层 + 点击/右键
  */
 import { needEl } from "../get-dom.js";
-import { renderRail, setRailCommands, setupPopoverDismissal, closePopover } from "./cmdrail/render.js";
+import { renderRail, setRailCommands, getRailCommands, setupPopoverDismissal, closePopover } from "./cmdrail/render.js";
 import { wireContainer } from "./cmdrail/drag.js";
 
-export { setRailCommands };
+export { setRailCommands, getRailCommands };
 
 const railEl = needEl("cmd-rail-list");
 

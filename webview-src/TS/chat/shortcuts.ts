@@ -21,7 +21,7 @@ import { resolveChatShortcut } from "./shortcuts-rules.js";
 import type { ChatShortcutConfig } from "../../../pub-type/backend-chat-msg/shortcuts.js";
 import { DEFAULT_CHAT_SHORTCUTS, withShortcutHint } from "../../../src/bridge/shortcut-config.js";
 
-let shortcutConfig: ChatShortcutConfig = { ...DEFAULT_CHAT_SHORTCUTS };
+let shortcutConfig: ChatShortcutConfig = { ...DEFAULT_CHAT_SHORTCUTS, freeButtons: {} };
 
 /** 宿主推来/更新快捷键配置 */
 export function getChatShortcutConfig(): ChatShortcutConfig {
@@ -29,7 +29,7 @@ export function getChatShortcutConfig(): ChatShortcutConfig {
 }
 
 export function setChatShortcutConfig(next: ChatShortcutConfig): void {
-    shortcutConfig = { ...next };
+    shortcutConfig = { ...next, freeButtons: { ...(next.freeButtons ?? {}) } };
     applyShortcutTooltips();
     window.dispatchEvent(new Event("pi-shortcuts-changed"));
 }
@@ -74,6 +74,10 @@ export function setupShortcuts(): void {
             return;
         }
         e.preventDefault();
+        if (typeof action === "object") {
+            if (action.kind === "runFreeButton") post({ kind: "commandRun", id: action.id });
+            return;
+        }
         if (action === "openSessions") {
             post({ kind: "openSessions" });
         } else if (action === "openSettings") {

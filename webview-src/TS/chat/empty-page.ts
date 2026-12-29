@@ -14,7 +14,12 @@ import {
 } from "./dom.js";
 import { post } from "../post.js";
 import { getChatShortcutConfig } from "./shortcuts.js";
-import { SHORTCUT_OBJECTS } from "../../../src/bridge/shortcut-config.js";
+import { getRailCommands } from "./cmdrail.js";
+import {
+    SHORTCUT_OBJECTS,
+    flattenConfiguredButtons,
+    freeButtonShortcutId,
+} from "../../../src/bridge/shortcut-config.js";
 import { buildShortcutTable, filterRotatingTips, nextTipIndex } from "./empty-page/rules.js";
 import type { EmptyShortcutEntry } from "./empty-page/rules.js";
 
@@ -43,13 +48,25 @@ function openShortcutSetting(objectId?: string): void {
 }
 
 function renderShortcuts(): void {
-    const configMap = new Map<string, string>(Object.entries(getChatShortcutConfig()));
+    const cfg = getChatShortcutConfig();
+    const configMap = new Map<string, string>();
+    for (const [k, v] of Object.entries(cfg)) {
+        if (k !== "freeButtons" && typeof v === "string") configMap.set(k, v);
+    }
     const entries: EmptyShortcutEntry[] = SHORTCUT_OBJECTS.map((o) => ({
         id: o.id,
         label: o.label,
         description: o.description ?? "",
         key: configMap.get(o.id) ?? "",
     }));
+    for (const b of flattenConfiguredButtons(getRailCommands())) {
+        entries.push({
+            id: freeButtonShortcutId(b.id),
+            label: b.label,
+            description: b.hint || (b.command ? `自由按钮：/${b.command}` : "自由按钮"),
+            key: cfg.freeButtons[b.id] ?? "",
+        });
+    }
     const table = buildShortcutTable(entries);
     emptyShortcutList.textContent = "";
     for (const row of table.rows) {
@@ -140,6 +157,7 @@ export function setupEmptyPage(): void {
     const observer = new MutationObserver(syncEmptyVisibility);
     observer.observe(messagesEl, { childList: true });
     window.addEventListener("pi-shortcuts-changed", renderShortcuts);
+    window.addEventListener("pi-rail-commands-changed", renderShortcuts);
     emptyTipCard.addEventListener("click", openCurrentTip);
     emptyTipCard.addEventListener("keydown", (e) => {
         if (e.key !== "Enter" && e.key !== " ") return;

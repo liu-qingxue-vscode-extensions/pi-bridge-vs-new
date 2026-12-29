@@ -2,15 +2,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+    COMMANDS_BUTTONS_CONFIG_KEY,
     DEFAULT_CHAT_SHORTCUTS,
     DEFAULT_SHORTCUT_RULES,
     SHORTCUT_OBJECTS,
     SHORTCUT_RULE_CONFIG_KEY,
     SHORTCUT_RULE_SCHEMA,
     adjustMainFont,
+    flattenConfiguredButtons,
+    freeButtonShortcutId,
     normalizeSingleKey,
     parseChatShortcutRules,
     readChatShortcutConfig,
+    shortcutRuleSchemaFor,
     withShortcutHint,
 } from "../../src/bridge/shortcut-config.js";
 import { resolveChatShortcut } from "../../webview-src/TS/chat/shortcuts-rules.js";
@@ -28,10 +32,36 @@ test("readChatShortcutConfig: 单一规则配置，未配置回默认，合法�
     assert.equal(SHORTCUT_RULE_CONFIG_KEY, "pi-bridge.shortcuts.rules");
     assert.deepEqual(readChatShortcutConfig(() => undefined), DEFAULT_CHAT_SHORTCUTS);
     const cfg = readChatShortcutConfig((key) => {
+        if (key === COMMANDS_BUTTONS_CONFIG_KEY) return [];
         assert.equal(key, SHORTCUT_RULE_CONFIG_KEY);
         return ["sessions:a", "settings:too-long", "noticeboard:M"];
     });
     assert.deepEqual(cfg, { ...DEFAULT_CHAT_SHORTCUTS, sessions: "a", noticeboard: "m" });
+});
+
+test("自由按钮：递归拍平、跳过收纳器；快捷键规则动态加对象", () => {
+    const raw = [
+        {
+            id: "grp",
+            label: "模式",
+            type: "group",
+            children: [
+                { id: "b1", label: "标准", type: "button", command: "mode" },
+                { id: "b2", label: "完整", type: "button", command: "mode" },
+            ],
+        },
+        { id: "b3", label: "单按钮", type: "button", command: "help" },
+    ];
+    const buttons = flattenConfiguredButtons(raw);
+    assert.deepEqual(buttons.map((b) => b.id), ["b1", "b2", "b3"]);
+    const schema = shortcutRuleSchemaFor(buttons);
+    assert.ok(schema.options.some((o) => o.id === freeButtonShortcutId("b1") && o.label === "标准"));
+
+    const cfg = readChatShortcutConfig((key) => {
+        if (key === COMMANDS_BUTTONS_CONFIG_KEY) return raw;
+        return ["sessions:s", "cmd.b1:9", "cmd.b3:q"];
+    });
+    assert.deepEqual(cfg.freeButtons, { b1: "9", b3: "q" });
 });
 
 test("快捷键规则 schema: 有限对象、单键值、代码默认层", () => {

@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolveChatShortcut } from "../../webview-src/TS/chat/shortcuts-rules.js";
+import { DEFAULT_CHAT_SHORTCUTS } from "../../src/bridge/shortcut-config.js";
 import { cycleNoticeTab } from "../../webview-src/TS/chat/noticeboard/rules.js";
 
 const base = {
@@ -44,4 +45,23 @@ test("cycleNoticeTab: 通知 → 状态 → 进度循环", () => {
     assert.equal(cycleNoticeTab("progress", 1), "notices");
     assert.equal(cycleNoticeTab("notices", -1), "progress");
     assert.equal(cycleNoticeTab("status", -1), "notices");
+});
+
+test("resolveChatShortcut: 已配置自由按钮", () => {
+    const cfg = {
+        ...DEFAULT_CHAT_SHORTCUTS,
+        freeButtons: { b1: "1", b2: "x" },
+    };
+    const base = {
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+        editable: false,
+        composing: false,
+        boardOpen: false,
+    };
+    assert.deepEqual(resolveChatShortcut({ ...base, key: "1" }, cfg), { kind: "runFreeButton", id: "b1" });
+    assert.deepEqual(resolveChatShortcut({ ...base, key: "X" }, cfg), { kind: "runFreeButton", id: "b2" });
+    assert.equal(resolveChatShortcut({ ...base, key: "1", editable: true }, cfg), null);
 });

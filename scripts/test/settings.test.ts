@@ -492,3 +492,14 @@ test("postSettings: VS Code 顶层分组 + 嵌套分类 + 枚举/列表/JSON/布
     assert.ok(tokenGroup, "应有 Token 总结分类");
     assert.ok(tokenGroup.items.some((x) => x.key === "pi-bridge.style.tokenSummaryShareWarnPct"));
 });
+
+test("postSettings: 快捷键规则对象下拉包含已配置自由按钮", () => {
+    setConfig("pi-bridge", "commands.buttons", [
+        { id: "demo-btn", label: "演示按钮", type: "button", command: "help" },
+    ]);
+    postSettings();
+    const shortcutRules = fieldOf("pi-bridge.shortcuts.rules");
+    const opt = shortcutRules.options?.find((o) => o.value === "cmd.demo-btn");
+    assert.ok(opt, "自由按钮应进入快捷键动态对象");
+    assert.equal(opt?.label, "演示按钮");
+});

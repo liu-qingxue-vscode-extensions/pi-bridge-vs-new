@@ -47,7 +47,15 @@ export function wireWatchers(deps: WatcherWiringDeps): vscode.Disposable[] {
             if (e.affectsConfiguration("pi-bridge.sessions.showFullHistory")) {
                 void sessions.reloadRenderedHistory();
             }
-            if (e.affectsConfiguration("pi-bridge.commands.buttons")) commands.push();
+            if (e.affectsConfiguration("pi-bridge.commands.buttons")) {
+                commands.push();
+                // 自由按钮变化 → 动态快捷键对象集合也变化，重推快捷键配置
+                const cfg = readChatShortcutConfig((key) => vsSettings.get(key));
+                chat.post("chatShortcuts", cfg);
+                if (settingsPanel.isOpen()) {
+                    settingsPanel.post("panelShortcut", { key: cfg.settings });
+                }
+            }
             if (e.affectsConfiguration("pi-bridge.shortcuts")) {
                 const cfg = readChatShortcutConfig((key) => vsSettings.get(key));
                 chat.post("chatShortcuts", cfg);

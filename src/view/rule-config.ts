@@ -13,6 +13,8 @@ export interface RuleObjectOption {
     label: string;
     /** 中文说明（多语言变量为 zh 时作为 title） */
     description?: string;
+    /** 英文模式下显示的标签（不填时显示 id；自由按钮用其用户配置名） */
+    displayLabel?: string;
     /** 数值单位的显示/拼装元数据（如 px / % / vh） */
     unit?: string;
     /** 覆盖全局数值范围（可选） */
@@ -25,7 +27,7 @@ export type RuleLabelLang = "en" | "zh";
 export const RULE_LABEL_LANG: RuleLabelLang = "en";
 
 export function ruleObjectDisplayLabel(o: RuleObjectOption): string {
-    return RULE_LABEL_LANG === "zh" ? o.label : o.id;
+    return RULE_LABEL_LANG === "zh" ? o.label : (o.displayLabel ?? o.id);
 }
 
 export function ruleObjectDisplayTitle(o: RuleObjectOption): string | undefined {
