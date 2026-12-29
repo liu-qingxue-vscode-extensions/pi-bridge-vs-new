@@ -398,6 +398,33 @@ test("postSettings: VS Code 顶层分组 + 嵌套分类 + 枚举/列表/JSON/布
     assert.ok(titles.includes("启动"));
     assert.ok(titles.includes("会话"));
     assert.ok(titles.includes("气泡"), "气泡各子分类合并为「气泡」");
+    // 输入区：status.itemCount 已移入
+    const inputGroup = (vs.children ?? []).find((g) => g.title === "输入区");
+    assert.ok(inputGroup?.items.some((x) => x.key === "pi-bridge.status.itemCount"), "status.itemCount 应归入输入区");
+    // 下拉板：轮次 / 状态 / 通知 三个分类嵌套在父分类下
+    for (const t of ["轮次", "状态", "通知"]) {
+        assert.equal(titles.includes(t), false, `${t} 应嵌套在下拉板下`);
+    }
+    const boardGroup = (vs.children ?? []).find((g) => g.title === "下拉板");
+    assert.ok(boardGroup, "应有下拉板父分类");
+    assert.deepEqual(
+        (boardGroup?.children ?? []).map((g) => g.title),
+        ["轮次", "状态", "通知"],
+    );
+    assert.deepEqual(
+        (boardGroup?.children ?? []).map((g) => g.items.map((x) => x.key)),
+        [
+            ["pi-bridge.progressBoard.closeOnJump"],
+            ["pi-bridge.status.priority", "pi-bridge.status.blacklist"],
+            [
+                "pi-bridge.notice.bufferSize",
+                "pi-bridge.style.noticeAutoOpen",
+                "pi-bridge.notice.onAgentDone",
+            ],
+        ],
+    );
+    assert.ok(titles.indexOf("下拉板") < titles.indexOf("自由按钮容器"), "下拉板应回到靠上的自然位置");
+    assert.deepEqual(titles.slice(-2), ["其他", "样式"], "其他与样式固定在最下面");
     const styleGroup = (vs.children ?? []).find((g) => g.title === "样式");
     assert.ok(styleGroup, "设置面板应有嵌套的「样式」父分类");
     assert.deepEqual(
@@ -405,6 +432,29 @@ test("postSettings: VS Code 顶层分组 + 嵌套分类 + 枚举/列表/JSON/布
         ["字号", "宽度", "高度", "间距", "内边距", "圆角", "颜色"],
     );
     assert.equal(titles.includes("宽度"), false, "宽度等属性类应嵌套在样式下");
+    // VS Code 里合并成「其他」；设置面板里再嵌套回三个小分类
+    assert.equal(titles.includes("Token 总结"), false, "Token 总结已收进其他");
+    assert.equal(titles.includes("交互面板"), false, "交互面板已收进其他");
+    assert.equal(titles.includes("代码提案"), false, "代码提案已收进其他");
+    const otherGroup = (vs.children ?? []).find((g) => g.title === "其他");
+    assert.ok(otherGroup, "应有合并后的「其他」父分类");
+    assert.deepEqual(
+        (otherGroup?.children ?? []).map((g) => g.title),
+        ["Token 总结", "交互面板", "代码提案", "翻译"],
+    );
+    assert.deepEqual(
+        (otherGroup?.children ?? []).map((g) => g.items.map((x) => x.key)),
+        [
+            ["pi-bridge.style.showTokenSummary", "pi-bridge.style.tokenSummaryShareWarnPct"],
+            ["pi-bridge.interaction.closeDelay"],
+            ["pi-bridge.proposal.requestOnDecision"],
+            ["pi-bridge.translate.enabled", "pi-bridge.translate.endpoint"],
+        ],
+    );
+    const translateGroup = (otherGroup?.children ?? []).find((g) => g.title === "翻译");
+    assert.equal(fieldOf("pi-bridge.translate.enabled").kind, "boolean");
+    assert.equal(fieldOf("pi-bridge.translate.endpoint").kind, "text");
+    assert.ok(translateGroup?.items.some((x) => x.key === "pi-bridge.translate.endpoint"));
     // pi 的 settings.json 组里不能再重复出现 pi-bridge.* 字段
     for (const g of payload.groups) {
         if (g.title === "VS Code") continue;
@@ -449,8 +499,8 @@ test("postSettings: VS Code 顶层分组 + 嵌套分类 + 枚举/列表/JSON/布
     const bubbleGroup = (vs.children ?? []).find((g) => g.title === "气泡");
     assert.ok(bubbleGroup?.items.some((x) => x.key === "pi-bridge.style.gapRules"), "气泡规则归入气泡分类");
     assert.ok(bubbleGroup?.items.some((x) => x.key === "pi-bridge.style.railWidth"), "竖线宽度归入气泡分类");
-    const progressGroup = (vs.children ?? []).find((g) => g.title === "下拉板:轮次");
-    assert.ok(progressGroup, "应有新分类 下拉板:轮次");
+    const progressGroup = (boardGroup?.children ?? []).find((g) => g.title === "轮次");
+    assert.ok(progressGroup, "下拉板下应有 轮次 分类");
     const closeOnJump = progressGroup?.items.find((x) => x.key === "pi-bridge.progressBoard.closeOnJump");
     assert.ok(closeOnJump, "应有进度点击后自动收起配置");
     assert.equal(closeOnJump?.kind, "boolean");
@@ -488,8 +538,8 @@ test("postSettings: VS Code 顶层分组 + 嵌套分类 + 枚举/列表/JSON/布
     assert.ok(gapRules.options?.some((o) => o.value === "user>*"));
     assert.ok(gapRules.options?.some((o) => o.value === "user>text"));
     assert.ok((gapRules.value as string[]).includes("user>*:12"));
-    const tokenGroup = (vs.children ?? []).find((g) => g.title === "Token 总结");
-    assert.ok(tokenGroup, "应有 Token 总结分类");
+    const tokenGroup = (otherGroup?.children ?? []).find((g) => g.title === "Token 总结");
+    assert.ok(tokenGroup, "其他下应有 Token 总结分类");
     assert.ok(tokenGroup.items.some((x) => x.key === "pi-bridge.style.tokenSummaryShareWarnPct"));
 });
 

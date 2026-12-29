@@ -230,6 +230,21 @@ export function readVscodeConfigGroups(extensionPath: string): SettingGroup[] {
     const groups: SettingGroup[] = [];
     const styleChildren: SettingGroup[] = [];
     const STYLE_GROUP_TITLES = new Set(["字号", "宽度", "高度", "间距", "内边距", "圆角", "颜色"]);
+    // 下拉板在设置面板里统一收进父分类，子分类保持固定顺序
+    const BOARD_CHILD_ORDER = ["轮次", "状态", "通知"] as const;
+    const BOARD_GROUP_TITLES = new Set<string>(BOARD_CHILD_ORDER);
+    const boardGroups = new Map<string, SettingGroup>();
+    let boardParent: SettingGroup | null = null;
+    // VS Code 原生只能看到合并后的「其他」；设置面板把它再拆回三个小分类。
+    const OTHER_SUBGROUPS: ReadonlyArray<{ title: string; keys: readonly string[] }> = [
+        {
+            title: "Token 总结",
+            keys: ["pi-bridge.style.showTokenSummary", "pi-bridge.style.tokenSummaryShareWarnPct"],
+        },
+        { title: "交互面板", keys: ["pi-bridge.interaction.closeDelay"] },
+        { title: "代码提案", keys: ["pi-bridge.proposal.requestOnDecision"] },
+        { title: "翻译", keys: ["pi-bridge.translate.enabled", "pi-bridge.translate.endpoint"] },
+    ];
     for (const g of raw as RawConfigGroup[]) {
         if (!g || typeof g !== "object" || !g.properties) continue;
         const items: FieldView[] = [];
@@ -239,11 +254,40 @@ export function readVscodeConfigGroups(extensionPath: string): SettingGroup[] {
         }
         if (!items.length) continue;
         const title = (g.title ?? "其他").replace(/^pi-bridge:\s*/, "");
+        if (title === "其他") {
+            const byKey = new Map(items.map((it) => [it.key, it]));
+            const used = new Set<string>();
+            const children: SettingGroup[] = [];
+            for (const def of OTHER_SUBGROUPS) {
+                const childItems: FieldView[] = [];
+                for (const key of def.keys) {
+                    const it = byKey.get(key);
+                    if (!it) continue;
+                    childItems.push(it);
+                    used.add(key);
+                }
+                if (childItems.length) children.push({ title: def.title, items: childItems });
+            }
+            const rest = items.filter((it) => !used.has(it.key));
+            groups.push({ title, items: rest, children });
+            continue;
+        }
         const group: SettingGroup = { title, items };
         if (STYLE_GROUP_TITLES.has(title)) styleChildren.push(group);
-        else groups.push(group);
+        else if (BOARD_GROUP_TITLES.has(title)) {
+            boardGroups.set(title, group);
+            // 父分类插在第一个子分类原本的位置（保持自然顺序，不沉到底部）
+            if (!boardParent) {
+                boardParent = { title: "下拉板", items: [], children: [] };
+                groups.push(boardParent);
+            }
+        } else groups.push(group);
     }
-    // 原生 VS Code 不支持嵌套；设置面板里把属性类分类收进「样式」父分类
+    // 原生 VS Code 不支持嵌套；设置面板里把相关分类收进父分类
+    const boardChildren = BOARD_CHILD_ORDER.map((t) => boardGroups.get(t)).filter(
+        (g): g is SettingGroup => g !== undefined,
+    );
+    if (boardParent) boardParent.children = boardChildren;
     if (styleChildren.length > 0) {
         groups.push({ title: "样式", items: [], children: styleChildren });
     }

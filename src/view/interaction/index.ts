@@ -7,7 +7,7 @@
  *
  * [三条生命周期规则](用户定的 见 B26 文档)
  *   ① 问题一到 → 自动弹出并聚焦 (不让用户漏看 )
- *   ② 答完全部 → 自动关闭 (由配置 pi-bridge.interaction.autoClose 控制 )
+ *   ② 答完全部 → 延迟后自动关闭 (只由 closeDelay 控制时机，不再提供关闭开关 )
  *      关掉后焦点回聊天输入框
  *   ③ 用户[手动关]面板 → 直接取消全部未答请求
  *      (用户原话:“我都手动去关闭这个面板,那肯定直接取消掉啊,
@@ -109,7 +109,7 @@ export class InteractionPanel {
         const n = this.pending.length;
         this.pending = this.pending.filter((r) => r.taskId !== taskId);
         if (this.pending.length === n) return; // 什么都没删 不用重绘
-        if (this.pending.length === 0 && this.panel && vsSettings.get("pi-bridge.interaction.autoClose")) {
+        if (this.pending.length === 0 && this.panel) {
             this.closeByUs();
         } else {
             this.sync();
@@ -121,7 +121,7 @@ export class InteractionPanel {
         const i = this.pending.findIndex((r) => r.id === id);
         if (i >= 0) this.pending.splice(i, 1);
 
-        if (this.pending.length === 0 && this.panel && vsSettings.get("pi-bridge.interaction.autoClose")) {
+        if (this.pending.length === 0 && this.panel) {
             this.closeByUs();
         } else {
             this.sync();

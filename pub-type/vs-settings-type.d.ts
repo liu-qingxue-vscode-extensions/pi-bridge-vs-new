@@ -14,6 +14,7 @@ export interface SettingTypeMap {
   "pi-bridge.input.insertMode": "steer" | "follow_up";
   "pi-bridge.style.inputMinRows": number;
   "pi-bridge.style.inputMaxRows": number;
+  "pi-bridge.status.itemCount": number;
   "pi-bridge.shortcuts.rules": string[];
   "pi-bridge.skills.clickAction": "insert" | "send";
   "pi-bridge.skills.hidden": string[];
@@ -25,7 +26,6 @@ export interface SettingTypeMap {
   "pi-bridge.debug.enabled": boolean;
   "pi-bridge.debug.collapse": string[];
   "pi-bridge.debug.bufferSize": string;
-  "pi-bridge.status.itemCount": number;
   "pi-bridge.status.priority": string[];
   "pi-bridge.status.blacklist": string[];
   "pi-bridge.progressBoard.closeOnJump": boolean;
@@ -43,9 +43,10 @@ export interface SettingTypeMap {
   "pi-bridge.style.hoverExpand": string[];
   "pi-bridge.style.showTokenSummary": boolean;
   "pi-bridge.style.tokenSummaryShareWarnPct": number;
-  "pi-bridge.interaction.autoClose": boolean;
   "pi-bridge.interaction.closeDelay": number;
   "pi-bridge.proposal.requestOnDecision": boolean;
+  "pi-bridge.translate.enabled": boolean;
+  "pi-bridge.translate.endpoint": string;
   "pi-bridge.font.rules": string[];
   "pi-bridge.style.widthRules": string[];
   "pi-bridge.style.heightRules": string[];
@@ -71,6 +72,7 @@ export interface SettingDefaultMap {
   "pi-bridge.input.insertMode": "steer";
   "pi-bridge.style.inputMinRows": 3;
   "pi-bridge.style.inputMaxRows": 6;
+  "pi-bridge.status.itemCount": 3;
   "pi-bridge.shortcuts.rules": [];
   "pi-bridge.skills.clickAction": "insert";
   "pi-bridge.skills.hidden": [];
@@ -82,7 +84,6 @@ export interface SettingDefaultMap {
   "pi-bridge.debug.enabled": false;
   "pi-bridge.debug.collapse": ["message_update","tool_execution_update"," stderr","extension_ui_request:method=notify","agent_settled","response:command=prompt","response:command=get_commands","entry_appended:entry.type=custom","message_start:message.role=custom","message_end:message.role=system","extension_ui_request:method=setStatus"];
   "pi-bridge.debug.bufferSize": "3000";
-  "pi-bridge.status.itemCount": 3;
   "pi-bridge.status.priority": ["mcp"];
   "pi-bridge.status.blacklist": ["catppuccin-tui"];
   "pi-bridge.progressBoard.closeOnJump": true;
@@ -100,9 +101,10 @@ export interface SettingDefaultMap {
   "pi-bridge.style.hoverExpand": ["thinking"];
   "pi-bridge.style.showTokenSummary": true;
   "pi-bridge.style.tokenSummaryShareWarnPct": 1;
-  "pi-bridge.interaction.autoClose": true;
   "pi-bridge.interaction.closeDelay": 600;
   "pi-bridge.proposal.requestOnDecision": false;
+  "pi-bridge.translate.enabled": false;
+  "pi-bridge.translate.endpoint": "";
   "pi-bridge.font.rules": [];
   "pi-bridge.style.widthRules": [];
   "pi-bridge.style.heightRules": [];

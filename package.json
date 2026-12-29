@@ -303,6 +303,13 @@
             "minimum": 1,
             "maximum": 50,
             "markdownDescription": "输入框最大行数（超出出现滚动条）。"
+          },
+          "pi-bridge.status.itemCount": {
+            "type": "number",
+            "default": 3,
+            "minimum": 1,
+            "maximum": 10,
+            "markdownDescription": "输入区状态栏显示的 status 项目数量。每项宽度固定；内容过长省略、悬停显示全文；未注册到的后续项目不显示；点击状态项会打开状态栏并定位。"
           }
         }
       },
@@ -320,7 +327,7 @@
         }
       },
       {
-        "title": "面板:技能",
+        "title": "技能",
         "properties": {
           "pi-bridge.skills.clickAction": {
             "type": "string",
@@ -422,15 +429,8 @@
         }
       },
       {
-        "title": "状态栏",
+        "title": "状态",
         "properties": {
-          "pi-bridge.status.itemCount": {
-            "type": "number",
-            "default": 3,
-            "minimum": 1,
-            "maximum": 10,
-            "markdownDescription": "输入区状态栏显示的 status 项目数量。每项宽度固定；内容过长省略、悬停显示全文；未注册到的后续项目不显示；点击状态项会打开状态栏并定位。"
-          },
           "pi-bridge.status.priority": {
             "type": "array",
             "items": {
@@ -454,7 +454,7 @@
         }
       },
       {
-        "title": "下拉板:轮次",
+        "title": "轮次",
         "properties": {
           "pi-bridge.progressBoard.closeOnJump": {
             "type": "boolean",
@@ -564,7 +564,7 @@
         }
       },
       {
-        "title": "Token 总结",
+        "title": "其他",
         "properties": {
           "pi-bridge.style.showTokenSummary": {
             "type": "boolean",
@@ -577,32 +577,27 @@
             "minimum": 0,
             "maximum": 100,
             "markdownDescription": "Token 总结的上下文占比超过该百分比时标红（默认 1%）。"
-          }
-        }
-      },
-      {
-        "title": "交互面板",
-        "properties": {
-          "pi-bridge.interaction.autoClose": {
-            "type": "boolean",
-            "default": true,
-            "markdownDescription": "所有问题答完后自动关闭交互面板。"
           },
           "pi-bridge.interaction.closeDelay": {
             "type": "number",
             "default": 600,
             "minimum": 0,
-            "markdownDescription": "答完最后一题后延迟关闭面板的毫秒数（用于吸收串行连问）。"
-          }
-        }
-      },
-      {
-        "title": "代码提案",
-        "properties": {
+            "markdownDescription": "全部问题答完后延迟关闭交互面板的毫秒数（固定会自动关闭，仅用于吸收串行连问）。"
+          },
           "pi-bridge.proposal.requestOnDecision": {
             "type": "boolean",
             "default": false,
             "markdownDescription": "接受或拒绝提案后，把决定注入上下文；开启时立刻发起模型请求，关闭则只注入上下文、等下一次用户消息再继续。可在设置面板或 VS Code 设置中修改。"
+          },
+          "pi-bridge.translate.enabled": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "启用翻译功能。"
+          },
+          "pi-bridge.translate.endpoint": {
+            "type": "string",
+            "default": "",
+            "markdownDescription": "翻译接口地址（完整 URL）：`http://IP:端口` 或 `https://域名/路径`，支持本机、局域网或公网地址。例：`http://127.0.0.1:8000`。"
           }
         }
       },
