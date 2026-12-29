@@ -35,6 +35,7 @@ import { TourPlayer } from "./view/tour/player.js";
 import { PiStateTracker } from "./view/chat/pi-state.js";
 import { InputEditService } from "./view/input-edit.js";
 import { readChatShortcutConfig } from "./bridge/shortcut-config.js";
+import { readEmptyPageTips } from "./view/empty-tips.js";
 
 const log = createVSLogger("main")
 
@@ -231,6 +232,8 @@ export function activate(context: vscode.ExtensionContext) {
         piState.repost();
         // 聊天区单键快捷键配置
         chat.post("chatShortcuts", readChatShortcutConfig((key) => vsSettings.get(key)));
+        // 空会话页轮换提示（来自设置描述，排除快捷键）
+        chat.post("emptyPageTips", { tips: readEmptyPageTips(context.extensionUri.fsPath) });
         const snap = chatState.snapshot();
         chat.post("snapshot", snap);
         // 顺序: pi 状态(已启动) → host 已有的会话预览状态 → settings 默认值(仅空/新会话)
@@ -253,7 +256,10 @@ export function activate(context: vscode.ExtensionContext) {
         chatState,
         sessions,
         openInputEdit: (text) => void inputEdit.open(text),
-        openSettings: () => settingsActions.open(),
+        openSettings: (targetKey, objectId) => {
+            settingsActions.open();
+            if (targetKey) settingsPanel.jumpTo(targetKey, objectId);
+        },
         openSkills: () => {
             panelSwitch.show("skills", true);
             void skillsActions.refresh();

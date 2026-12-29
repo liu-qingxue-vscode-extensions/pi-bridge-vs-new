@@ -48,6 +48,7 @@ export function buildRuleEditor(f: FieldView, row: HTMLElement, markDirty: MarkR
         rows.forEach((r, index) => {
             const line = document.createElement("div");
             line.className = "s-rule-row";
+            line.dataset.ruleKey = r.key;
 
             const sel = document.createElement("select");
             const blank = document.createElement("option");

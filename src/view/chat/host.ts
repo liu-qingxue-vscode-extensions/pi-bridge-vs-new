@@ -55,8 +55,8 @@ export interface ChatHostDeps {
     sessions: SessionController;
     /** 把输入框内容打开到可编辑虚拟文件 */
     openInputEdit: (text: string) => void;
-    /** 侧栏 ⚙ → 打开/切到设置面板(走互斥协调器) */
-    openSettings: () => void;
+    /** 侧栏 ⚙ → 打开/切到设置面板(走互斥协调器)；可带目标配置项/规则对象 */
+    openSettings: (targetKey?: string, objectId?: string) => void;
     /** 侧栏技能按钮 → 打开/切到技能面板并重新扫描 */
     openSkills: () => void;
     /** 侧栏剧本按钮 → 打开/切到剧本面板并刷新列表 */
@@ -184,6 +184,12 @@ export class ChatHost {
                 return this.lifecycle.changeCwd();
             case "openSettings":
                 this.deps.openSettings();
+                return;
+            case "openSettingsAt":
+                this.deps.openSettings(
+                    typeof msg.key === "string" ? msg.key : undefined,
+                    typeof msg.objectId === "string" ? msg.objectId : undefined,
+                );
                 return;
             case "openSkills":
                 this.deps.openSkills();

@@ -14,6 +14,7 @@ import { updatePiState, updateSessionUsage, refreshStatusBar } from "../topbar.j
 import { refreshUsageRatios } from "../usage-bubble.js";
 import { setNoticePanelHeights } from "../noticeboard.js";
 import { setChatShortcutConfig } from "../shortcuts.js";
+import { setEmptyPageTips } from "../empty-page.js";
 import { setHighlightTheme } from "../markdown.js";
 import { setInPiGateEnabled, openInPiLockModal } from "../inpi-lock.js";
 import { trackStyleVarsForReplay } from "./replay.js";
@@ -105,6 +106,9 @@ export function handleConfigHost(msg: BackendMessage): boolean {
             return true;
         case "chatShortcuts":
             setChatShortcutConfig(msg.payload);
+            return true;
+        case "emptyPageTips":
+            setEmptyPageTips(msg.payload?.tips);
             return true;
         default:
             return false;

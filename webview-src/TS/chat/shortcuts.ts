@@ -24,9 +24,14 @@ import { DEFAULT_CHAT_SHORTCUTS, withShortcutHint } from "../../../src/bridge/sh
 let shortcutConfig: ChatShortcutConfig = { ...DEFAULT_CHAT_SHORTCUTS };
 
 /** 宿主推来/更新快捷键配置 */
+export function getChatShortcutConfig(): ChatShortcutConfig {
+    return shortcutConfig;
+}
+
 export function setChatShortcutConfig(next: ChatShortcutConfig): void {
     shortcutConfig = { ...next };
     applyShortcutTooltips();
+    window.dispatchEvent(new Event("pi-shortcuts-changed"));
 }
 
 /** 面板按钮悬停提示：名称 + 当前快捷键 */

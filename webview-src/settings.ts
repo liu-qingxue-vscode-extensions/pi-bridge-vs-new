@@ -42,6 +42,8 @@ const collapsedState = new Map<string, boolean>();
 /** 原始值快照(用来判断"改回了原样"就不用提交了 )*/
 let original = new Map<string, unknown>();
 let bodyBuilt = false;
+/** 待定位的设置项（从空会话页快捷键表点进来时用） */
+let pendingTarget: { key: string; objectId?: string } | null = null;
 /** settings.json 解析失败时整个面板只读锁定（修好文件后点「重新读取」解锁） */
 let locked = false;
 
@@ -444,6 +446,43 @@ export function renderSettings(p: {
     }
     settingsBody.scrollTop = prevScroll;
     bodyBuilt = true;
+    applyPendingTarget();
+}
+
+/** 展开目标设置项所在的所有折叠分组 */
+function expandAncestors(row: HTMLElement): void {
+    let body = row.closest(".sg-body.collapsed");
+    while (body) {
+        const title = body.previousElementSibling;
+        if (title instanceof HTMLElement && title.classList.contains("sg-title")) title.click();
+        body = body.parentElement?.closest(".sg-body.collapsed") ?? null;
+    }
+}
+
+/** 定位到指定设置项（可再定位到规则表格里的某个对象行）并短暂高亮 */
+function jumpToSetting(key: string, objectId?: string): void {
+    const row = settingsBody.querySelector<HTMLElement>(`.s-item[data-key="${CSS.escape(key)}"]`);
+    if (!row) return;
+    expandAncestors(row);
+    let target: HTMLElement = row;
+    if (objectId) {
+        const ruleRow = row.querySelector<HTMLElement>(
+            `.s-rule-row[data-rule-key="${CSS.escape(objectId)}"]`,
+        );
+        if (ruleRow) target = ruleRow;
+    }
+    requestAnimationFrame(() => {
+        target.scrollIntoView({ block: "center", behavior: "smooth" });
+        target.classList.add("settings-target");
+        setTimeout(() => target.classList.remove("settings-target"), 1600);
+    });
+}
+
+function applyPendingTarget(): void {
+    if (!pendingTarget || !bodyBuilt) return;
+    const target = pendingTarget;
+    pendingTarget = null;
+    jumpToSetting(target.key, target.objectId);
 }
 
 /**
@@ -542,6 +581,17 @@ window.addEventListener("message", (e: MessageEvent) => {
     // 和chat共用了?
     if (msg?.kind === "styleVars") {
         applyStyleVars(msg.payload);
+        return;
+    }
+    if (msg?.kind === "settingsTarget") {
+        const p = msg.payload as { key?: unknown; objectId?: unknown } | undefined;
+        if (typeof p?.key === "string" && p.key) {
+            pendingTarget = {
+                key: p.key,
+                ...(typeof p.objectId === "string" && p.objectId ? { objectId: p.objectId } : {}),
+            };
+            applyPendingTarget();
+        }
         return;
     }
 });

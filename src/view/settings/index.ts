@@ -22,6 +22,9 @@ export class SettingsPanel {
     private panel: vscode.WebviewPanel | undefined;
     /** 记住上次所在的列(默认第一组 同其他面板 )*/
     private lastColumn: vscode.ViewColumn = vscode.ViewColumn.One;
+    /** 待滚动定位目标（面板尚未 ready 时先存着，settingsReady 后发） */
+    private pendingTarget: { key: string; objectId?: string } | null = null;
+    private ready = false;
 
     constructor(
         private readonly extensionUri: vscode.Uri,
@@ -56,16 +59,23 @@ export class SettingsPanel {
             let initSent = false;
             panel.webview.onDidReceiveMessage((msg: { kind?: string }) => {
                 if (typeof msg?.kind !== "string") return;
+                this.ready = true;
                 if (!initSent) {
                     initSent = true;
                     this.post("panelShortcut", { key: panelShortcutKey("settings") });
                     this.post("focusPanel", undefined);
                 }
                 this.onMessage(msg.kind, msg);
+                if (msg.kind === "settingsReady" && this.pendingTarget) {
+                    const target = this.pendingTarget;
+                    this.pendingTarget = null;
+                    this.post("settingsTarget", target);
+                }
             });
 
             panel.onDidDispose(() => {
                 this.panel = undefined;
+                this.ready = false;
             });
         }
         this.panel.reveal(this.panel.viewColumn ?? this.lastColumn);
@@ -73,6 +83,13 @@ export class SettingsPanel {
         // 面板显示后把焦点交给 webview，并同步当前单键快捷键
         this.post("focusPanel", undefined);
         this.post("panelShortcut", { key: panelShortcutKey("settings") });
+    }
+
+    /** 请求设置页滚动定位到某个配置项（可带规则对象 id） */
+    jumpTo(key: string, objectId?: string): void {
+        const target = objectId ? { key, objectId } : { key };
+        if (this.panel && this.ready) this.post("settingsTarget", target);
+        else this.pendingTarget = target;
     }
 
     /** 已打开 → 推数据(没打开就静默丢弃 下次打开会主动要 )*/

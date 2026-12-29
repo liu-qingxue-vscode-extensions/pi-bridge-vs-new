@@ -95,6 +95,9 @@ export type PiSettingMessage =
     } | {
         /** 只改了 VS Code 设置时的轻量回执（不整页重载） */
         kind: "settingsSaved"; payload: { keys: string[] };
+    } | {
+        /** 滚动定位到某个设置项（可带规则对象行 id） */
+        kind: "settingsTarget"; payload: { key: string; objectId?: string };
     }//共用了chat的 [styleVars]!
 /**------------技能面板----------- */
 export type SkillMessage = {

@@ -115,3 +115,10 @@ export const progressBoardEmpty = needEl("progress-board-empty");
 export const progressCloseOnJump = needEl("progress-close-on-jump");
 export const progressCloseCheck = needEl("progress-close-check") as HTMLInputElement;
 export const progressRoundCount = needEl("progress-round-count");
+// ── 空会话页 ──
+export const emptyPage = needEl("empty-page");
+export const emptyShortcutList = needEl("empty-shortcut-list");
+export const emptyShortcutMore = needEl("empty-shortcut-more") as HTMLButtonElement;
+export const emptyTipCard = needEl("empty-tip-card");
+export const emptyTipTitle = needEl("empty-tip-title");
+export const emptyTipText = needEl("empty-tip-text");

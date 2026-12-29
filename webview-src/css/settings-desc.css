@@ -23,3 +23,10 @@
   opacity: 0.68;
   line-height: 1.35;
 }
+
+/* 定位跳转目标高亮 */
+.s-item.settings-target,
+.s-rule-row.settings-target {
+  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, .12));
+  box-shadow: inset 3px 0 0 var(--vscode-focusBorder, #007acc);
+}

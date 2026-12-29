@@ -82,6 +82,8 @@ export type FrontendMessage =
     //   (rpc-types.d.ts 里 grep "settings" 零命中 )
     //   → 只能我们自己读写文件  但要小心并发(见 pi/settings.ts 顶部注释 )
     | { kind: "openSettings" } // 打开(或切到)设置面板(侧栏 ⚙ / 命令入口 )
+    //  打开设置面板并滚动定位到某个配置项（可带规则对象行）
+    | { kind: "openSettingsAt"; key: string; objectId?: string }
     /**  B35:面板里的「重新读取」- 重读磁盘并重推(不带“把面板叫到前面”的语义 )*/
     | { kind: "reloadSettings" }
     //  扩展交互回复桥(B25):前端把用户的选择回给 pi

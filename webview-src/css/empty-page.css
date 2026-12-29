@@ -1,0 +1,114 @@
+/* ===== 空会话页（新建会话 / pi 未启动）===== */
+#empty-page {
+  position: absolute;
+  top: calc(var(--pi-topbar-height) + var(--pi-app-toolbar-height, 28px));
+  left: 0;
+  right: var(--pi-scrollbar-w, 12px);
+  bottom: 0;
+  z-index: 1;
+  overflow-y: auto;
+  padding: 20px 16px calc(var(--pi-input-reserve, 120px) + 16px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#empty-page[hidden] { display: none !important; }
+.empty-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+  max-width: 520px;
+  margin: auto;
+  text-align: center;
+}
+/* 不要卡片/气泡感：无边框、无底色，直接展示在背景上 */
+.empty-card {
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+.empty-card-title {
+  margin-bottom: 5px;
+  font-size: 0.78rem;
+  letter-spacing: .06em;
+  opacity: .45;
+}
+#empty-shortcut-list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.empty-shortcut-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: auto;
+  max-width: 100%;
+  padding: 3px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vscode-foreground);
+  font: inherit;
+  font-size: var(--pi-notice-font-size, var(--pi-font-base));
+  text-align: center;
+  cursor: pointer;
+}
+.empty-shortcut-row:hover .empty-shortcut-label {
+  text-decoration: underline;
+}
+.empty-shortcut-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.empty-shortcut-key {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
+  border-radius: 4px;
+  background: transparent;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.9em;
+}
+.empty-shortcut-more {
+  padding: 3px 6px 0;
+  border: none;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+.empty-shortcut-more[hidden] { display: none; }
+.empty-shortcut-more:hover { color: var(--vscode-foreground); }
+.empty-tip-card {
+  padding: 4px 8px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: center;
+  outline: none;
+}
+.empty-tip-card[data-clickable="true"]:hover .empty-tip-text,
+.empty-tip-card[data-clickable="true"]:focus-visible .empty-tip-text {
+  color: var(--vscode-textLink-foreground, var(--vscode-foreground));
+}
+.empty-tip-title {
+  margin-bottom: 2px;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.78rem;
+  font-style: italic;
+  opacity: .75;
+}
+.empty-tip-text {
+  font-size: var(--pi-notice-font-size, var(--pi-font-base));
+  line-height: 1.5;
+  opacity: .9;
+}

@@ -198,6 +198,22 @@
     </div>
 
     <div id="messages"></div>
+    <!-- 空会话页：无消息时显示固定快捷键表 + 轮换设置提示 -->
+    <div id="empty-page" hidden>
+        <div class="empty-inner">
+            <section class="empty-card">
+                <div class="empty-card-title">快捷键</div>
+                <div id="empty-shortcut-list"></div>
+                <button type="button" id="empty-shortcut-more" class="empty-shortcut-more" hidden></button>
+            </section>
+            <section id="empty-tip-card" class="empty-tip-card" role="button" tabindex="0"
+                title="点击打开对应设置">
+                <div class="empty-card-title">设置提示</div>
+                <div id="empty-tip-title" class="empty-tip-title"></div>
+                <div id="empty-tip-text" class="empty-tip-text"></div>
+            </section>
+        </div>
+    </div>
     <!-- 自定义滚动条(整页进度条): 总是可见、点击轨道直接跳转、操作时高亮左边界 -->
     <div id="chat-scrollbar" data-active="false">
         <div id="chat-scrollbar-thumb"></div>

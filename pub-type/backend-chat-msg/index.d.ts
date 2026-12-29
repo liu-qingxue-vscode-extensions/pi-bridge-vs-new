@@ -115,6 +115,11 @@ export type ChatMessage =
         }
     }
     | { kind: "chatShortcuts"; payload: ChatShortcutConfig }
+    | {
+        kind: "emptyPageTips"; payload: {
+            tips: { id: string; title: string; text: string; target: string }[];
+        }
+    }
     | { kind: "setInputText"; payload: { text: string } }
     | { kind: "focusInput" }
     | { kind: "insertToInput"; payload: { text: string } }
