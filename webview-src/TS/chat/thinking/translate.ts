@@ -1,9 +1,9 @@
 /**
  * thinking/translate.ts - 思考过程翻译（仅前端临时替换，不缓存、不落盘）
  *
- * 两种模式：
- *   1. 手动：完整思考块右键「翻译」→ 整段一次请求 → 临时译文层替换并闪一下
- *   2. 自动：最新正在输出的思考块 → 以换行为单位、串行请求 → 逐行替换（首次结果到达才挂译文层）
+ * 两种入口共用同一套「按换行切分、最多 2 行同时在途的滑动窗口、逐行替换」：
+ *   1. 手动：完整思考块右键「翻译」→ 所有行入队 → 先发 2 行，返回一行再补一行
+ *   2. 自动：最新正在输出的思考块 → 以换行为单位增量入队，同样保持最多 2 行在途
  *
  * 原文 DOM 始终保留在隐藏层（markdown 流状态不破坏）；
  * 收起思考块 / 关闭开关 / 重新触发 / 重放快照时丢弃译文并还原原文。
@@ -13,18 +13,16 @@ import { ui } from "../state.js";
 import { post } from "../../post.js";
 import { createLogger } from "../../log.js";
 import { getMarkdownRaw } from "../markdown.js";
-import { canTranslateThinking, isTranslateInProgress, splitThinkingLines } from "./rules.js";
+import {
+    canTranslateThinking,
+    isTranslateInProgress,
+    splitThinkingLines,
+} from "./rules.js";
 
 const log = createLogger("chat/thinking/translate");
 
-interface ManualRun {
-    mode: "manual";
-    bubble: HTMLElement;
-    pendingId: number | null;
-}
-
-interface AutoRun {
-    mode: "auto";
+interface LineRun {
+    mode: "manual" | "auto";
     bubble: HTMLElement;
     /** 译文层（首次有译文结果时才创建；内部逐行显示） */
     overlay: HTMLElement | null;
@@ -35,16 +33,29 @@ interface AutoRun {
     scanned: number;
     enqueued: Set<number>;
     queue: number[];
-    pendingId: number | null;
-    pendingLineIndex: number | null;
+    /** 在途请求：请求 id → 行下标（允许乱序返回，各自落位） */
+    inFlight: Map<number, number>;
 }
 
-type Run = ManualRun | AutoRun;
+/** 同时最多在途的行请求数：先发 2 行，回来一行再补一行 */
+const MAX_LINES_IN_FLIGHT = 2;
 
-const runs = new WeakMap<HTMLElement, Run>();
-const pending = new Map<number, { run: Run }>();
+const runs = new WeakMap<HTMLElement, LineRun>();
+const pending = new Map<number, { run: LineRun; lineIndex: number }>();
 let nextId = 1;
 let failedAuto = new WeakSet<HTMLElement>();
+const busyBubbles = new Set<HTMLElement>();
+let translationBusy = false;
+
+/** 上报思考翻译忙闲（宿主据此自动放行等待中的工具结果） */
+function setBubbleBusy(bubble: HTMLElement, busy: boolean): void {
+    if (busy) busyBubbles.add(bubble);
+    else busyBubbles.delete(bubble);
+    const next = busyBubbles.size > 0;
+    if (next === translationBusy) return;
+    translationBusy = next;
+    post({ kind: "thinkingTranslationState", busy: next });
+}
 
 function bodyOf(bubble: HTMLElement): HTMLElement | null {
     return bubble.querySelector<HTMLElement>(".think-body");
@@ -63,7 +74,7 @@ function flash(el: HTMLElement): void {
     window.setTimeout(() => el.classList.remove("think-translate-flash"), 520);
 }
 
-/** 原始文本：取 .think-body 下原始 Markdown 块，排除临时译文层 */
+/** 原始文本兜底：取 .think-body 下原始 Markdown 块，排除临时译文层 */
 function originalThinkingText(body: HTMLElement): string {
     const parts: string[] = [];
     for (const el of body.querySelectorAll<HTMLElement>(":scope > .md-block:not(.think-translated)")) {
@@ -76,8 +87,12 @@ function originalThinkingText(body: HTMLElement): string {
 /** 丢弃某个思考块的翻译，还原显示原文 */
 export function discardThinkingTranslation(bubble: HTMLElement): void {
     const run = runs.get(bubble);
-    if (run && run.pendingId !== null) pending.delete(run.pendingId);
-    if (run) runs.delete(bubble);
+    if (run) {
+        for (const id of run.inFlight.keys()) pending.delete(id);
+        run.inFlight.clear();
+        runs.delete(bubble);
+    }
+    setBubbleBusy(bubble, false);
     setTranslating(bubble, false);
     const body = bodyOf(bubble);
     if (!body) return;
@@ -128,43 +143,14 @@ function discardOtherAutoTranslations(keep: HTMLElement): void {
     }
 }
 
-/* ───────────────────────── 手动模式 ───────────────────────── */
+/* ───────────────────────── 共用：逐行译文层与串行队列 ───────────────────────── */
 
-function isRunInProgress(run: Run): boolean {
-    return isTranslateInProgress({
-        pending: run.pendingId !== null,
-        queued: run.mode === "auto" && run.queue.length > 0,
-    });
-}
-
-/** 右键「翻译」触发（只允许已完整且展开的思考块）：整段发送；已有翻译进行中则幂等忽略 */
-export function translateThinkingBubble(bubble: HTMLElement): void {
-    const done = bubble.dataset.thinkDone === "true";
-    if (!canTranslateThinking(ui.translateEnabled, bubble.dataset.open === "true", done)) return;
-    const existing = runs.get(bubble);
-    if (existing && isRunInProgress(existing)) return; // 幂等：丢弃这次重复操作，不打断进行中的翻译
-    discardThinkingTranslation(bubble);
-    const body = bodyOf(bubble);
-    if (!body) return;
-    const text = originalThinkingText(body);
-    if (!text) return;
-    const run: ManualRun = { mode: "manual", bubble, pendingId: null };
-    runs.set(bubble, run);
-    setTranslating(bubble, true);
-    const id = nextId++;
-    run.pendingId = id;
-    pending.set(id, { run });
-    post({ kind: "translateText", id, text });
-}
-
-/* ───────────────────────── 自动模式（换行颗粒度、串行） ───────────────────────── */
-
-function syncAutoOverlayLines(run: AutoRun): void {
+function syncOverlayLines(run: LineRun): void {
     if (!run.overlay) return;
     const lines = run.sourceLines;
     while (run.overlayLines.length < lines.length) {
         const el = document.createElement("div");
-        el.className = "think-auto-line";
+        el.className = "think-line";
         run.overlay.appendChild(el);
         run.overlayLines.push(el);
     }
@@ -178,20 +164,20 @@ function syncAutoOverlayLines(run: AutoRun): void {
     }
 }
 
-function ensureAutoOverlay(run: AutoRun): void {
+function ensureOverlay(run: LineRun): void {
     if (run.overlay) return;
     const body = bodyOf(run.bubble);
     if (!body) return;
     const overlay = document.createElement("div");
-    overlay.className = "md-block think-translated think-auto-translated";
+    overlay.className = "md-block think-translated think-lines-translated";
     body.appendChild(overlay);
     body.dataset.translated = "true";
     run.overlay = overlay;
     run.overlayLines = [];
-    syncAutoOverlayLines(run);
+    syncOverlayLines(run);
 }
 
-function enqueueCompleteLines(run: AutoRun, completeCount: number): void {
+function enqueueCompleteLines(run: LineRun, completeCount: number): void {
     for (let i = run.scanned; i < completeCount; i++) {
         if (run.enqueued.has(i)) continue;
         run.enqueued.add(i);
@@ -200,28 +186,80 @@ function enqueueCompleteLines(run: AutoRun, completeCount: number): void {
     run.scanned = Math.max(run.scanned, completeCount);
 }
 
-function pumpAuto(run: AutoRun): void {
+function createRun(mode: LineRun["mode"], bubble: HTMLElement): LineRun {
+    return {
+        mode,
+        bubble,
+        overlay: null,
+        overlayLines: [],
+        sourceLines: [],
+        translated: new Map(),
+        scanned: 0,
+        enqueued: new Set(),
+        queue: [],
+        inFlight: new Map(),
+    };
+}
+
+function isRunInProgress(run: LineRun): boolean {
+    return isTranslateInProgress({
+        pending: run.inFlight.size > 0,
+        queued: run.queue.length > 0,
+    });
+}
+
+function pumpRun(run: LineRun): void {
     if (runs.get(run.bubble) !== run) return;
-    if (run.pendingId !== null) return;
-    if (!ui.translateEnabled || !ui.translateAutoLatestThinking) return;
+    if (!ui.translateEnabled) {
+        discardThinkingTranslation(run.bubble);
+        return;
+    }
+    if (run.mode === "auto" && !ui.translateAutoLatestThinking) return;
     if (!run.bubble.isConnected || run.bubble.dataset.open !== "true") {
         discardThinkingTranslation(run.bubble);
         return;
     }
-    while (run.queue.length > 0) {
+    // 滑动窗口：保持最多 2 行在途；每返回一行再补发下一行
+    while (run.inFlight.size < MAX_LINES_IN_FLIGHT && run.queue.length > 0) {
         const lineIndex = run.queue.shift()!;
         const text = (run.sourceLines[lineIndex] ?? "").trim();
         if (!text) continue;
         const id = nextId++;
-        run.pendingId = id;
-        run.pendingLineIndex = lineIndex;
-        pending.set(id, { run });
+        run.inFlight.set(id, lineIndex);
+        pending.set(id, { run, lineIndex });
+        setBubbleBusy(run.bubble, true);
         setTranslating(run.bubble, true);
         post({ kind: "translateText", id, text });
-        return;
     }
-    setTranslating(run.bubble, false);
+    if (run.inFlight.size === 0 && run.queue.length === 0) {
+        setBubbleBusy(run.bubble, false);
+        setTranslating(run.bubble, false);
+    }
 }
+
+/* ───────────────────────── 手动模式（已完整思考块，按行多个调用） ───────────────────────── */
+
+/** 右键「翻译」触发（只允许已完整且展开的思考块）；翻译进行中时幂等忽略重复触发 */
+export function translateThinkingBubble(bubble: HTMLElement): void {
+    const done = bubble.dataset.thinkDone === "true";
+    if (!canTranslateThinking(ui.translateEnabled, bubble.dataset.open === "true", done)) return;
+    const existing = runs.get(bubble);
+    if (existing && isRunInProgress(existing)) return; // 幂等：忽略这次重复操作
+    discardThinkingTranslation(bubble);
+    const body = bodyOf(bubble);
+    if (!body) return;
+    const raw = getMarkdownRaw(body) || originalThinkingText(body);
+    const { lines } = splitThinkingLines(raw, true);
+    if (lines.length === 0) return;
+    const run = createRun("manual", bubble);
+    run.sourceLines = lines;
+    enqueueCompleteLines(run, lines.length);
+    if (run.queue.length === 0) return;
+    runs.set(bubble, run);
+    pumpRun(run);
+}
+
+/* ───────────────────────── 自动模式（最新思考块，按行增量入队） ───────────────────────── */
 
 function syncAutoThinking(bubble: HTMLElement, raw: string, done: boolean): void {
     if (!ui.translateEnabled || !ui.translateAutoLatestThinking) return;
@@ -236,27 +274,15 @@ function syncAutoThinking(bubble: HTMLElement, raw: string, done: boolean): void
     if (!run) {
         // 自动只处理仍在输出的思考块；已结束的历史块走右键手动翻译
         if (bubble.dataset.thinkDone === "true") return;
-        run = {
-            mode: "auto",
-            bubble,
-            overlay: null,
-            overlayLines: [],
-            sourceLines: [],
-            translated: new Map(),
-            scanned: 0,
-            enqueued: new Set(),
-            queue: [],
-            pendingId: null,
-            pendingLineIndex: null,
-        };
+        run = createRun("auto", bubble);
         runs.set(bubble, run);
         discardOtherAutoTranslations(bubble);
     }
     const { lines, completeCount } = splitThinkingLines(raw, done);
     run.sourceLines = lines;
-    syncAutoOverlayLines(run);
+    syncOverlayLines(run);
     enqueueCompleteLines(run, completeCount);
-    pumpAuto(run);
+    pumpRun(run);
 }
 
 /** 思考流式增量到达：更新自动翻译队列 */
@@ -283,7 +309,7 @@ export function finishAutoThinking(bubble: HTMLElement): void {
 
 /* ───────────────────────── 结果分发 ───────────────────────── */
 
-/** 宿主返回的翻译结果 */
+/** 宿主返回的翻译结果（逐行落位） */
 export function handleTranslateResult(payload: {
     id: number;
     ok: boolean;
@@ -295,8 +321,8 @@ export function handleTranslateResult(payload: {
     if (!rec) return;
     pending.delete(payload.id);
     const run = rec.run;
-    if (runs.get(run.bubble) !== run || run.pendingId !== payload.id) return;
-    run.pendingId = null;
+    if (runs.get(run.bubble) !== run || !run.inFlight.has(payload.id)) return;
+    run.inFlight.delete(payload.id);
     const bubble = run.bubble;
     if (!bubble.isConnected || bubble.dataset.open !== "true") {
         discardThinkingTranslation(bubble);
@@ -308,31 +334,11 @@ export function handleTranslateResult(payload: {
         discardThinkingTranslation(bubble);
         return;
     }
-    if (run.mode === "manual") {
-        setTranslating(bubble, false);
-        const body = bodyOf(bubble);
-        if (!body) {
-            discardThinkingTranslation(bubble);
-            return;
-        }
-        const translated = document.createElement("div");
-        translated.className = "md-block think-translated";
-        translated.textContent = payload.text;
-        body.appendChild(translated);
-        body.dataset.translated = "true";
-        flash(translated);
-        return;
-    }
-    const lineIndex = run.pendingLineIndex;
-    run.pendingLineIndex = null;
-    if (lineIndex === null) {
-        discardThinkingTranslation(bubble);
-        return;
-    }
+    const lineIndex = rec.lineIndex;
     run.translated.set(lineIndex, payload.text);
-    if (!run.overlay) ensureAutoOverlay(run);
-    else syncAutoOverlayLines(run);
+    if (!run.overlay) ensureOverlay(run);
+    else syncOverlayLines(run);
     const lineEl = run.overlayLines[lineIndex];
     if (lineEl) flash(lineEl);
-    pumpAuto(run);
+    pumpRun(run);
 }

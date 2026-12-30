@@ -48,6 +48,7 @@ export interface SettingTypeMap {
   "pi-bridge.translate.enabled": boolean;
   "pi-bridge.translate.endpoint": string;
   "pi-bridge.translate.autoLatestThinking": boolean;
+  "pi-bridge.translate.waitBeforeTool": boolean;
   "pi-bridge.font.rules": string[];
   "pi-bridge.style.widthRules": string[];
   "pi-bridge.style.heightRules": string[];
@@ -107,6 +108,7 @@ export interface SettingDefaultMap {
   "pi-bridge.translate.enabled": false;
   "pi-bridge.translate.endpoint": "";
   "pi-bridge.translate.autoLatestThinking": false;
+  "pi-bridge.translate.waitBeforeTool": false;
   "pi-bridge.font.rules": [];
   "pi-bridge.style.widthRules": [];
   "pi-bridge.style.heightRules": [];

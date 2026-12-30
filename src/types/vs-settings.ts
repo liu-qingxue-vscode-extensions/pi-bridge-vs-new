@@ -51,6 +51,7 @@ export const settingDefaults: SettingTypeMap = {
   "pi-bridge.translate.enabled": false,
   "pi-bridge.translate.endpoint": "",
   "pi-bridge.translate.autoLatestThinking": false,
+  "pi-bridge.translate.waitBeforeTool": false,
   "pi-bridge.font.rules": [],
   "pi-bridge.style.widthRules": [],
   "pi-bridge.style.heightRules": [],

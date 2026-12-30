@@ -236,10 +236,10 @@ html { font-size: var(--pi-font-base); }
 .bubble.thinking .think-body > .think-translated {
   white-space: pre-wrap;
 }
-.bubble.thinking .think-body > .think-auto-translated {
+.bubble.thinking .think-body > .think-lines-translated {
   white-space: normal;
 }
-.bubble.thinking .think-auto-line {
+.bubble.thinking .think-line {
   white-space: pre-wrap;
   min-height: 1.2em;
   border-radius: 4px;

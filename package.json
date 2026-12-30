@@ -608,6 +608,11 @@
             "type": "boolean",
             "default": false,
             "markdownDescription": "自动翻译最新思考：开启后按换行为单位自动翻译最新思考块（只做前端临时替换，不缓存、不落盘）。"
+          },
+          "pi-bridge.translate.waitBeforeTool": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "等思考翻译：工具已执行完、结果准备送回模型前，如果思考翻译仍在进行则弹出确认交互等待；翻译完成后自动放行，也可点确定继续、点取消停止本轮流程。"
           }
         }
       },

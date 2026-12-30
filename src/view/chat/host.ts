@@ -79,8 +79,6 @@ export class ChatHost {
     private readonly models: ModelControls;
     private readonly lifecycle: ChatLifecycle;
     private readonly afterTurnAbort: AfterTurnAbort;
-    /** 思考翻译请求串行队列（一次只打一个请求） */
-    private translateQueue: Promise<void> = Promise.resolve();
 
     constructor(private readonly deps: ChatHostDeps) {
         this.queue = new ChatQueue({ pi: deps.pi, post: deps.post });
@@ -206,6 +204,9 @@ export class ChatHost {
                 return;
             case "translateText":
                 this.translateText(msg.id, msg.text);
+                return;
+            case "thinkingTranslationState":
+                if (typeof msg.busy === "boolean") this.deps.interaction.setThinkingTranslationBusy(msg.busy);
                 return;
             case "adjustMainFont": {
                 const curRaw = readVscodeSetting("pi-bridge.font.rules", []);
@@ -355,11 +356,11 @@ export class ChatHost {
         }
     }
 
-    /** 思考过程翻译：串行排队；每次请求现读开关/接口地址，不做任何缓存或落盘 */
+    /** 思考过程翻译：允许并发在途（前端用 2 行滑动窗口控制）；每次现读开关/接口地址，无缓存不落盘 */
     private translateText(id: number, text: string): void {
-        this.translateQueue = this.translateQueue
-            .then(() => this.performTranslateText(id, text))
-            .catch((err) => log.error(`翻译队列异常: ${errText(err)}`));
+        void this.performTranslateText(id, text).catch((err) => {
+            log.error(`翻译请求异常: ${errText(err)}`);
+        });
     }
 
     private async performTranslateText(id: number, text: string): Promise<void> {

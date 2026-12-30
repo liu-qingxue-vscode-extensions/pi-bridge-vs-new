@@ -14,6 +14,11 @@ import { type AgentToolResult, type ExtensionAPI, type ExtensionToolContext } fr
 import { Type } from "typebox";
 import { registerTourTools } from "./tour-tools.js";
 import {
+    WAIT_TRANSLATE_GATE_TITLE,
+    buildWaitTranslateGateMessage,
+    gatedToolCallIds,
+} from "../bridge/translate-gate.js";
+import {
     IN_PI_PROPOSE_META,
     IN_PI_PAUSE_META,
     PAUSE_TOOL_NAME,
@@ -47,6 +52,38 @@ interface PauseArgs {
 export default function (pi: ExtensionAPI): void {
     /** 提案 id 序号（同一毫秒多个提案也不能撞 id） */
     let proposalSeq = 0;
+
+    /** 思考结束→工具结果回模型前的等待闸门（同一轮多工具结果共享一次确认） */
+    interface WaitTranslateGate {
+        ids: Set<string>;
+        decision: Promise<boolean> | null;
+    }
+    let waitGate: WaitTranslateGate | null = null;
+    pi.on("message_end", (event) => {
+        if (event.message.role !== "assistant") {
+            waitGate = null;
+            return;
+        }
+        const ids = gatedToolCallIds(event.message.content);
+        waitGate = ids.length > 0 ? { ids: new Set(ids), decision: null } : null;
+    });
+    pi.on("agent_end", () => {
+        waitGate = null;
+    });
+    // 工具已经执行完毕后、结果送回模型之前卡住等待
+    pi.on("tool_result", async (event, ctx) => {
+        const gate = waitGate;
+        if (!gate || !gate.ids.has(event.toolCallId)) return;
+        if (!ctx.hasUI) return;
+        if (!gate.decision) {
+            gate.decision = ctx.ui.confirm(
+                WAIT_TRANSLATE_GATE_TITLE,
+                buildWaitTranslateGateMessage(event.toolName),
+            );
+        }
+        const proceed = await gate.decision;
+        if (!proceed) ctx.abort(); // “否”：工具已执行完不回溯，直接停掉本轮流程
+    });
 
     pi.registerTool({
         ...IN_PI_PROPOSE_META,

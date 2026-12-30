@@ -19,6 +19,12 @@ import type { PiClient } from "../../pi/client.js";
 import type { PiAllEvent } from "../../types/pi-type.js";
 import type { UiReq } from "../../../pub-type/backend-interaction-msg.js";
 import { parseToolPicker } from "../../bridge/tool-picker.js";
+import {
+    WAIT_TRANSLATE_GATE_CONFIG,
+    isWaitTranslateGateTitle,
+    shouldHoldToolResultForTranslation,
+} from "../../bridge/translate-gate.js";
+import { vsSettings } from "../../vs-settings.js";
 import { createVSLogger } from "../../logger.js";
 
 const log = createVSLogger("interaction-host");
@@ -38,6 +44,10 @@ export class InteractionHost {
     private interruptAfterHandler: (() => void | Promise<void>) | null = null;
     /** 待答队列变化 → 宿主同步顶栏「请求交互中」 */
     private pendingObserver: ((pending: UiReq | null) => void) | null = null;
+    /** 前端思考翻译是否正在进行 */
+    private thinkingTranslationBusy = false;
+    /** 当前展示中的「等待思考翻译」确认请求 id */
+    private readonly waitTranslateGateIds = new Set<string>();
 
     constructor(
         extensionUri: vscode.Uri,
@@ -69,6 +79,22 @@ export class InteractionHost {
         this.pendingObserver = observer;
     }
 
+    /** 前端通知思考翻译忙闲：翻译完成时自动放行仍在等待的工具结果确认 */
+    setThinkingTranslationBusy(busy: boolean): void {
+        this.thinkingTranslationBusy = busy;
+        if (!busy) this.resolveWaitTranslateGate();
+    }
+
+    /** 翻译已完成/无需等待 → 自动确认所有等待中的闸门请求 */
+    private resolveWaitTranslateGate(): void {
+        if (this.waitTranslateGateIds.size === 0) return;
+        const pending = new Set(this.panel.pendingIds());
+        for (const id of [...this.waitTranslateGateIds]) {
+            this.waitTranslateGateIds.delete(id);
+            if (pending.has(id)) this.reply(id, { confirmed: true }, "panel");
+        }
+    }
+
     /** 点聊天中断时取消所有未答交互请求（不等扩展继续阻塞） */
     interrupt(): void {
         const ids = this.panel.pendingIds();
@@ -81,6 +107,21 @@ export class InteractionHost {
      */
     handleEvent(event: PiAllEvent): boolean {
         if (event.type !== "extension_ui_request") return false;
+
+        // 等思考翻译闸门：开关关闭或翻译已完成/无翻译 → 直接放行，不弹面板
+        if (event.method === "confirm" && isWaitTranslateGateTitle(event.title)) {
+            const enabled = vsSettings.get(WAIT_TRANSLATE_GATE_CONFIG) === true;
+            if (!shouldHoldToolResultForTranslation(enabled, this.thinkingTranslationBusy)) {
+                this.pi.reply({ type: "extension_ui_response", id: event.id, confirmed: true });
+                log.info(
+                    enabled
+                        ? "思考翻译已完成或未在运行，自动放行工具结果"
+                        : "等思考翻译开关关闭，自动放行工具结果",
+                );
+                return false;
+            }
+            this.waitTranslateGateIds.add(event.id);
+        }
 
         switch (event.method) {
             case "select":
@@ -182,6 +223,7 @@ export class InteractionHost {
      *   pi 对 extension_ui_response 不发回执 → 直接写 stdin(pi.reply), 不走 send
      */
     private reply(id: string, res: UiRes, from: "panel" | "sidebar"): void {
+        this.waitTranslateGateIds.delete(id);
         // 本地任务(命令参数收集)的答复不归 pi
         if (this.localReplyHandler?.(id, res)) return;
         if (res.cancelled) {

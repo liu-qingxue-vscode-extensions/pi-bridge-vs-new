@@ -452,6 +452,7 @@ test("postSettings: VS Code 顶层分组 + 嵌套分类 + 枚举/列表/JSON/布
                 "pi-bridge.translate.enabled",
                 "pi-bridge.translate.endpoint",
                 "pi-bridge.translate.autoLatestThinking",
+                "pi-bridge.translate.waitBeforeTool",
             ],
         ],
     );
@@ -569,6 +570,7 @@ test("package.json: 翻译是独立的 VS Code 分类，设置面板仍嵌套在
         "pi-bridge.translate.enabled",
         "pi-bridge.translate.endpoint",
         "pi-bridge.translate.autoLatestThinking",
+        "pi-bridge.translate.waitBeforeTool",
     ]);
     const other = groups.find((g) => g.title === "其他");
     assert.ok(other);

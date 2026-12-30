@@ -115,6 +115,8 @@ export type FrontendMessage =
     | { kind: "editInput"; text: string }
     //  思考过程翻译：前端按块请求，宿主代理调用翻译接口（无缓存）
     | { kind: "translateText"; id: number; text: string }
+    //  思考翻译是否正在进行中（宿主用来决定等翻译交互是否继续等待/自动放行）
+    | { kind: "thinkingTranslationState"; busy: boolean }
     //  B27:拉命令列表(斜杠补全用  问 pi 的 get_commands )
     | { kind: "listCommands" }
     //  供应商凭据(B24):写的是 auth.json  不是 settings.json
