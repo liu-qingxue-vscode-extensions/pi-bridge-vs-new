@@ -1,6 +1,9 @@
 # 配置 / 测试 / 待办
 
 
+- 翻译配置：`pi-bridge.translate.enabled`（思考过程翻译开关）、`translate.endpoint`（翻译接口完整 URL，POST JSON `{text}` → `{text}`）、`translate.autoLatestThinking`（自动按换行翻译最新思考）、`translate.waitBeforeTool`（工具执行完、结果送回模型前，若翻译进行中则弹确认等待，翻译完成自动放行；默认 false）。
+- 思考收起：`pi-bridge.style.thinkCollapsed` 默认 false，仅控制新产生的思考气泡封口时是否收起；打开会话/快照的历史思考块一律收起。
+- 测试：357 项全通过（`scripts/test/`，含 translate-client / translate-gate / thinking-rules 等）。
 - 视觉规则配置（默认 []、代码默认层）：`pi-bridge.style.widthRules` / `heightRules` / `spacingRules` / `paddingRules` / `radiusRules` / `colorRules`；`pi-bridge.shortcuts.rules`（支持自由按钮 `cmd.<id>`）；旧零散键已不识别。
 - 轮次板配置：`pi-bridge.progressBoard.closeOnJump`（默认 true，分类「下拉板:轮次」）。
 - 用户 codium 设置里可能含旧 `pi-bridge.style.*FontSize` / 旧 `pi-bridge.font.*`（已不识别，可删）；字号统一为规则配置 `pi-bridge.font.rules`（字符串数组 `对象:增量`，默认 []，代码默认层给出当前默认值）。

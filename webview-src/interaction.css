@@ -375,12 +375,14 @@ body {
 }
 .tp-mini:hover { background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, .2)); }
 .tp-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+  align-items: start;
 }
 .tp-row {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: 10px;
   padding: 6px 10px;
