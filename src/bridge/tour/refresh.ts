@@ -3,7 +3,7 @@
  */
 import { resolveFrame } from "./trace.js";
 import { gitClean, headCommit } from "./git.js";
-import { defaultAgentDir, findTour, writeTourFile } from "./storage.js";
+import { findTour, writeTourFile } from "./storage.js";
 import type { FrameResolution, Tour, TourStep } from "./types.js";
 
 function applyResolution(step: TourStep, res: FrameResolution): TourStep {
@@ -35,9 +35,8 @@ export function refreshFrame(
     workspaceRoot: string,
     tourKey: string,
     indexOneBased: number,
-    agentDir = defaultAgentDir(),
 ): RefreshResult {
-    const tour = findTour(workspaceRoot, tourKey, agentDir);
+    const tour = findTour(workspaceRoot, tourKey);
     if (!tour) throw new Error(`找不到剧本「${tourKey}」`);
     if (!Number.isInteger(indexOneBased) || indexOneBased < 1 || indexOneBased > tour.steps.length) {
         throw new Error(`帧序号超出范围（1-${tour.steps.length}）: ${indexOneBased}`);
@@ -68,7 +67,7 @@ export function refreshFrame(
             step.broken !== undefined ||
             step.brokenReason !== undefined;
         if (changed) {
-            writeTourFile(workspaceRoot, next, agentDir);
+            writeTourFile(workspaceRoot, next);
             return { tour: next, frame: nextStep, resolution, persisted: true };
         }
         return { tour, frame: nextStep, resolution, persisted: false };
@@ -83,7 +82,7 @@ export function refreshFrame(
     };
     const changed = step.broken !== true || step.brokenReason !== reason;
     if (changed) {
-        writeTourFile(workspaceRoot, next, agentDir);
+        writeTourFile(workspaceRoot, next);
         return { tour: next, frame: nextStep, resolution: { ...resolution, ok: false, reason }, persisted: true };
     }
     return { tour, frame: nextStep, resolution: { ...resolution, ok: false, reason }, persisted: false };

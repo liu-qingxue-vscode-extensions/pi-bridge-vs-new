@@ -28,10 +28,7 @@ export class TourPlayer implements vscode.Disposable {
     private thread: vscode.CommentThread | undefined;
     private playing: Playing | undefined;
 
-    constructor(
-        private readonly root: string,
-        private readonly agentDir?: string,
-    ) {
+    constructor(private readonly root: string) {
         this.controller = vscode.comments.createCommentController("pi-bridge-tour", "剧本");
         this.controller.commentingRangeProvider = { provideCommentingRanges: () => [] };
         this.status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 90);
@@ -44,7 +41,7 @@ export class TourPlayer implements vscode.Disposable {
 
     /** 命令面板 / 状态栏入口：选择剧本播放 */
     async pickAndPlay(): Promise<void> {
-        const tours = listTours(this.root, this.agentDir);
+        const tours = listTours(this.root);
         if (tours.length === 0) {
             void vscode.window.showInformationMessage("还没有剧本（先让 AI 生成一份讲解剧本）");
             return;
@@ -62,7 +59,7 @@ export class TourPlayer implements vscode.Disposable {
 
     /** AI 播放请求（vs-tour-play 自定义条目） */
     async playFromEntry(payload: { tourId: string; step?: number }): Promise<{ ok: boolean; error?: string }> {
-        const tour = findTour(this.root, payload.tourId, this.agentDir);
+        const tour = findTour(this.root, payload.tourId);
         if (!tour) return { ok: false, error: `找不到剧本 ${payload.tourId}` };
         const index = payload.step !== undefined ? Math.max(0, Math.min(tour.steps.length - 1, payload.step - 1)) : 0;
         await this.playTour(tour, index);
@@ -71,7 +68,7 @@ export class TourPlayer implements vscode.Disposable {
 
     /** 按 id 或标题播放（命令/测试入口） */
     async playByKey(key: string, stepOneBased?: number): Promise<{ ok: boolean; error?: string }> {
-        const tour = findTour(this.root, key, this.agentDir);
+        const tour = findTour(this.root, key);
         if (!tour) return { ok: false, error: `找不到剧本「${key}」` };
         const index =
             stepOneBased !== undefined
@@ -144,7 +141,7 @@ export class TourPlayer implements vscode.Disposable {
         while (idx >= 0 && idx < p.tour.steps.length) {
             let r;
             try {
-                r = refreshFrame(this.root, tourId, idx + 1, this.agentDir);
+                r = refreshFrame(this.root, tourId, idx + 1);
             } catch (err) {
                 log.warn(`校验第 ${idx + 1} 帧失败: ${String(err)}`);
                 skipped.push({ index: idx + 1, reason: String(err) });
@@ -262,7 +259,7 @@ export class TourPlayer implements vscode.Disposable {
         if (nextIndex >= p.tour.steps.length) return;
         if (p.warnedNext.has(nextIndex)) return;
         try {
-            const r = refreshFrame(this.root, p.tour.id, nextIndex + 1, this.agentDir);
+            const r = refreshFrame(this.root, p.tour.id, nextIndex + 1);
             p.tour = r.tour;
             if (!r.resolution.ok) {
                 p.warnedNext.add(nextIndex);

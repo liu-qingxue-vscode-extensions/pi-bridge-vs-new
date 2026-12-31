@@ -22,7 +22,6 @@ import { bashCallsOfBubbles, pushCmdSummaries } from "./bridge/cmd-summary.js";
 import { wirePiEvents } from "./app/wire-pi-events.js";
 import { wireCommands } from "./app/wire-commands.js";
 import { wireWatchers } from "./app/wire-watchers.js";
-import { currentAgentDir } from "./pi/paths.js";
 import { createSettingsHost } from "./view/settings/host.js";
 import { createSettingsActions } from "./view/settings/actions.js";
 import { createSettingsPoster } from "./view/settings/post.js";
@@ -37,6 +36,7 @@ import { InputEditService } from "./view/input-edit.js";
 import { readChatShortcutConfig } from "./bridge/shortcut-config.js";
 import { readEmptyPageTips } from "./view/empty-tips.js";
 import { inPiToolInfos } from "./in-pi/tool-meta.js";
+import { DraftRepoService } from "./view/draft-repo-service.js";
 
 const log = createVSLogger("main")
 
@@ -93,7 +93,13 @@ export function activate(context: vscode.ExtensionContext) {
     const status = new ChatStatus(pi, postToChat);
 
     // ── 讲解剧本播放器（虚拟快照文件 + 评论线程 + 进度） ──
-    const tourPlayer = new TourPlayer(cwd, currentAgentDir());
+    const tourPlayer = new TourPlayer(cwd);
+
+    // ── 草稿仓库（工作区本地）：打开/创建会话时检测；不存在则询问创建 ──
+    const draftRepo = new DraftRepoService({
+        context,
+        workspaceRoot: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null,
+    });
 
     // ── 交互回复桥(编辑器区面板 + 侧栏提示) ──
     const interaction = new InteractionHost(
@@ -203,7 +209,6 @@ export function activate(context: vscode.ExtensionContext) {
     });
     const toursActions = createToursActions({
         root: cwd,
-        agentDir: currentAgentDir(),
         post: (kind, payload) => toursPanel.post(kind, payload),
         player: tourPlayer,
         hidePanel: () => toursPanel.hide(),
@@ -247,6 +252,8 @@ export function activate(context: vscode.ExtensionContext) {
         chatHost.pushQueueState();
         // webview 重建后前端 cmdCache 是空的 → 已有 bash 块的摘要重推一遍
         void pushCmdSummaries(bashCallsOfBubbles(snap.bubbles), postToChat);
+        // 打开聊天面板相当于打开当前工作区的会话：检查草稿仓库
+        void draftRepo.ensureForSessionOpen();
     };
 
     const chatHost = new ChatHost({
@@ -301,6 +308,7 @@ export function activate(context: vscode.ExtensionContext) {
     });
     sessions.setSessionDisplayedHandler((sessionPath) => {
         void proposal.onSessionDisplayed(sessionPath);
+        void draftRepo.ensureForSessionOpen();
     });
 
     // ── 第二块板子:调试板(显示 pi 的原始事件) ──

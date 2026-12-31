@@ -61,6 +61,7 @@ function setup(): {
         sendMessage(message: Record<string, unknown>, options?: Record<string, unknown>) {
             sent.push({ message, options });
         },
+        registerCommand() {},
     };
     registerInPi(pi as never);
     return { tools, entries, handlers, sent };

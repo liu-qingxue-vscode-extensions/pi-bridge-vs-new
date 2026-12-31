@@ -24,7 +24,6 @@ const tempDirs: string[] = [];
 interface RepoBox {
     base: string;
     repo: string;
-    agent: string;
     git: (args: string[], cwd?: string) => string;
     head: () => string;
     commit: (message: string) => string;
@@ -34,9 +33,7 @@ function setupRepo(): RepoBox {
     const base = mkdtempSync(join(tmpdir(), "pi-tour-test-"));
     tempDirs.push(base);
     const repo = join(base, "repo");
-    const agent = join(base, "agent");
     mkdirSync(repo, { recursive: true });
-    process.env.PI_CODING_AGENT_DIR = agent;
     const git = (args: string[], cwd = repo): string =>
         execFileSync("git", args, { cwd, encoding: "utf8" }).trimEnd();
     git(["init"]);
@@ -53,7 +50,7 @@ function setupRepo(): RepoBox {
         git(["commit", "-m", message]);
         return head();
     };
-    return { base, repo, agent, git, head, commit };
+    return { base, repo, git, head, commit };
 }
 
 test.after(() => {
@@ -75,7 +72,7 @@ test("tour: 创建只需 file/line/note，绑定 HEAD commit，不写隐藏 ref"
     assert.equal(tour.steps[1].commit, head);
     assert.ok(!("commit" in tour)); // 不再有全局 commit
     assert.ok(existsSync(join(tourDir(b.repo), `${tour.id}.json`)));
-    assert.ok(tourDir(b.repo).includes(join("pi-bridge-vs", "tours")));
+    assert.equal(tourDir(b.repo), join(b.repo, ".pi", "pi-bridge-vs", "tours"));
     assert.equal(b.git(["for-each-ref", "--format=%(refname)", "refs/pi-tours"]), "");
 
     const stored = JSON.parse(readFileSync(join(tourDir(b.repo), `${tour.id}.json`), "utf8"));

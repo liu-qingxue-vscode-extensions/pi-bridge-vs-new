@@ -3,9 +3,9 @@
 > 项目: `pi-bridge-vs-new`（把 pi 包装成 VS Code 扩展的重写版）
 > 旧仓: `/home/liuqingxue/Projects/pi-bridge-vs`（只当“要做哪些事”的参考，不照抄结构）
 > 功能清单: `docs/PORTING.md`；架构: `docs/ARCHITECTURE.md`
-> 当前提交: `68a2a04 0.0.69`（思考翻译按行滑动窗口 + 工具结果等翻译闸门）
+> 当前提交: `894a61a 0.0.71`（剧本存储迁到 pi-bridge-vs/tours 目录）
 > 前序提交: `d481fca 0.0.68`（思考翻译/收起语义/封口边界）、`726b559 0.0.67`（设置分类重组）、`0ac05fd 0.0.66`（交互层级/空会话页遮挡修复）、`72e0ab8 0.0.64`、`b1a37f8 0.0.63`
-> 工作区：0.0.70（工具选择两列 + 文档快照）待提交；357 项测试全通过；**每次改动完成后都要 `npm run pack`**（0.0.41 起）；pack 后需完全退出 codium 重开
+> 工作区：0.0.72（第一阶段草稿仓库 + 工作区本地数据目录）待提交；362 项测试全通过；**每次改动完成后都要 `npm run pack`**（0.0.41 起）；pack 后需完全退出 codium 重开
 > **压缩前先读：`docs/handoff/00-memory.md`（重点记忆快照）**
 > 用户编辑器是 **codium**；装完必须**完全退出重开**，不能只 reload
 > 另一独立审核扩展: `/home/liuqingxue/Projects/pi-audit`；外部插件: `/home/liuqingxue/Projects/pi-tool-detail`（`tool_detail_get`）

@@ -13,6 +13,8 @@ import * as path from "node:path";
 import { type AgentToolResult, type ExtensionAPI, type ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { registerTourTools } from "./tour-tools.js";
+import { registerDraftCommand } from "./draft-command.js";
+import { captureDraftSnapshot } from "../bridge/draft/repo.js";
 import {
     WAIT_TRANSLATE_GATE_TITLE,
     buildWaitTranslateGateMessage,
@@ -70,8 +72,19 @@ export default function (pi: ExtensionAPI): void {
     pi.on("agent_end", () => {
         waitGate = null;
     });
-    // 工具已经执行完毕后、结果送回模型之前卡住等待
+    // 工具已经执行完毕：先记录草稿仓库快照（有变化才提交），再做等翻译闸门
     pi.on("tool_result", async (event, ctx) => {
+        try {
+            const root = typeof ctx.cwd === "string" && ctx.cwd.trim() ? ctx.cwd : process.cwd();
+            await captureDraftSnapshot(root, {
+                toolName: event.toolName,
+                toolCallId: event.toolCallId,
+                isError: event.isError,
+            });
+        } catch (err) {
+            console.error("pi-bridge-vs: draft capture failed:", err);
+        }
+
         const gate = waitGate;
         if (!gate || !gate.ids.has(event.toolCallId)) return;
         if (!ctx.hasUI) return;
@@ -352,6 +365,6 @@ export default function (pi: ExtensionAPI): void {
         return { action: "handled" };
     });
 
+    registerDraftCommand(pi);
     registerTourTools(pi);
-
 }

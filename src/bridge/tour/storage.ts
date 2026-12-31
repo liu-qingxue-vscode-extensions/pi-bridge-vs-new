@@ -4,28 +4,12 @@
  * 一个剧本 = 一个自包含 JSON；统一放在 <pi 数据目录>/pi-bridge-vs/tours 下，不污染工作区。
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { createHash } from "node:crypto";
-import { homedir } from "node:os";
 import path from "node:path";
+import { ensureWorkspaceDataExcluded, workspaceToursDir } from "../workspace-data.js";
 import type { StepInput, Tour, TourOutline, TourStep, TourSummary } from "./types.js";
 
-/** 扩展专属数据目录（位于 pi agent 目录下） */
-export const BRIDGE_DATA_DIR = "pi-bridge-vs";
+/** 剧本目录名（位于工作区 .pi/pi-bridge-vs 下） */
 export const TOUR_DIR = "tours";
-
-/** pi 数据目录：与 audit / skills 同级，不放进项目工作区 */
-export function defaultAgentDir(): string {
-    const env = process.env.PI_CODING_AGENT_DIR;
-    if (env && env.trim()) return env.trim();
-    return path.join(homedir(), ".pi", "agent");
-}
-
-export function projectKey(workspaceRoot: string): string {
-    const abs = path.resolve(workspaceRoot);
-    const base = path.basename(abs).replace(/[^A-Za-z0-9._-]/g, "_") || "project";
-    const hash = createHash("sha1").update(abs).digest("hex").slice(0, 8);
-    return `${base}-${hash}`;
-}
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -64,18 +48,18 @@ function parseStoredStep(raw: unknown, label: string, fallbackCommit?: string): 
     return step;
 }
 
-/** 剧本根目录：<agentDir>/pi-bridge-vs/tours */
-export function tourRootDir(agentDir = defaultAgentDir()): string {
-    return path.join(agentDir, BRIDGE_DATA_DIR, TOUR_DIR);
+/** 剧本根目录：<workspace>/.pi/pi-bridge-vs/tours */
+export function tourRootDir(workspaceRoot: string): string {
+    return workspaceToursDir(workspaceRoot);
 }
 
-export function tourDir(workspaceRoot: string, agentDir = defaultAgentDir()): string {
-    return path.join(tourRootDir(agentDir), projectKey(workspaceRoot));
+export function tourDir(workspaceRoot: string): string {
+    return tourRootDir(workspaceRoot);
 }
 
-export function tourFilePath(workspaceRoot: string, id: string, agentDir = defaultAgentDir()): string {
+export function tourFilePath(workspaceRoot: string, id: string): string {
     if (!/^[a-z0-9][a-z0-9-]*$/i.test(id)) throw new Error(`非法剧目 id: ${id}`);
-    return path.join(tourDir(workspaceRoot, agentDir), `${id}.json`);
+    return path.join(tourDir(workspaceRoot), `${id}.json`);
 }
 
 function parseTour(raw: unknown, file: string): Tour | undefined {
@@ -108,8 +92,8 @@ function readTourFile(file: string): Tour | undefined {
     }
 }
 
-export function listTours(workspaceRoot: string, agentDir = defaultAgentDir()): Tour[] {
-    const dir = tourDir(workspaceRoot, agentDir);
+export function listTours(workspaceRoot: string): Tour[] {
+    const dir = tourDir(workspaceRoot);
     if (!existsSync(dir)) return [];
     const tours: Tour[] = [];
     for (const name of readdirSync(dir)) {
@@ -124,10 +108,10 @@ export function listTours(workspaceRoot: string, agentDir = defaultAgentDir()): 
     });
 }
 
-export function findTour(workspaceRoot: string, key: string, agentDir = defaultAgentDir()): Tour | undefined {
+export function findTour(workspaceRoot: string, key: string): Tour | undefined {
     const needle = key.trim();
     if (!needle) return undefined;
-    const all = listTours(workspaceRoot, agentDir);
+    const all = listTours(workspaceRoot);
     return all.find((t) => t.id === needle) ?? all.find((t) => t.title === needle);
 }
 
@@ -163,9 +147,10 @@ export function tourOutline(tour: Tour): TourOutline {
     };
 }
 
-export function writeTourFile(workspaceRoot: string, tour: Tour, agentDir = defaultAgentDir()): void {
-    mkdirSync(tourDir(workspaceRoot, agentDir), { recursive: true });
-    const file = tourFilePath(workspaceRoot, tour.id, agentDir);
+export function writeTourFile(workspaceRoot: string, tour: Tour): void {
+    ensureWorkspaceDataExcluded(workspaceRoot);
+    mkdirSync(tourDir(workspaceRoot), { recursive: true });
+    const file = tourFilePath(workspaceRoot, tour.id);
     const tmp = `${file}.tmp-${process.pid}`;
     writeFileSync(tmp, JSON.stringify(tour, null, 2) + "\n", "utf8");
     renameSync(tmp, file);
@@ -175,9 +160,8 @@ export function assertTitleAvailable(
     workspaceRoot: string,
     title: string,
     excludeId?: string,
-    agentDir = defaultAgentDir(),
 ): void {
-    const hit = listTours(workspaceRoot, agentDir).find((t) => t.title === title && t.id !== excludeId);
+    const hit = listTours(workspaceRoot).find((t) => t.title === title && t.id !== excludeId);
     if (hit) throw new Error(`已存在同名剧本「${title}」(${hit.id})，请用 vs_tour_edit 修改或换个标题`);
 }
 

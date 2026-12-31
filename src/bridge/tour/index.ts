@@ -12,10 +12,7 @@ export type {
 } from "./types.js";
 export { resolveFrame } from "./trace.js";
 export {
-    BRIDGE_DATA_DIR,
     TOUR_DIR,
-    defaultAgentDir,
-    projectKey,
     tourRootDir,
     tourDir,
     tourFilePath,

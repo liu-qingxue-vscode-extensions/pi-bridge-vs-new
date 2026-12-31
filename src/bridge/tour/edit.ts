@@ -7,7 +7,6 @@ import { gitClean, headCommit, validateStepsAgainstCommit } from "./git.js";
 import {
     assertTitleAvailable,
     cleanFailureMessage,
-    defaultAgentDir,
     findTour,
     isRecord,
     parseInputStep,
@@ -156,10 +155,10 @@ export interface EditTourInput {
     edits: unknown[];
 }
 
-export function editTour(workspaceRoot: string, raw: EditTourInput, agentDir = defaultAgentDir()): Tour {
+export function editTour(workspaceRoot: string, raw: EditTourInput): Tour {
     const key = typeof raw.tour === "string" ? raw.tour.trim() : "";
     if (!key) throw new Error("缺少 tour（剧本 id 或标题）");
-    const existing = findTour(workspaceRoot, key, agentDir);
+    const existing = findTour(workspaceRoot, key);
     if (!existing) throw new Error(`找不到剧本「${key}」`);
     if (!Array.isArray(raw.edits) || raw.edits.length === 0) throw new Error("edits 不能为空");
 
@@ -169,7 +168,7 @@ export function editTour(workspaceRoot: string, raw: EditTourInput, agentDir = d
     applyEditOps(io, ops, affected);
     if (!io.title.trim()) throw new Error("剧本标题不能为空");
     if (io.steps.length === 0) throw new Error("剧本至少需要保留一帧");
-    assertTitleAvailable(workspaceRoot, io.title, existing.id, agentDir);
+    assertTitleAvailable(workspaceRoot, io.title, existing.id);
 
     if (affected.size > 0) {
         const status = gitClean(workspaceRoot);
@@ -189,14 +188,14 @@ export function editTour(workspaceRoot: string, raw: EditTourInput, agentDir = d
         steps: io.steps,
         updatedAt: new Date().toISOString(),
     };
-    writeTourFile(workspaceRoot, next, agentDir);
+    writeTourFile(workspaceRoot, next);
     return next;
 }
 
-export function deleteTour(workspaceRoot: string, key: string, agentDir = defaultAgentDir()): TourSummary {
-    const tour = findTour(workspaceRoot, key.trim(), agentDir);
+export function deleteTour(workspaceRoot: string, key: string): TourSummary {
+    const tour = findTour(workspaceRoot, key.trim());
     if (!tour) throw new Error(`找不到剧本「${key}」`);
-    unlinkSync(tourFilePath(workspaceRoot, tour.id, agentDir));
+    unlinkSync(tourFilePath(workspaceRoot, tour.id));
     return tourSummary(tour);
 }
 

@@ -65,6 +65,17 @@
   - 宿主 `InteractionHost`：开关关闭或前端未处于翻译 busy → 自动回复 confirmed=true 放行（不弹面板/不通知）；开启了且 busy → 弹面板并记入 `waitTranslateGateIds`；前端上报 busy=false 时自动确认正在等待的闸门；手动点仍有效
 - **待提交（0.0.70）**：`pi-tool-picker` 工具勾选列表改两列网格（`.tp-list` `grid-template-columns: repeat(2, minmax(0,1fr))`）
 
+- **0.0.71**：剧本存储迁到 `~/.pi/agent/pi-bridge-vs/tours/...`（后续 0.0.72 又改为工作区本地）
+- **0.0.72（第一阶段草稿仓库）**：
+  - 工作区本地数据目录 `<workspace>/.pi/pi-bridge-vs/`：`tours/`、`drafts/repo.git/`、`meta.json`
+  - `src/bridge/workspace-data.ts`：工作区数据路径 + 主仓库 `.git/info/exclude` 自动排除 `.pi/pi-bridge-vs/`（已 ignore 不重复、非 git 跳过、不改 .gitignore）
+  - `src/bridge/draft/repo.ts`：独立 bare 草稿 git（`--git-dir` + `--work-tree=<workspace>`）；仅对 Git 仓库路径生效（非仓库路径不询问/不创建），初始化当前工作区快照（不复制主仓历史，`meta.mainHead` 记主仓 HEAD，空仓为 null）；尊重 `.gitignore`；草稿自身 exclude `/.pi/pi-bridge-vs/`；`captureDraftSnapshot` 在 tool_result 后 `add -A` + `diff --cached --quiet`，有变化才 commit（消息含 `Pi-Tool`/`Pi-Tool-Call`/`Pi-Tool-Error`）；按工作区串行队列
+  - `src/view/draft-repo-service.ts`：聊天面板 ready/打开切换会话/新建会话自动检测并询问创建；拒绝记 `globalState` `pi-bridge.draftRepo.deniedWorkspaces`；pi 斜杠命令 `/create-draft-repo` 主动创建且幂等（移除 VS Code 命令）
+  - `src/in-pi/index.ts`：`tool_result` hook 第一件事调用 capture（随后再做等翻译闸门）
+  - 剧本改为工作区本地 `.pi/pi-bridge-vs/tours`，移除 `agentDir/projectKey` 参数；现有全局 tours 已迁入对应工作区
+  - 测试 362 项全通过（新增 `scripts/test/draft-repo.test.ts`）
+- **下一阶段**：提案层消费草稿仓库（start/end 切区间、回退工作区、小提案渲染、前缀通过/后缀拒绝状态机；`proposalDescription` 可选参数与可写工具清单届时再做）
+
 ## 最近结构与关键文件
 
 - 翻译：
@@ -88,7 +99,8 @@
   - `webview-src/TS/chat/input/styles.ts`：applyTranslateSettings
   - `webview-src/css/bubbles.css`：think-translate-status 临时占位/转圈、think-lines-translated、think-line、白色 flash
   - `webview-src/interaction.css`：tool-picker 两列
-- 测试：`scripts/test/` 357 项（新增 translate-client、translate-gate、thinking-rules 等）
+- 测试：`scripts/test/` 362 项（新增 draft-repo）
+- 草稿仓库/工作区数据：见 `docs/handoff/20-draft-repo.md`
 
 ## 不可回归的细节 / 坑
 

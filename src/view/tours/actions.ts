@@ -17,7 +17,6 @@ const log = createVSLogger("view/tours");
 
 export interface ToursActionsDeps {
     root: string;
-    agentDir: string;
     post: (kind: string, payload: unknown) => void;
     player: TourPlayer;
     hidePanel: () => void;
@@ -50,7 +49,7 @@ export function createToursActions(deps: ToursActionsDeps): ToursActions {
                 subjectCache.set(commit, text);
                 return text;
             };
-            const tours = listTours(deps.root, deps.agentDir).map((tour) => {
+            const tours = listTours(deps.root).map((tour) => {
                 const outline = tourOutline(tour);
                 return {
                     ...outline,
@@ -60,7 +59,7 @@ export function createToursActions(deps: ToursActionsDeps): ToursActions {
                     })),
                 };
             });
-            deps.post("tours", { dir: tourDir(deps.root, deps.agentDir), tours });
+            deps.post("tours", { dir: tourDir(deps.root), tours });
         } catch (err) {
             log.error(`刷新剧本列表失败: ${errorText(err)}`);
             deps.post("tourToast", { text: `刷新失败: ${errorText(err)}`, err: true });
@@ -68,7 +67,7 @@ export function createToursActions(deps: ToursActionsDeps): ToursActions {
     };
 
     const play = async (id: string, step?: number): Promise<TourActionOutcome> => {
-        const tour = findTour(deps.root, id, deps.agentDir);
+        const tour = findTour(deps.root, id);
         if (!tour) {
             deps.post("tourToast", { text: `找不到剧本: ${id}`, err: true });
             return { ok: false, missing: true, error: `未找到剧本「${id}」` };
@@ -85,7 +84,7 @@ export function createToursActions(deps: ToursActionsDeps): ToursActions {
     };
 
     const remove = async (id: string): Promise<TourActionOutcome> => {
-        const tour = findTour(deps.root, id, deps.agentDir);
+        const tour = findTour(deps.root, id);
         if (!tour) {
             deps.post("tourToast", { text: `找不到剧本: ${id}`, err: true });
             return { ok: false, missing: true, error: `未找到剧本「${id}」` };
@@ -97,7 +96,7 @@ export function createToursActions(deps: ToursActionsDeps): ToursActions {
         );
         if (pick !== "删除") return { ok: false, cancelled: true };
         try {
-            deleteTour(deps.root, tour.id, deps.agentDir);
+            deleteTour(deps.root, tour.id);
             deps.player.stopIfTour(tour.id);
             deps.post("tourToast", { text: `已删除「${tour.title}」`, err: false });
             await refresh();
