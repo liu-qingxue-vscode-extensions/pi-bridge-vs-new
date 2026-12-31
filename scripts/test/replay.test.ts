@@ -215,21 +215,21 @@ test("系统消息（role=system）在历史重放里渲染为 systemBubble 并�
     assert.deepEqual(bs[2].blocks[0].toolsRemoved, ["old_tool"]);
 });
 
-test("提案工具（vs_propose）在历史重放里按普通工具块显示（含参数与结果）", () => {
+test("提案工具（vs_propose_single）在历史重放里按普通工具块显示（含参数与结果）", () => {
     const patches = messagesToPatches([
         { role: "user", content: "改一下" },
         {
             role: "assistant",
             content: [
                 { type: "text", text: "先看看" },
-                { type: "toolCall", id: "hc1", name: "vs_propose", arguments: { file: "a.ts", startLine: 1 } },
+                { type: "toolCall", id: "hc1", name: "vs_propose_single", arguments: { file: "a.ts", startLine: 1 } },
             ],
             stopReason: "toolUse",
             model: "m",
         },
         { role: "toolResult", toolCallId: "hc1", content: "提案已提交", isError: false },
     ]);
-    assert.ok(patches.some((p) => p.kind === "toolStart" && p.name === "vs_propose"));
+    assert.ok(patches.some((p) => p.kind === "toolStart" && p.name === "vs_propose_single"));
     assert.ok(patches.some((p) => p.kind === "toolEnd" && p.args?.args?.file === "a.ts"));
     assert.ok(patches.some((p) => p.kind === "toolResult" && p.callId === "hc1"));
 });

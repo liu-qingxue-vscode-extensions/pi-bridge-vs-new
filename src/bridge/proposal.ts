@@ -13,8 +13,8 @@ import { createHash } from "node:crypto";
 
 /** 宿主与 in-pi 约定的会话条目 customType（只作为事件通道，不是持久化文件） */
 export const PROPOSAL_ENTRY_CUSTOM_TYPE = "vs-proposal";
-/** 模型直接调用的提案工具名 */
-export const PROPOSE_TOOL_NAME = "vs_propose";
+/** 模型直接调用的单提案工具名（旧名 vs_propose_single） */
+export const PROPOSE_TOOL_NAME = "vs_propose_single";
 
 /** 提案类型：edit=修改现有文件；create=新建文件（newText 为完整内容） */
 export type ProposalMode = "edit" | "create";

@@ -55,7 +55,11 @@ export function splitOptions(q: UiReq): { real: string[]; freeText: string | und
 const BUILTIN_TOOLS = new Set(["read", "bash", "powershell", "edit", "write", "grep", "find", "ls"]);
 const INJECTED_TOOLS = new Set([
     "vs_propose",
+    "vs_propose_single",
     "vs_pause",
+    "vs_proposal_start",
+    "vs_proposal_wrap",
+    "vs_proposal_end",
     "vs_tour_list",
     "vs_tour_create",
     "vs_tour_edit",

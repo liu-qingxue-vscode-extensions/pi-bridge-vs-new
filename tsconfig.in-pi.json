@@ -8,5 +8,5 @@
     "types": ["node"],
     "outDir": null
   },
-  "include": ["src/in-pi/**/*.ts", "src/bridge/proposal.ts", "src/bridge/tour/**/*.ts", "src/bridge/draft/**/*.ts", "src/bridge/workspace-data.ts"]
+  "include": ["src/in-pi/**/*.ts", "src/bridge/proposal.ts", "src/bridge/tour/**/*.ts", "src/bridge/draft/**/*.ts", "src/bridge/proposal-take.ts", "src/bridge/workspace-data.ts"]
 }

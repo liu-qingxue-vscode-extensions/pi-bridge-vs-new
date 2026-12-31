@@ -3,7 +3,7 @@
  * 提案端到端脚本（真实 pi + 本地模型，可复用）
  *
  * 流程：临时工作区 a.ts → 启动 pi --mode rpc --no-session 挂 dist/in-pi/index.mjs
- *      → 让模型用 vs_pause 包装 vs_propose → 断言 entry_appended(vs-proposal) 字段正确、
+ *      → 让模型用 vs_pause 包装 vs_propose_single → 断言 entry_appended(vs-proposal) 字段正确、
  *        包装工具 terminate 精确停止（无下一轮模型请求）、文件没有被自动写入。
  *
  * 用法：
@@ -126,7 +126,7 @@ async function main() {
                     id: "prompt-1",
                     type: "prompt",
                     message:
-                        "请用 vs_pause 包装调用 vs_propose 提交一个提案：参数 tool 为 \"vs_propose\"，" +
+                        "请用 vs_pause 包装调用 vs_propose_single 提交一个提案：参数 tool 为 \"vs_propose_single\"，" +
                         "args 为 {\"file\":\"a.ts\",\"startLine\":2,\"endLine\":2," +
                         "\"newText\":\"LINE_TWO\",\"explanation\":\"测试提案\"}。" +
                         "只调用 vs_pause 一次，本轮不要调用其他工具，不要改文件。",
@@ -165,8 +165,8 @@ async function main() {
         assert(payload.explanation === "测试提案", `explanation 不对: ${payload.explanation}`);
         assert(typeof payload.baseHash === "string" && payload.baseHash.length === 64, "baseHash 缺失/长度不对");
     }
-    const innerEnd = events.find((e) => e.type === "tool_execution_end" && e.toolName === "vs_propose");
-    assert(!!innerEnd && innerEnd.isError === false, "嵌套 vs_propose 未成功执行");
+    const innerEnd = events.find((e) => e.type === "tool_execution_end" && e.toolName === "vs_propose_single");
+    assert(!!innerEnd && innerEnd.isError === false, "嵌套 vs_propose_single 未成功执行");
     const pauseEnd = events.find((e) => e.type === "tool_execution_end" && e.toolName === "vs_pause");
     assert(!!pauseEnd && pauseEnd.isError === false, "外层 vs_pause 未成功执行");
     const settledEvent = events.find((e) => e.type === "agent_settled");

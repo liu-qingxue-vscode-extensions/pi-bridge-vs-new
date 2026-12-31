@@ -50,6 +50,8 @@ export interface DraftCaptureContext {
     toolName?: string;
     toolCallId?: string;
     isError?: boolean;
+    /** 包装工具传入的提案描述；没有则为 null */
+    proposalDescription?: string | null;
 }
 
 export interface DraftCaptureResult {
@@ -162,6 +164,15 @@ export function readDraftMeta(workspaceRoot: string): DraftMeta | null {
 /** 草稿仓库是否已初始化（以 repo.git/HEAD 存在为准） */
 export function draftRepoExists(workspaceRoot: string): boolean {
     return existsSync(path.join(draftRepoDir(workspaceRoot), "HEAD"));
+}
+
+/** 读取草稿仓库当前 HEAD；不存在/失败返回 null */
+export async function readDraftHead(workspaceRoot: string): Promise<string | null> {
+    const root = path.resolve(workspaceRoot);
+    if (!draftRepoExists(root)) return null;
+    const res = await gitShadow(draftRepoDir(root), root, ["rev-parse", "HEAD"]);
+    const hash = res.code === 0 ? res.stdout.trim() : "";
+    return hash || null;
 }
 
 /** 路径是否位于 Git 工作树内；非仓库路径不参与草稿仓库 */
@@ -286,6 +297,11 @@ function buildCommitMessage(ctx: DraftCaptureContext): string {
         lines.push(`Pi-Tool-Call: ${ctx.toolCallId.trim()}`);
     }
     if (ctx.isError === true) lines.push("Pi-Tool-Error: true");
+    const description =
+        typeof ctx.proposalDescription === "string" && ctx.proposalDescription.trim()
+            ? ctx.proposalDescription.trim()
+            : null;
+    lines.push(`Pi-Proposal-Description: ${JSON.stringify(description)}`);
     return lines.join("\n");
 }
 

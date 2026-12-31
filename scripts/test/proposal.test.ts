@@ -279,7 +279,7 @@ test("会话 JSONL 恢复：取活跃路径最新未决提案；决定后清除�
 test("buildDiff 与提案工具名常量", () => {
     assert.deepEqual(buildDiff("old1\nold2", "new1\n"), { removed: ["old1", "old2"], added: ["new1"] });
     assert.deepEqual(buildDiff("", ""), { removed: [], added: [] });
-    assert.equal(PROPOSE_TOOL_NAME, "vs_propose");
+    assert.equal(PROPOSE_TOOL_NAME, "vs_propose_single");
     assert.equal(PROPOSAL_DECISION_CUSTOM_TYPE, "vs-proposal-decision");
     assert.ok(PROPOSAL_DECISION_INTERNAL_PREFIX.length > 0);
 });

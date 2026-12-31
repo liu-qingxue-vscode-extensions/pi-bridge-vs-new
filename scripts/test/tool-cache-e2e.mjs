@@ -6,7 +6,7 @@
  *   A stable       工具集从头到尾不变（基线）
  *   B add          中途纯新增一个工具（不改已有工具描述）
  *   C rewrite      中途新增工具 + 重写已有工具的描述（模拟 pi-tool-search 重写 tool_search 描述）
- *   D tool_search  真实 pi-tool-search 插件：中途调用 tool_search 解锁 vs_propose
+ *   D tool_search  真实 pi-tool-search 插件：中途调用 tool_search 解锁 vs_propose_single
  *
  * 读取每轮 assistant 的 usage：input / cacheRead / cacheWrite / totalTokens
  *
@@ -227,7 +227,7 @@ async function main() {
             [
                 "只回复两个字：你好",
                 "再回复一次：你好",
-                '请只调用 tool_search 工具一次，参数为 {"names":["vs_propose"]}，不要调用其他工具，不要输出其他内容。',
+                '请只调用 tool_search 工具一次，参数为 {"names":["vs_propose_single"]}，不要调用其他工具，不要输出其他内容。',
                 "只回复两个字：你好",
             ],
             () => ({

@@ -10,7 +10,7 @@ export function effectiveTool(bubble: HTMLElement): string {
     return bubble.dataset.renderTool || bubble.dataset.tool || "";
 }
 
-/** 改顶栏工具名（wrapper 透渲染用，如 vs_propose[vs_pause]） */
+/** 改顶栏工具名（wrapper 透渲染用，如 vs_propose_single[vs_pause]） */
 export function setToolTitle(bubble: HTMLElement, label: string): void {
     const el = bubble.querySelector<HTMLElement>(".head-label");
     if (el) el.textContent = "🔧 " + label;

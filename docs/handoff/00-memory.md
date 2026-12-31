@@ -74,14 +74,22 @@
   - `src/in-pi/index.ts`：`tool_result` hook 第一件事调用 capture（随后再做等翻译闸门）
   - 剧本改为工作区本地 `.pi/pi-bridge-vs/tours`，移除 `agentDir/projectKey` 参数；现有全局 tours 已迁入对应工作区
   - 测试 362 项全通过（新增 `scripts/test/draft-repo.test.ts`）
-- **下一阶段**：提案层消费草稿仓库（start/end 切区间、回退工作区、小提案渲染、前缀通过/后缀拒绝状态机；`proposalDescription` 可选参数与可写工具清单届时再做）
+- **0.0.73（提案监控三工具 + 单提案改名）**：
+  - 旧提案工具 `vs_propose` → `vs_propose_single`（单提案 label；旧数据 `vs-proposal` 兼容；测试/脚本/渲染示例同步）
+  - 新增 `vs_proposal_start` / `vs_proposal_wrap` / `vs_proposal_end`：
+    - start/end 写会话 custom entry `vs-proposal-take`（仅标记片段，不回退不审核）；start 前提为 Git 仓库，缺草稿仓库自动创建；非 Git 仓库直接报错
+    - 监控模式顶层只允许 `vs_proposal_wrap` / `vs_proposal_end`；普通工具必须用 wrap 包装（嵌套放行，proposalDescription 经 parentToolCallId 写提交 `Pi-Proposal-Description`）
+    - wrap 禁包 start/end/vs_pause/自身；end 可选 `pause?: boolean`（true 返回 terminate 停止本轮）
+  - 面向零上下文 AI 重写描述：单提案 vs 提案监控认知框架、何时用、参数、限制、当前 end 边界；不暴露草稿仓库/命令/内部存储；wrap 规则补 args 必须结构化对象、匹配目标原生 schema（edit 用 path+edits）
+  - 通用包装渲染器 `renderers/wrapper.ts`（vs_pause + vs_proposal_wrap 共用）；标题 `<外层>[ <内层> ]`
+  - 测试 367 项全通过；见 `docs/handoff/21-proposal-tools.md`
 
 ## 最近结构与关键文件
 
 - 翻译：
   - `src/bridge/translate.ts`：requestTranslation（POST `{text}` → `{text}`，校验 URL/http/https/超时 15s）
   - `src/bridge/translate-gate.ts`：wait gate 标题/文案/gatedToolCallIds/shouldHold
-  - `src/in-pi/index.ts`：in-pi 扩展；message_end 记录 gate，tool_result await ctx.ui.confirm；另有 vs_propose/vs_pause 注册与 tour 工具
+  - `src/in-pi/index.ts`：in-pi 扩展；message_end 记录 gate，tool_result await ctx.ui.confirm；另有 vs_propose_single / vs_pause / 提案监控工具与 tour 工具
   - `src/view/chat/host.ts`：translateText 并发代理；`thinkingTranslationState` → InteractionHost.setThinkingTranslationBusy
   - `src/view/interaction/host.ts`：wait gate 自动放行/等待集合/自动确认；`InteractionPanel` 固定答完延迟关闭
   - `webview-src/TS/chat/thinking/rules.ts`：initialThinkingOpen / finishedThinkingOpen / canTranslateThinking(enabled,open,done) / splitThinkingLines / isTranslateInProgress
@@ -99,7 +107,7 @@
   - `webview-src/TS/chat/input/styles.ts`：applyTranslateSettings
   - `webview-src/css/bubbles.css`：think-translate-status 临时占位/转圈、think-lines-translated、think-line、白色 flash
   - `webview-src/interaction.css`：tool-picker 两列
-- 测试：`scripts/test/` 362 项（新增 draft-repo）
+- 测试：`scripts/test/` 367 项（新增 draft-repo、proposal-tools）
 - 草稿仓库/工作区数据：见 `docs/handoff/20-draft-repo.md`
 
 ## 不可回归的细节 / 坑

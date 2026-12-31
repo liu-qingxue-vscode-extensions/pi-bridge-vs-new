@@ -1,8 +1,8 @@
 /**
- * vs_pause - 包装透渲染
+ * wrapper - 通用包装工具透渲染（vs_pause / vs_proposal_wrap 等共用）
  *
  * 把 args { tool, args } 里的被包装工具按它自己的渲染器渲染（args / result / details），
- * 顶栏显示为 `<被包装工具>[<外层工具>]`（如 vs_propose[vs_pause]）。
+ * 顶栏显示为 `<外层工具>[ <被包装工具> ]`（如 vs_pause[ vs_propose_single ]）。
  * 外层自己结尾追加的那句输出单独保留，排在内部结果之后。
  */
 import type { ToolRenderer, ToolRenderContext } from "../types.js";
@@ -73,8 +73,9 @@ function appendWrapperNote(bubble: HTMLElement, text: string): void {
     scrollToBottom();
 }
 
-export const vsPauseRenderer: ToolRenderer = {
-    name: "vs_pause",
+export function createWrapperRenderer(name: string): ToolRenderer {
+    return {
+    name,
     prepare(ctx, data) {
         const parsed = extractArgs(data.args);
         const details = extractDetails(data.details);
@@ -88,7 +89,7 @@ export const vsPauseRenderer: ToolRenderer = {
         states.set(ctx.bubble, state);
         if (innerTool) {
             ctx.bubble.dataset.renderTool = innerTool;
-            ctx.setTitle(`${innerTool}[${ctx.tool}]`);
+            ctx.setTitle(`${ctx.tool}[ ${innerTool} ]`);
         }
     },
     renderArgs(ctx, args) {
@@ -102,7 +103,7 @@ export const vsPauseRenderer: ToolRenderer = {
             state = { ...state, innerTool: parsed.innerTool, innerArgs: parsed.innerArgs };
             states.set(ctx.bubble, state);
             ctx.bubble.dataset.renderTool = parsed.innerTool;
-            ctx.setTitle(`${parsed.innerTool}[${ctx.tool}]`);
+            ctx.setTitle(`${ctx.tool}[ ${parsed.innerTool} ]`);
         }
         const innerTool = state.innerTool;
         if (!innerTool) return;
@@ -159,4 +160,5 @@ export const vsPauseRenderer: ToolRenderer = {
         const render = inner.renderDetails ?? getDefaultToolRenderer().renderDetails;
         if (render) render(innerContext(ctx, state, innerTool), detailsValue);
     },
-};
+    };
+}

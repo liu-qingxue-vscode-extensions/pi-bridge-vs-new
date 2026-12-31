@@ -49,7 +49,7 @@ src/
     style-config.ts      设置→CSS 变量（字号、字号增减、状态栏 itemCount/itemWidth/blacklist 等）
     html-loader.ts       读 HTML 注入 CSP/资源/主字号 base style
   main.ts                装配根（创建对象 + 调 wire-*；配置/事件/命令细节在 app/）
-  in-pi/index.ts         vs_propose（普通工具）+ vs_pause（包装暂停）+ input 拦截决策
+  in-pi/index.ts         vs_propose_single（单提案，旧名 vs_propose）+ vs_pause（包装暂停）+ input 拦截决策
 webview-src/
   chat.ts / session.ts / settings.ts / skills.ts / cmd-config.ts / interaction.ts / debug.ts
   TS/chat/

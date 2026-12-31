@@ -1,6 +1,6 @@
 /**
  * in-pi 工具测试：
- *   · vs_propose 是普通工具：appendEntry 但不 terminate（继续本轮）
+ *   · vs_propose_single 是普通工具：appendEntry 但不 terminate（继续本轮）
  *   · vs_pause 包装目标工具：成功后 terminate:true 暂停；失败不暂停
  */
 import { test } from "node:test";
@@ -67,9 +67,9 @@ function setup(): {
     return { tools, entries, handlers, sent };
 }
 
-test("vs_propose 文字描述：明确三类适用场景，且不引导默认使用", () => {
+test("vs_propose_single 文字描述：明确三类适用场景，且不引导默认使用", () => {
     const { tools } = setup();
-    const tool = tools.get("vs_propose");
+    const tool = tools.get("vs_propose_single");
     assert.ok(tool);
     const text = [
         tool.description ?? "",
@@ -83,15 +83,15 @@ test("vs_propose 文字描述：明确三类适用场景，且不引导默认使
     assert.match(text, /不要主动把所有修改都做成提案/);
 });
 
-test("vs_propose 直接注册给模型：成功生成提案条目, 但不带 terminate（不暂停）", async () => {
+test("vs_propose_single 直接注册给模型：成功生成提案条目, 但不带 terminate（不暂停）", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pi-inpi-test-"));
     fs.writeFileSync(path.join(tmp, "a.ts"), "line1\nline2\nline3\n", "utf8");
     const oldCwd = process.cwd();
     process.chdir(tmp);
     try {
         const { tools, entries } = setup();
-        const tool = tools.get("vs_propose");
-        assert.ok(tool, "应直接注册 vs_propose");
+        const tool = tools.get("vs_propose_single");
+        assert.ok(tool, "应直接注册 vs_propose_single");
 
         const res = await tool.execute(
             "call1",
@@ -118,7 +118,7 @@ test("vs_propose 直接注册给模型：成功生成提案条目, 但不带 ter
     }
 });
 
-test("vs_propose 用 oldText 定位现有文件：唯一匹配成功，重复/缺失/混用报错", async () => {
+test("vs_propose_single 用 oldText 定位现有文件：唯一匹配成功，重复/缺失/混用报错", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pi-inpi-text-"));
     fs.writeFileSync(path.join(tmp, "a.ts"), "line1\nline2\nline3\n", "utf8");
     fs.writeFileSync(path.join(tmp, "dup.ts"), "x\nx\n", "utf8");
@@ -126,7 +126,7 @@ test("vs_propose 用 oldText 定位现有文件：唯一匹配成功，重复/�
     process.chdir(tmp);
     try {
         const { tools, entries } = setup();
-        const tool = tools.get("vs_propose");
+        const tool = tools.get("vs_propose_single");
         assert.ok(tool);
 
         const okRes = await tool.execute(
@@ -182,13 +182,13 @@ test("vs_propose 用 oldText 定位现有文件：唯一匹配成功，重复/�
     }
 });
 
-test("vs_propose 自动识别不存在的文件为新建文件提案（无需 mode/startLine）", async () => {
+test("vs_propose_single 自动识别不存在的文件为新建文件提案（无需 mode/startLine）", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pi-inpi-create-"));
     const oldCwd = process.cwd();
     process.chdir(tmp);
     try {
         const { tools, entries } = setup();
-        const tool = tools.get("vs_propose");
+        const tool = tools.get("vs_propose_single");
         assert.ok(tool);
         const res = await tool.execute(
             "create1",
@@ -212,14 +212,14 @@ test("vs_propose 自动识别不存在的文件为新建文件提案（无需 mo
     }
 });
 
-test("vs_propose 新文件提示：已有文件不传 startLine 报错；路径越界报错", async () => {
+test("vs_propose_single 新文件提示：已有文件不传 startLine 报错；路径越界报错", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pi-inpi-create-err-"));
     fs.writeFileSync(path.join(tmp, "a.ts"), "a\n", "utf8");
     const oldCwd = process.cwd();
     process.chdir(tmp);
     try {
         const { tools, entries } = setup();
-        const tool = tools.get("vs_propose");
+        const tool = tools.get("vs_propose_single");
         assert.ok(tool);
         const noStart = await tool.execute(
             "edit1",
@@ -245,14 +245,14 @@ test("vs_propose 新文件提示：已有文件不传 startLine 报错；路径�
     }
 });
 
-test("vs_propose 参数错误: 返回错误, 不创建提案, 不带 terminate", async () => {
+test("vs_propose_single 参数错误: 返回错误, 不创建提案, 不带 terminate", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pi-inpi-test2-"));
     fs.writeFileSync(path.join(tmp, "a.ts"), "a\nb\n", "utf8");
     const oldCwd = process.cwd();
     process.chdir(tmp);
     try {
         const { tools, entries } = setup();
-        const tool = tools.get("vs_propose");
+        const tool = tools.get("vs_propose_single");
         assert.ok(tool);
         const bad = await tool.execute(
             "call2",
@@ -280,7 +280,7 @@ test("vs_propose 参数错误: 返回错误, 不创建提案, 不带 terminate",
     }
 });
 
-test("vs_pause 包装 vs_propose：执行提案成功并带 terminate:true 暂停", async () => {
+test("vs_pause 包装 vs_propose_single：执行提案成功并带 terminate:true 暂停", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pi-inpi-test3-"));
     fs.writeFileSync(path.join(tmp, "a.ts"), "line1\nline2\nline3\n", "utf8");
     const oldCwd = process.cwd();
@@ -311,7 +311,7 @@ test("vs_pause 包装 vs_propose：执行提案成功并带 terminate:true 暂�
         const res = await pause.execute(
             "outer-1",
             {
-                tool: "vs_propose",
+                tool: "vs_propose_single",
                 args: { file: "a.ts", startLine: 2, endLine: 2, newText: "LINE2", explanation: "包一下再停" },
             },
             undefined,
@@ -358,7 +358,7 @@ test("vs_pause 目标失败/参数错误：返回错误且不 terminate", async 
 
         const badProposal = await pause.execute(
             "o1",
-            { tool: "vs_propose", args: { file: "a.ts", startLine: 99, newText: "x", explanation: "why" } },
+            { tool: "vs_propose_single", args: { file: "a.ts", startLine: 99, newText: "x", explanation: "why" } },
             undefined,
             undefined,
             ctx,
