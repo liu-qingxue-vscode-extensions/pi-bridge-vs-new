@@ -44,7 +44,7 @@
 ### 3.11 0.0.34～0.0.35（讲解剧本 / tool-picker / custom 折叠）
 
 - **讲解剧本（0.0.34，已提交 62a519b）**
-  - 数据文件：`~/.pi/agent/tours/<项目名>-<路径哈希8位>/<tourId>.json`；不再放项目内 `.pi-tours`，不污染工作区，**不再创建隐藏 ref**。
+  - 数据文件：`~/.pi/agent/pi-bridge-vs/tours/<项目名>-<路径哈希8位>/<tourId>.json`；不再放项目内 `.pi-tours`，不污染工作区，**不再创建隐藏 ref**。
   - 每帧独立绑定：`{ commit, file, line, endLine?, note, broken?, brokenReason? }`；整个 Tour 无全局 commit。
   - 创建（`vs_tour_create`）：AI 只给 `file/line/endLine?/note`，不传代码内容；要求工作区干净，按 HEAD 校验行号并给每帧绑定 HEAD commit。
   - 消费/播放：`src/bridge/tour/trace.ts` 用 `git diff --relative --no-color --no-ext-diff -U0 -M <commit> -- .` 对比旧 commit 与当前工作区：

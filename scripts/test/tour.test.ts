@@ -75,6 +75,7 @@ test("tour: 创建只需 file/line/note，绑定 HEAD commit，不写隐藏 ref"
     assert.equal(tour.steps[1].commit, head);
     assert.ok(!("commit" in tour)); // 不再有全局 commit
     assert.ok(existsSync(join(tourDir(b.repo), `${tour.id}.json`)));
+    assert.ok(tourDir(b.repo).includes(join("pi-bridge-vs", "tours")));
     assert.equal(b.git(["for-each-ref", "--format=%(refname)", "refs/pi-tours"]), "");
 
     const stored = JSON.parse(readFileSync(join(tourDir(b.repo), `${tour.id}.json`), "utf8"));

@@ -1,7 +1,7 @@
 /**
  * tour/storage - 剧本文档的落盘、解析与查询
  *
- * 一个剧本 = 一个自包含 JSON；目录放 pi 数据目录下，不污染工作区。
+ * 一个剧本 = 一个自包含 JSON；统一放在 <pi 数据目录>/pi-bridge-vs/tours 下，不污染工作区。
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -9,6 +9,8 @@ import { homedir } from "node:os";
 import path from "node:path";
 import type { StepInput, Tour, TourOutline, TourStep, TourSummary } from "./types.js";
 
+/** 扩展专属数据目录（位于 pi agent 目录下） */
+export const BRIDGE_DATA_DIR = "pi-bridge-vs";
 export const TOUR_DIR = "tours";
 
 /** pi 数据目录：与 audit / skills 同级，不放进项目工作区 */
@@ -62,8 +64,13 @@ function parseStoredStep(raw: unknown, label: string, fallbackCommit?: string): 
     return step;
 }
 
+/** 剧本根目录：<agentDir>/pi-bridge-vs/tours */
+export function tourRootDir(agentDir = defaultAgentDir()): string {
+    return path.join(agentDir, BRIDGE_DATA_DIR, TOUR_DIR);
+}
+
 export function tourDir(workspaceRoot: string, agentDir = defaultAgentDir()): string {
-    return path.join(agentDir, TOUR_DIR, projectKey(workspaceRoot));
+    return path.join(tourRootDir(agentDir), projectKey(workspaceRoot));
 }
 
 export function tourFilePath(workspaceRoot: string, id: string, agentDir = defaultAgentDir()): string {

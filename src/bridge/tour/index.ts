@@ -11,7 +11,19 @@ export type {
     TourSummary,
 } from "./types.js";
 export { resolveFrame } from "./trace.js";
-export { TOUR_DIR, defaultAgentDir, projectKey, tourDir, tourFilePath, listTours, findTour, tourSummary, tourOutline } from "./storage.js";
+export {
+    BRIDGE_DATA_DIR,
+    TOUR_DIR,
+    defaultAgentDir,
+    projectKey,
+    tourRootDir,
+    tourDir,
+    tourFilePath,
+    listTours,
+    findTour,
+    tourSummary,
+    tourOutline,
+} from "./storage.js";
 export { createTour, type CreateTourInput } from "./create.js";
 export { editTour, deleteTour, type EditTourInput } from "./edit.js";
 export { refreshFrame, type RefreshResult } from "./refresh.js";
