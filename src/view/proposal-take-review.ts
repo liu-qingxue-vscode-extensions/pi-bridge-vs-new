@@ -11,7 +11,7 @@
  */
 import * as vscode from "vscode";
 import * as path from "node:path";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { createVSLogger } from "../logger.js";
 import { readVscodeSetting, writeVscodeSetting } from "./settings/vscode-settings.js";
 import {
@@ -24,6 +24,7 @@ import {
     listDraftCommits,
     readDraftHead,
     setDraftHead,
+    setDraftTemporaryExcludes,
     type DraftCommitMeta,
 } from "../bridge/draft/repo.js";
 import {
@@ -38,6 +39,7 @@ import { readPendingTake } from "../bridge/proposal-session.js";
 import {
     formatPatchSummaryLines,
     parsePatchForDisplay,
+    summarizePatch,
     truncateDescription,
 } from "../bridge/draft/patch-summary.js";
 
@@ -78,6 +80,10 @@ interface ActiveReview {
     view: "diff" | "note";
     discussion: DiscussionEntry | undefined;
     pendingAnswer: boolean;
+    /** 多文件帧当前查看的文件下标 */
+    fileIndex: number;
+    /** 审核期创建的临时空占位文件（新增文件帧） */
+    placeholders: string[];
 }
 
 export interface ProposalTakeReviewDeps {
@@ -188,6 +194,8 @@ export class ProposalTakeReview implements vscode.Disposable {
             view: "diff",
             discussion: undefined,
             pendingAnswer: false,
+            fileIndex: 0,
+            placeholders: [],
         };
         this.writeReviewState(this.review);
         log.info(`提案监控 ${entry.takeId} 进入审核: ${frames.length} 帧`);
@@ -216,6 +224,7 @@ export class ProposalTakeReview implements vscode.Disposable {
         if (this.boundSession !== undefined && sessionPath === this.boundSession) return;
         this.boundSession = sessionPath;
         if (this.review) {
+            this.cleanupPlaceholders(this.review);
             this.review = undefined;
             this.disposeThread();
         }
@@ -253,6 +262,20 @@ export class ProposalTakeReview implements vscode.Disposable {
         if (!frame) return;
         this.busy = true;
         try {
+            const added = this.addedFilesOf(frame.patch);
+            for (const rel of added) {
+                const abs = path.join(rv.workspaceRoot, rel);
+                if (!existsSync(abs) || readFileSync(abs, "utf8") !== "") {
+                    await this.finishTake(
+                        rv,
+                        "aborted",
+                        "workspace_conflict",
+                        `新增文件占位已被修改或丢失: ${rel}`,
+                    );
+                    return;
+                }
+            }
+            if (rv.placeholders.length > 0) this.cleanupPlaceholders(rv);
             const chk = await checkDraftPatch(rv.workspaceRoot, frame.patch);
             if (!chk.ok) {
                 await this.finishTake(
@@ -376,11 +399,107 @@ export class ProposalTakeReview implements vscode.Disposable {
 
     // ── 内部 ──
 
+    private addedFilesOf(patch: string): string[] {
+        return summarizePatch(patch)
+            .filter((f) => f.kind === "added")
+            .map((f) => f.file);
+    }
+
+    private cleanupPlaceholders(rv: ActiveReview): void {
+        if (rv.placeholders.length === 0) return;
+        for (const rel of rv.placeholders) {
+            const abs = path.join(rv.workspaceRoot, rel);
+            try {
+                if (existsSync(abs) && readFileSync(abs, "utf8") === "") unlinkSync(abs);
+            } catch {
+                // ignore
+            }
+        }
+        rv.placeholders = [];
+        setDraftTemporaryExcludes(rv.workspaceRoot, []);
+    }
+
+    private currentFileOf(rv: ActiveReview, frame: ReviewFrame): string {
+        if (frame.files.length === 0) return "";
+        const idx = Math.max(0, Math.min(rv.fileIndex, frame.files.length - 1));
+        rv.fileIndex = idx;
+        return frame.files[idx];
+    }
+
+    async nextFile(): Promise<void> {
+        await this.switchFile(1);
+    }
+
+    async prevFile(): Promise<void> {
+        await this.switchFile(-1);
+    }
+
+    private async switchFile(delta: number): Promise<void> {
+        const rv = this.review;
+        if (!rv || this.busy) return;
+        const frame = rv.frames[rv.current];
+        if (!frame || frame.files.length <= 1) return;
+        const next = rv.fileIndex + delta;
+        if (next < 0 || next >= frame.files.length) return;
+        rv.fileIndex = next;
+        this.disposeThread(false);
+        await this.showCurrentFile(rv);
+    }
+
+    /** 为当前文件创建评论线程并打开（新增文件已提前创建空占位） */
+    private async showCurrentFile(rv: ActiveReview): Promise<void> {
+        if (this.review !== rv) return;
+        const frame = rv.frames[rv.current];
+        if (!frame) return;
+        const relFile = this.currentFileOf(rv, frame);
+        if (!relFile) {
+            await this.finishTake(rv, "aborted", "repo_error", "帧没有可显示的文件");
+            return;
+        }
+        const uri = vscode.Uri.file(path.join(rv.workspaceRoot, relFile));
+        let doc: vscode.TextDocument | undefined;
+        try {
+            doc = await vscode.workspace.openTextDocument(uri);
+        } catch {
+            doc = undefined;
+        }
+        if (this.review !== rv) return;
+        const hunkLine = firstHunkLine(frame.patch, relFile) ?? 1;
+        const line = doc
+            ? Math.max(0, Math.min(hunkLine - 1, Math.max(0, doc.lineCount - 1)))
+            : 0;
+        const lineText = doc && doc.lineCount > 0 ? doc.lineAt(line).text : "";
+        const range = new vscode.Range(line, 0, line, lineText.length);
+        let thread: vscode.CommentThread;
+        try {
+            thread = this.deps.controller.createCommentThread(uri, range, []);
+        } catch (err) {
+            await this.finishTake(rv, "aborted", "repo_error", `无法显示帧文件 ${relFile}: ${errText(err)}`);
+            return;
+        }
+        thread.canReply = true;
+        thread.collapsibleState = vscode.CommentThreadCollapsibleState.Expanded;
+        this.thread = thread;
+        this.refreshThread();
+        if (doc) {
+            try {
+                const editor = await vscode.window.showTextDocument(doc, {
+                    preview: false,
+                    selection: new vscode.Range(line, 0, line, 0),
+                });
+                editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+            } catch {
+                // 跳不过去不影响审核
+            }
+        }
+    }
+
     private async showFrame(index: number): Promise<void> {
         const rv = this.review;
         if (!rv) return;
         const frame = rv.frames[index];
         if (!frame) return;
+        this.cleanupPlaceholders(rv);
         const chk = await checkDraftPatch(rv.workspaceRoot, frame.patch);
         if (this.review !== rv) return;
         if (!chk.ok) {
@@ -392,50 +511,33 @@ export class ProposalTakeReview implements vscode.Disposable {
             );
             return;
         }
+        const added = this.addedFilesOf(frame.patch);
+        for (const rel of added) {
+            const abs = path.join(rv.workspaceRoot, rel);
+            if (existsSync(abs)) {
+                await this.finishTake(rv, "aborted", "workspace_conflict", `新增文件已存在: ${rel}`);
+                return;
+            }
+        }
+        for (const rel of added) {
+            const abs = path.join(rv.workspaceRoot, rel);
+            try {
+                mkdirSync(path.dirname(abs), { recursive: true });
+                writeFileSync(abs, "", "utf8");
+                rv.placeholders.push(rel);
+            } catch (err) {
+                this.cleanupPlaceholders(rv);
+                await this.finishTake(rv, "aborted", "repo_error", `创建新增文件占位失败 ${rel}: ${errText(err)}`);
+                return;
+            }
+        }
+        setDraftTemporaryExcludes(rv.workspaceRoot, rv.placeholders);
+        rv.fileIndex = 0;
         this.disposeThread();
         rv.discussion = undefined;
         rv.pendingAnswer = false;
         rv.view = "diff";
-
-        const existing = frame.files.find((f) => existsSync(path.join(rv.workspaceRoot, f)));
-        let relFile = existing ?? frame.files[0] ?? "";
-        let uri: vscode.Uri;
-        let doc: vscode.TextDocument;
-        try {
-            if (!relFile) throw new Error("帧没有文件变化");
-            uri = vscode.Uri.file(path.join(rv.workspaceRoot, relFile));
-            doc = await vscode.workspace.openTextDocument(uri);
-        } catch (err) {
-            log.warn(`打开帧文件失败(${relFile}): ${errText(err)}`);
-            const metaFile = path.join(workspaceDataDir(rv.workspaceRoot), "meta.json");
-            try {
-                uri = vscode.Uri.file(metaFile);
-                doc = await vscode.workspace.openTextDocument(uri);
-                relFile = ".pi/pi-bridge-vs/meta.json";
-            } catch {
-                await this.finishTake(rv, "aborted", "repo_error", `无法打开帧文件: ${errText(err)}`);
-                return;
-            }
-        }
-        if (this.review !== rv) return;
-        const hunkLine = firstHunkLine(frame.patch, relFile) ?? 1;
-        const line = Math.max(0, Math.min(hunkLine - 1, Math.max(0, doc.lineCount - 1)));
-        const lineText = doc.lineCount > 0 ? doc.lineAt(line).text : "";
-        const range = new vscode.Range(line, 0, line, lineText.length);
-        const thread = this.deps.controller.createCommentThread(uri, range, []);
-        thread.canReply = true;
-        thread.collapsibleState = vscode.CommentThreadCollapsibleState.Expanded;
-        this.thread = thread;
-        this.refreshThread();
-        try {
-            const editor = await vscode.window.showTextDocument(doc, {
-                preview: false,
-                selection: new vscode.Range(line, 0, line, 0),
-            });
-            editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
-        } catch {
-            // 跳不过去不影响审核
-        }
+        await this.showCurrentFile(rv);
     }
 
     private reviewStatePath(workspaceRoot: string, takeId: string): string {
@@ -464,7 +566,7 @@ export class ProposalTakeReview implements vscode.Disposable {
 
     private readReviewState(root: string, takeId: string): ReviewStateFile | null {
         try {
-            const raw = JSON.parse(readFileSync(this.reviewStatePath(root, takeId), "utf8")) as unknown;
+            const raw: unknown = JSON.parse(readFileSync(this.reviewStatePath(root, takeId), "utf8"));
             if (!raw || typeof raw !== "object") return null;
             const version = Object.getOwnPropertyDescriptor(raw, "version")?.value;
             const current = Object.getOwnPropertyDescriptor(raw, "current")?.value;
@@ -490,7 +592,6 @@ export class ProposalTakeReview implements vscode.Disposable {
         }
     }
 
-    /** 切回会话/重启恢复：恢复帧和上次审核点，不重置草稿 HEAD */
     private async resumeTake(entry: ProposalTakeEntry, sessionFile: string): Promise<void> {
         if (!entry.startCommit || !entry.endCommit) return;
         const root = path.resolve(entry.workspaceRoot);
@@ -532,6 +633,8 @@ export class ProposalTakeReview implements vscode.Disposable {
             view: "diff",
             discussion: undefined,
             pendingAnswer: false,
+            fileIndex: 0,
+            placeholders: [],
         };
         this.writeReviewState(this.review);
         log.info(`恢复提案监控审核 ${entry.takeId}: 第 ${current + 1}/${frames.length} 帧`);
@@ -548,6 +651,7 @@ export class ProposalTakeReview implements vscode.Disposable {
         if (this.review !== rv) return;
         this.review = undefined;
         this.disposeThread();
+        this.cleanupPlaceholders(rv);
         const total = rv.frames.length;
         const approved = rv.approvedFrames;
         const rejected = Math.max(0, total - approved);
@@ -603,11 +707,11 @@ export class ProposalTakeReview implements vscode.Disposable {
         this.removeReviewState(rv.workspaceRoot, rv.takeId);
     }
 
-    private disposeThread(): void {
+    private disposeThread(clearDiscussion = true): void {
         const t = this.thread;
         this.thread = undefined;
         if (t) t.dispose();
-        if (this.review) {
+        if (this.review && clearDiscussion) {
             this.review.discussion = undefined;
             this.review.pendingAnswer = false;
         }
@@ -620,8 +724,18 @@ export class ProposalTakeReview implements vscode.Disposable {
         const frame = rv.frames[rv.current];
         if (!frame) return;
         const desc = frame.meta.proposalDescription ? ` · ${oneLine(frame.meta.proposalDescription, 30)}` : "";
-        thread.label = `小提案 ${rv.current + 1}/${rv.frames.length} · ${frame.meta.toolName}${desc}`;
-        thread.contextValue = "pi-bridge-proposal-ready";
+        const fileTag =
+            frame.files.length > 1
+                ? ` · [${rv.fileIndex + 1}/${frame.files.length}] ${frame.files[rv.fileIndex] ?? ""}`
+                : "";
+        thread.label = `小提案 ${rv.current + 1}/${rv.frames.length} · ${frame.meta.toolName}${fileTag}${desc}`;
+        let cv = "pi-bridge-proposal-ready";
+        if (frame.files.length > 1) {
+            if (rv.fileIndex === 0) cv = "pi-bridge-proposal-ready-multi-first";
+            else if (rv.fileIndex >= frame.files.length - 1) cv = "pi-bridge-proposal-ready-multi-last";
+            else cv = "pi-bridge-proposal-ready-multi-mid";
+        }
+        thread.contextValue = cv;
         thread.comments = this.buildComments(rv, frame);
     }
 
@@ -662,6 +776,7 @@ export class ProposalTakeReview implements vscode.Disposable {
                 ` | [${requestLabel}](command:pi-bridge.proposalToggleRequest)` +
                 ` | [插入上下文](command:pi-bridge.proposalInjectContext)\n\n`,
         );
+        const currentFile = this.currentFileOf(rv, frame);
         if (rv.view === "note") {
             const files = frame.files.length
                 ? frame.files.map((f) => `\`${f}\``).join("、")
@@ -673,20 +788,19 @@ export class ProposalTakeReview implements vscode.Disposable {
             return md;
         }
         const displayFiles = parsePatchForDisplay(frame.patch);
-        if (!displayFiles.length || displayFiles.every((f) => f.lines.length === 0)) {
+        const chosen =
+            displayFiles.find((f) => f.file === currentFile) ??
+            displayFiles[rv.fileIndex] ??
+            displayFiles[0];
+        if (!chosen || chosen.lines.length === 0) {
             md.appendMarkdown("（无文本变化）");
             return md;
         }
-        for (const f of displayFiles) {
-            if (displayFiles.length > 1) md.appendMarkdown(`\`${f.file}\`\n\n`);
-            const body =
-                f.lines.join("\n").length > MAX_PATCH_CHARS
-                    ? `${f.lines.join("\n").slice(0, MAX_PATCH_CHARS)}\n…(patch 过长，已截断)`
-                    : f.lines.join("\n");
-            md.appendCodeblock(body.trimEnd(), "diff");
-            md.appendMarkdown("\n");
-        }
-        // 给评论卡片底部留白，避免横向滚动条遮挡最后几行
+        const body =
+            chosen.lines.join("\n").length > MAX_PATCH_CHARS
+                ? `${chosen.lines.join("\n").slice(0, MAX_PATCH_CHARS)}\n…(patch 过长，已截断)`
+                : chosen.lines.join("\n");
+        md.appendCodeblock(body.trimEnd(), "diff");
         md.appendMarkdown("\n\n&nbsp;\n\n&nbsp;\n\n&nbsp;\n\n");
         return md;
     }

@@ -161,6 +161,7 @@ export function createProposalTools(pi: ExtensionAPI): ProposalToolRuntime {
             `提案监控模式下调用普通工具必须用 ${PROPOSAL_WRAP_TOOL_NAME}：传 tool（目标工具名）、args（目标工具参数对象）、可选 proposalDescription（提案描述，这一步的意图）。`,
             `${PROPOSAL_WRAP_TOOL_NAME} 的 args 必须是结构化参数对象本身，不能是 JSON 字符串（不要传 "args": "{\"path\": ...}"）。`,
             `${PROPOSAL_WRAP_TOOL_NAME} 的 args 必须匹配目标工具的原生参数 schema；例如包装 edit 时用 { path, edits: [{ oldText, newText }] }，不要把 oldText/newText 直接放在 args 顶层。`,
+            `一次工具调用就算修改多个文件也只生成同一帧，审核时整帧一起通过/拒绝；不要为了拆帧而把同一个工具操作拆成多次包装调用。`,
             `不要包装 ${PROPOSAL_START_TOOL_NAME}、${PROPOSAL_END_TOOL_NAME}、${PAUSE_TOOL_NAME} 或 ${PROPOSAL_WRAP_TOOL_NAME} 自身，避免嵌套。`,
         ],
         reachesTools: (input: unknown) => {

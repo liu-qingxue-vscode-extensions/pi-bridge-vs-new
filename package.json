@@ -97,6 +97,18 @@
         "category": "pi-bridge"
       },
       {
+        "command": "pi-bridge.proposalPrevFile",
+        "title": "提案：上一个文件",
+        "category": "pi-bridge",
+        "icon": "$(arrow-left)"
+      },
+      {
+        "command": "pi-bridge.proposalNextFile",
+        "title": "提案：下一个文件",
+        "category": "pi-bridge",
+        "icon": "$(arrow-right)"
+      },
+      {
         "command": "pi-bridge.tourList",
         "title": "播放讲解剧本",
         "category": "pi-bridge"
@@ -756,14 +768,24 @@
       ],
       "comments/commentThread/title": [
         {
-          "command": "pi-bridge.proposalReject",
-          "when": "commentController == pi-bridge-proposal",
+          "command": "pi-bridge.proposalPrevFile",
+          "when": "commentController == pi-bridge-proposal && commentThread =~ /^pi-bridge-proposal-ready-multi-(mid|last)$/",
+          "group": "inline@0"
+        },
+        {
+          "command": "pi-bridge.proposalNextFile",
+          "when": "commentController == pi-bridge-proposal && commentThread =~ /^pi-bridge-proposal-ready-multi-(first|mid)$/",
           "group": "inline@1"
         },
         {
-          "command": "pi-bridge.proposalAccept",
-          "when": "commentController == pi-bridge-proposal && commentThread == pi-bridge-proposal-ready",
+          "command": "pi-bridge.proposalReject",
+          "when": "commentController == pi-bridge-proposal",
           "group": "inline@2"
+        },
+        {
+          "command": "pi-bridge.proposalAccept",
+          "when": "commentController == pi-bridge-proposal && commentThread =~ /^pi-bridge-proposal-ready/",
+          "group": "inline@3"
         },
         {
           "command": "pi-bridge.tourPrev",

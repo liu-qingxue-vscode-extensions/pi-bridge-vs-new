@@ -589,3 +589,25 @@ export async function resetDraftRepo(workspaceRoot: string): Promise<CreateDraft
     rmSync(draftMetaPath(root), { force: true });
     return createDraftRepo(root);
 }
+
+/** 审核期临时排除文件（如新建文件空占位），避免被草稿捕获当成真实修改提交 */
+export function setDraftTemporaryExcludes(workspaceRoot: string, paths: string[]): void {
+    const root = path.resolve(workspaceRoot);
+    if (!draftRepoExists(root)) return;
+    const infoDir = path.join(draftRepoDir(root), "info");
+    const excludeFile = path.join(infoDir, "exclude");
+    try {
+        mkdirSync(infoDir, { recursive: true });
+        let content = shadowExcludeContent();
+        if (paths.length > 0) {
+            content += "# pi-review-placeholders\n";
+            for (const rel of paths) {
+                const clean = rel.replace(/\\/g, "/").replace(/^\/+/, "");
+                if (clean) content += `/${clean}\n`;
+            }
+        }
+        writeFileSync(excludeFile, content, "utf8");
+    } catch {
+        // ignore
+    }
+}

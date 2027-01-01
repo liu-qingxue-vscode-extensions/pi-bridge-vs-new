@@ -69,6 +69,14 @@ export function wireCommands(deps: CommandWiringDeps): vscode.Disposable[] {
             if (takeReview.isActive()) void takeReview.toggleRequestOnDecision();
             else void proposal.toggleRequestOnDecision();
         }),
+        vscode.commands.registerCommand("pi-bridge.proposalPrevFile", () => {
+            if (!chatHost.requireInPi()) return;
+            if (takeReview.isActive()) void takeReview.prevFile();
+        }),
+        vscode.commands.registerCommand("pi-bridge.proposalNextFile", () => {
+            if (!chatHost.requireInPi()) return;
+            if (takeReview.isActive()) void takeReview.nextFile();
+        }),
         vscode.commands.registerCommand("pi-bridge.proposalInjectContext", async () => {
             if (!chatHost.requireInPi()) return;
             const text = takeReview.isActive() ? takeReview.getInjectContext() : proposal.getInjectContext();
