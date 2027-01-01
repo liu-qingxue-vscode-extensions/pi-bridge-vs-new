@@ -783,25 +783,28 @@ export class ProposalTakeReview implements vscode.Disposable {
                 : "（无文件变化）";
             md.appendMarkdown(`文件：${files}\n\n`);
             const desc = frame.meta.proposalDescription;
-            md.appendMarkdown(`**提案描述：** ${desc ? desc : "（无）"}\n\n`);
+            // 描述独立成段，保证其中 Markdown 标题/列表/加粗正常渲染
+            md.appendMarkdown("**提案描述：**\n\n");
+            md.appendMarkdown(`${desc ? desc : "（无）"}\n\n`);
             if (frame.meta.isError) md.appendMarkdown("（工具调用报错）\n\n");
-            return md;
+        } else {
+            const displayFiles = parsePatchForDisplay(frame.patch);
+            const chosen =
+                displayFiles.find((f) => f.file === currentFile) ??
+                displayFiles[rv.fileIndex] ??
+                displayFiles[0];
+            if (!chosen || chosen.lines.length === 0) {
+                md.appendMarkdown("（无文本变化）");
+            } else {
+                const body =
+                    chosen.lines.join("\n").length > MAX_PATCH_CHARS
+                        ? `${chosen.lines.join("\n").slice(0, MAX_PATCH_CHARS)}\n…(patch 过长，已截断)`
+                        : chosen.lines.join("\n");
+                md.appendCodeblock(body.trimEnd(), "diff");
+            }
         }
-        const displayFiles = parsePatchForDisplay(frame.patch);
-        const chosen =
-            displayFiles.find((f) => f.file === currentFile) ??
-            displayFiles[rv.fileIndex] ??
-            displayFiles[0];
-        if (!chosen || chosen.lines.length === 0) {
-            md.appendMarkdown("（无文本变化）");
-            return md;
-        }
-        const body =
-            chosen.lines.join("\n").length > MAX_PATCH_CHARS
-                ? `${chosen.lines.join("\n").slice(0, MAX_PATCH_CHARS)}\n…(patch 过长，已截断)`
-                : chosen.lines.join("\n");
-        md.appendCodeblock(body.trimEnd(), "diff");
-        md.appendMarkdown("\n\n&nbsp;\n\n&nbsp;\n\n&nbsp;\n\n");
+        // 底部统一留一行空白，避免横向滚动条遮挡最后几行（不区分说明/Diff 视图）
+        md.appendMarkdown("\n\n&nbsp;");
         return md;
     }
 }

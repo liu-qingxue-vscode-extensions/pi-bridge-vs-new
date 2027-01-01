@@ -56,7 +56,10 @@ export function readStyleVars(): Record<string, string> {
     Object.assign(vars, fontRes.vars);
 
     // 视觉规则：宽度/高度/间距/圆角/内边距/颜色
-    const styleRes = styleRuleVars((key) => cfg.get<unknown>(key));
+    // styleRuleVars 接收完整配置 key（pi-bridge.style.*），这里 cfg 已限定到 pi-bridge.style 段
+    const styleRes = styleRuleVars((key) =>
+        cfg.get<unknown>(key.startsWith("pi-bridge.style.") ? key.slice("pi-bridge.style.".length) : key),
+    );
     for (const b of styleRes.bad) {
         const tag = `${b.label}:${b.rule}`;
         if (!badStyleRules.has(tag)) {

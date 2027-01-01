@@ -10,6 +10,8 @@ import {
     WIDTH_RULE_CONFIG_KEY,
     styleRuleVars,
 } from "../../src/view/style-rules.js";
+import { readStyleVars } from "../../src/view/style-config.js";
+import { resetConfig, setConfig } from "./vscode-stub.js";
 
 test("视觉规则默认值：空配置回退代码默认层，CSS 变量与旧行为一致", () => {
     const r = styleRuleVars(() => []);
@@ -71,4 +73,17 @@ test("视觉规则：坏项进 bad 且不破坏其它对象", () => {
     assert.equal(r.vars["--pi-input-width"], "80%");
     assert.equal(r.vars["--pi-bubble-width"], "70%");
     assert.equal(r.vars["--pi-bg-user"], undefined);
+});
+
+test("readStyleVars 真实读取 pi-bridge.style.widthRules 用户配置（修复分段 key 漏读）", () => {
+    resetConfig();
+    setConfig("pi-bridge.style", "widthRules", ["status.itemWidth:100", "inputWidth:60"]);
+    try {
+        const vars = readStyleVars();
+        assert.equal(vars["--pi-status-item-w"], "100px");
+        assert.equal(vars["--pi-input-width"], "60%");
+        assert.equal(vars["--pi-bubble-width"], "88%", "未覆盖项走代码默认");
+    } finally {
+        resetConfig();
+    }
 });

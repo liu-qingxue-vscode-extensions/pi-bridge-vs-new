@@ -522,7 +522,8 @@ export class ProposalComments implements vscode.Disposable {
                 const lineLabel = p.startLine === p.endLine ? `${p.startLine}` : `${p.startLine}-${p.endLine}`;
                 md.appendMarkdown(`\`${p.file}:${lineLabel}\`\n\n`);
             }
-            md.appendMarkdown(`**${p.explanation || "(没有说明)"}**`);
+            // 说明本身是标准 Markdown，不要再包一层 **（否则多段/标题/列表会出现多余星号，且整段无法正确渲染）
+            md.appendMarkdown(p.explanation || "(没有说明)");
         } else {
             const diff = buildDiff(p.oldText, p.newText);
             const diffLines = [
@@ -531,12 +532,12 @@ export class ProposalComments implements vscode.Disposable {
             ];
             if (diffLines.length) {
                 md.appendCodeblock(diffLines.join("\n"), "diff");
-                // 底部留白，避免横向滚动条遮挡最后几行
-                md.appendMarkdown("\n\n&nbsp;\n\n&nbsp;\n\n&nbsp;\n\n");
             } else {
                 md.appendMarkdown("（无文本变化）");
             }
         }
+        // 底部统一留一行空白，避免横向滚动条遮挡最后几行（不区分说明/Diff 视图）
+        md.appendMarkdown("\n\n&nbsp;");
         return md;
     }
 
