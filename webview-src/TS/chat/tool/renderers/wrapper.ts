@@ -16,6 +16,7 @@ interface WrapperState {
     innerArgs: unknown;
     innerDetails: unknown;
     wrapperText: string | null;
+    proposalDescription: string | null;
 }
 
 const states = new WeakMap<HTMLElement, WrapperState>();
@@ -27,22 +28,48 @@ function extractArgs(args: unknown): { innerTool: string | null; innerArgs: unkn
     return { innerTool: t || null, innerArgs: a.args === undefined ? {} : a.args };
 }
 
-function extractDetails(details: unknown): { wrappedTool: string | null; innerDetails: unknown; wrapperText: string | null } {
+function extractDetails(details: unknown): {
+    wrappedTool: string | null;
+    innerDetails: unknown;
+    wrapperText: string | null;
+    proposalDescription: string | null;
+} {
     if (!details || typeof details !== "object") {
-        return { wrappedTool: null, innerDetails: undefined, wrapperText: null };
+        return { wrappedTool: null, innerDetails: undefined, wrapperText: null, proposalDescription: null };
     }
-    const d = details as { wrappedTool?: unknown; innerDetails?: unknown; wrapperText?: unknown };
+    const d = details as {
+        wrappedTool?: unknown;
+        innerDetails?: unknown;
+        wrapperText?: unknown;
+        proposalDescription?: unknown;
+    };
     return {
         wrappedTool: typeof d.wrappedTool === "string" && d.wrappedTool.trim() ? d.wrappedTool.trim() : null,
         innerDetails: d.innerDetails === null ? undefined : d.innerDetails,
         wrapperText: typeof d.wrapperText === "string" && d.wrapperText ? d.wrapperText : null,
+        proposalDescription:
+            typeof d.proposalDescription === "string" && d.proposalDescription.trim()
+                ? d.proposalDescription.trim()
+                : null,
     };
+}
+
+function extractDescriptionFromArgs(args: unknown): string | null {
+    if (!args || typeof args !== "object") return null;
+    const v = Object.getOwnPropertyDescriptor(args, "proposalDescription")?.value;
+    return typeof v === "string" && v.trim() ? v.trim() : null;
 }
 
 function stateOf(ctx: ToolRenderContext): WrapperState {
     let state = states.get(ctx.bubble);
     if (!state) {
-        state = { innerTool: null, innerArgs: {}, innerDetails: undefined, wrapperText: null };
+        state = {
+            innerTool: null,
+            innerArgs: {},
+            innerDetails: undefined,
+            wrapperText: null,
+            proposalDescription: null,
+        };
         states.set(ctx.bubble, state);
     }
     return state;
@@ -60,13 +87,13 @@ function isTextPart(p: unknown): p is { type: "text"; text: string } {
     return !!p && typeof p === "object" && (p as { type?: unknown }).type === "text" && typeof (p as { text?: unknown }).text === "string";
 }
 
-/** 外层自己的输出追加在结果区末尾（普通文本，不走内部工具的格式） */
-function appendWrapperNote(bubble: HTMLElement, text: string): void {
+/** 外层自己的输出/提案描述追加在结果区末尾（小号、灰色、斜体） */
+function appendWrapperNote(bubble: HTMLElement, text: string, kind: "description" | "text"): void {
     const host = ensureResultHost(bubble);
     const body = host.querySelector(".result-body") as HTMLElement | null;
     if (!body) return;
     const note = document.createElement("div");
-    note.className = "part-text wrapper-note";
+    note.className = kind === "description" ? "part-text wrapper-note wrapper-description" : "part-text wrapper-note";
     note.textContent = text;
     body.appendChild(note);
     refold(bubble);
@@ -85,6 +112,7 @@ export function createWrapperRenderer(name: string): ToolRenderer {
             innerArgs: parsed.innerArgs,
             innerDetails: details.innerDetails,
             wrapperText: details.wrapperText,
+            proposalDescription: details.proposalDescription ?? extractDescriptionFromArgs(data.args),
         };
         states.set(ctx.bubble, state);
         if (innerTool) {
@@ -100,7 +128,12 @@ export function createWrapperRenderer(name: string): ToolRenderer {
                 defaultRenderer.renderArgs?.(ctx, args);
                 return;
             }
-            state = { ...state, innerTool: parsed.innerTool, innerArgs: parsed.innerArgs };
+            state = {
+                ...state,
+                innerTool: parsed.innerTool,
+                innerArgs: parsed.innerArgs,
+                proposalDescription: state.proposalDescription ?? extractDescriptionFromArgs(args),
+            };
             states.set(ctx.bubble, state);
             ctx.bubble.dataset.renderTool = parsed.innerTool;
             ctx.setTitle(`${ctx.tool}[ ${parsed.innerTool} ]`);
@@ -148,7 +181,12 @@ export function createWrapperRenderer(name: string): ToolRenderer {
             const body = host.querySelector(".result-body") as HTMLElement | null;
             if (body) body.innerHTML = "";
         }
-        if (wrapperText) appendWrapperNote(ctx.bubble, wrapperText);
+        const host = ensureResultHost(ctx.bubble);
+        const body = host.querySelector(".result-body") as HTMLElement | null;
+        body?.querySelectorAll(".wrapper-note").forEach((el) => el.remove());
+        const desc = state.proposalDescription ?? extractDescriptionFromArgs(state.innerArgs);
+        if (desc) appendWrapperNote(ctx.bubble, desc, "description");
+        if (wrapperText) appendWrapperNote(ctx.bubble, wrapperText, "text");
     },
     renderDetails(ctx, details) {
         const state = stateOf(ctx);

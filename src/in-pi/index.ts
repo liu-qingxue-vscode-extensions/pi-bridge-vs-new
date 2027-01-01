@@ -35,6 +35,12 @@ import {
     parseProposalDecisionRequest,
     type ProposalPayload,
 } from "../bridge/proposal.js";
+import {
+    PROPOSAL_REVIEW_CUSTOM_TYPE,
+    PROPOSAL_REVIEW_INTERNAL_PREFIX,
+    formatProposalReviewResult,
+    parseProposalReviewRequest,
+} from "../bridge/proposal-take.js";
 
 export { PAUSE_TOOL_NAME };
 
@@ -78,9 +84,18 @@ export default function (pi: ExtensionAPI): void {
     pi.on("tool_result", async (event, ctx) => {
         try {
             const root = typeof ctx.cwd === "string" && ctx.cwd.trim() ? ctx.cwd : process.cwd();
+            let sessionId: string | null = null;
+            try {
+                const sm = ctx.sessionManager;
+                if (sm && typeof sm.getSessionId === "function") sessionId = sm.getSessionId() || null;
+            } catch {
+                sessionId = null;
+            }
             await captureDraftSnapshot(root, {
                 toolName: event.toolName,
                 toolCallId: event.toolCallId,
+                parentToolCallId: event.parentToolCallId ?? null,
+                sessionId,
                 isError: event.isError,
                 proposalDescription: proposalTools.descriptionForResult(event),
             });
@@ -349,27 +364,47 @@ export default function (pi: ExtensionAPI): void {
             };
         },
     });
-    // 接受/拒绝决定：宿主用内部前缀走 RPC prompt → 这里拦截（不产生用户消息）
+    // 接受/拒绝决定与监控审核结果：宿主用内部前缀走 RPC prompt → 这里拦截（不产生用户消息）
     //   requestModel=true 时按 custom message 触发模型请求；false 只进上下文不触发
     pi.on("input", (event, ctx) => {
-        if (!event.text.startsWith(PROPOSAL_DECISION_INTERNAL_PREFIX)) return;
-        const req = parseProposalDecisionRequest(event.text.slice(PROPOSAL_DECISION_INTERNAL_PREFIX.length));
-        if (!req) return { action: "handled" };
-        const message = {
-            customType: PROPOSAL_DECISION_CUSTOM_TYPE,
-            content: formatProposalDecision(req.decision),
-            display: true,
-            details: req.decision,
-        };
-        if (req.requestModel) {
-            if (ctx.isIdle()) pi.sendMessage(message, { triggerTurn: true });
-            else pi.sendMessage(message, { triggerTurn: true, deliverAs: "followUp" });
-        } else {
-            pi.sendMessage(message, { triggerTurn: false });
+        if (event.text.startsWith(PROPOSAL_DECISION_INTERNAL_PREFIX)) {
+            const req = parseProposalDecisionRequest(event.text.slice(PROPOSAL_DECISION_INTERNAL_PREFIX.length));
+            if (!req) return { action: "handled" };
+            const message = {
+                customType: PROPOSAL_DECISION_CUSTOM_TYPE,
+                content: formatProposalDecision(req.decision),
+                display: true,
+                details: req.decision,
+            };
+            if (req.requestModel) {
+                if (ctx.isIdle()) pi.sendMessage(message, { triggerTurn: true });
+                else pi.sendMessage(message, { triggerTurn: true, deliverAs: "followUp" });
+            } else {
+                pi.sendMessage(message, { triggerTurn: false });
+            }
+            return { action: "handled" };
         }
-        return { action: "handled" };
+        if (event.text.startsWith(PROPOSAL_REVIEW_INTERNAL_PREFIX)) {
+            const req = parseProposalReviewRequest(
+                event.text.slice(PROPOSAL_REVIEW_INTERNAL_PREFIX.length),
+            );
+            if (!req) return { action: "handled" };
+            const message = {
+                customType: PROPOSAL_REVIEW_CUSTOM_TYPE,
+                content: formatProposalReviewResult(req.result),
+                display: true,
+                details: req.result,
+            };
+            if (req.requestModel) {
+                if (ctx.isIdle()) pi.sendMessage(message, { triggerTurn: true });
+                else pi.sendMessage(message, { triggerTurn: true, deliverAs: "followUp" });
+            } else {
+                pi.sendMessage(message, { triggerTurn: false });
+            }
+            return { action: "handled" };
+        }
     });
 
-    registerDraftCommand(pi);
+    registerDraftCommand(pi, () => proposalTools.resetState());
     registerTourTools(pi);
 }

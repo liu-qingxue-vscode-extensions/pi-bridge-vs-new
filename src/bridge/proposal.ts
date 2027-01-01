@@ -313,6 +313,8 @@ export interface ProposalDecision {
     startLine: number;
     endLine: number;
     explanation: string;
+    /** 自动决策原因（例如提案被顶掉） */
+    reason?: string;
     at: number;
 }
 
@@ -332,6 +334,7 @@ export function parseProposalDecision(value: unknown): ProposalDecision | null {
     const startLine = field(value, "startLine");
     const endLine = field(value, "endLine");
     const explanation = field(value, "explanation");
+    const reason = field(value, "reason");
     const at = field(value, "at");
     if (typeof proposalId !== "string" || !proposalId) return null;
     if (decision !== "accepted" && decision !== "rejected") return null;
@@ -339,8 +342,19 @@ export function parseProposalDecision(value: unknown): ProposalDecision | null {
     if (typeof startLine !== "number" || !Number.isInteger(startLine) || startLine < 1) return null;
     if (typeof endLine !== "number" || !Number.isInteger(endLine) || endLine < startLine) return null;
     if (typeof explanation !== "string") return null;
+    if (reason !== undefined && typeof reason !== "string") return null;
     if (typeof at !== "number" || !Number.isFinite(at)) return null;
-    return { proposalId, mode, decision, file, startLine, endLine, explanation, at };
+    return {
+        proposalId,
+        mode,
+        decision,
+        file,
+        startLine,
+        endLine,
+        explanation,
+        ...(typeof reason === "string" && reason ? { reason } : {}),
+        at,
+    };
 }
 
 /** 解析宿主内部消息（JSON 对象或 JSON 字符串）；不合法返回 null */
@@ -373,7 +387,10 @@ export function formatProposalDecision(d: ProposalDecision): string {
             : d.mode === "create"
                 ? "新文件已删除。"
                 : "文件未修改。";
-    return `[提案决策]\nID: ${d.proposalId}\n用户${action}提案（${target}）。${result}`;
+    return (
+        `[提案决策]\nID: ${d.proposalId}\n用户${action}提案（${target}）。${result}` +
+        (d.reason ? `\n原因: ${d.reason}` : "")
+    );
 }
 
 /** 评论卡片里展示的简易 diff（渲染层自己加 - / + 前缀） */

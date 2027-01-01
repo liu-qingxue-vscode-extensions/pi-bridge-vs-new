@@ -31,6 +31,11 @@ import {
     type ProposalDecision,
     type ProposalDecisionRequest,
 } from "../../bridge/proposal.js";
+import {
+    PROPOSAL_REVIEW_INTERNAL_PREFIX,
+    type ProposalReviewRequest,
+    type ProposalReviewResult,
+} from "../../bridge/proposal-take.js";
 import { ChatQueue } from "./queue.js";
 import { ModelControls } from "./model-controls.js";
 import { ChatLifecycle } from "./lifecycle.js";
@@ -386,6 +391,20 @@ export class ChatHost {
             const message = err instanceof Error ? err.message : String(err);
             log.warn(`思考翻译失败: ${message}`);
             this.deps.post("translateResult", { id, ok: false, error: message });
+        }
+    }
+
+    /** 监控大提案审核结果：通过内部 prompt 交给 in-pi 注入 custom message */
+    async sendProposalReviewResult(result: ProposalReviewResult, requestModel: boolean): Promise<void> {
+        if (!this.requireInPi()) return;
+        try {
+            await this.deps.sessions.applyPendingSession();
+            const req: ProposalReviewRequest = { result, requestModel };
+            const message = PROPOSAL_REVIEW_INTERNAL_PREFIX + JSON.stringify(req);
+            const r = await this.deps.pi.send({ type: "prompt", message });
+            if (!r.success) log.warn(`提案监控审核结果注入失败: ${r.error}`);
+        } catch (err) {
+            log.error(`提案监控审核结果注入异常: ${errText(err)}`);
         }
     }
 

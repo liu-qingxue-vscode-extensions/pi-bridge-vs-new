@@ -5,13 +5,26 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
+    alignDraftWorkspace,
+    applyDraftPatch,
     captureDraftSnapshot,
+    checkDraftPatch,
     createDraftRepo,
+    draftCommitPatch,
     draftMetaPath,
     draftRepoExists,
+    readDraftHead,
     readDraftMeta,
+    resetDraftRepo,
+    setDraftHead,
 } from "../../src/bridge/draft/repo.js";
 import { draftRepoDir, workspaceDataDir } from "../../src/bridge/workspace-data.js";
+import {
+    formatPatchSummaryLines,
+    parsePatchForDisplay,
+    summarizePatch,
+    truncateDescription,
+} from "../../src/bridge/draft/patch-summary.js";
 import registerInPi from "../../src/in-pi/index.js";
 
 const tempDirs: string[] = [];
@@ -268,4 +281,142 @@ test("in-pi create-draft-repo 命令：确认后创建，已存在不重复，�
     });
     assert.equal(draftRepoExists(ws3), false);
     assert.match(msgs3.join("\n"), /不是 Git 仓库/);
+});
+
+test("in-pi reset-draft-repo 命令：会打断并按当前工作区完全重置草稿仓库", async () => {
+    interface FakeCommand {
+        description?: string;
+        handler: (args: string, ctx: unknown) => Promise<void>;
+    }
+    const commands = new Map<string, FakeCommand>();
+    const entries: { customType: string; data: unknown }[] = [];
+    const pi = {
+        on() {
+            return () => {};
+        },
+        registerTool() {},
+        registerCommand(name: string, cmd: FakeCommand) {
+            commands.set(name, cmd);
+        },
+        appendEntry(customType: string, data: unknown) {
+            entries.push({ customType, data });
+        },
+        sendMessage() {},
+    };
+    registerInPi(pi as never);
+    const resetCmd = commands.get("reset-draft-repo");
+    assert.ok(resetCmd, "应注册 reset-draft-repo");
+
+    const ws = tempWorkspace();
+    setupMainRepo(ws);
+    await createDraftRepo(ws);
+    const oldHead = await readDraftHead(ws);
+    writeFileSync(join(ws, "src", "a.ts"), "changed-before-reset\n", "utf8");
+    await captureDraftSnapshot(ws, { toolName: "edit" });
+    const dirtyHead = await readDraftHead(ws);
+    assert.notEqual(dirtyHead, oldHead);
+
+    const notices: string[] = [];
+    let asked = 0;
+    await resetCmd.handler("", {
+        cwd: ws,
+        hasUI: true,
+        ui: {
+            confirm: async () => {
+                asked++;
+                return true;
+            },
+            notify: (msg: string) => notices.push(msg),
+        },
+    });
+    assert.equal(asked, 1);
+    const newHead = await readDraftHead(ws);
+    assert.ok(newHead);
+    assert.notEqual(newHead, dirtyHead);
+    assert.equal(shadowGit(ws, ["rev-list", "--count", "HEAD"]), "1");
+    assert.equal(shadowGit(ws, ["show", "HEAD:src/a.ts"]), "changed-before-reset");
+    assert.equal(entries.at(-1)?.customType, "vs-proposal-reset");
+    assert.match(notices.join("\n"), /已重置/);
+
+    // 取消确认不重置
+    const before = await readDraftHead(ws);
+    await resetCmd.handler("", {
+        cwd: ws,
+        hasUI: true,
+        ui: { confirm: async () => false, notify() {} },
+    });
+    assert.equal(await readDraftHead(ws), before);
+});
+
+test("draft repo: patch 预检/应用与对齐提交", async () => {
+    const ws = tempWorkspace();
+    setupMainRepo(ws);
+    await createDraftRepo(ws);
+    const base = await readDraftHead(ws);
+    assert.ok(base);
+    writeFileSync(join(ws, "src", "a.ts"), "line1\nchanged\n", "utf8");
+    const cap = await captureDraftSnapshot(ws, { toolName: "edit" });
+    assert.equal(cap.changed, true);
+    assert.ok(cap.commit);
+    const patch = await draftCommitPatch(ws, base, cap.commit);
+    assert.match(patch, /\+changed/);
+
+    // 回退工作区到基线后再应用 patch
+    setDraftHead(ws, base);
+    writeFileSync(join(ws, "src", "a.ts"), "line1\n", "utf8");
+    assert.equal((await checkDraftPatch(ws, patch)).ok, true);
+    assert.equal((await applyDraftPatch(ws, patch)).ok, true);
+    assert.equal(readFileSync(join(ws, "src", "a.ts"), "utf8"), "line1\nchanged\n");
+
+    // 工作区与基线不同 → 对齐时产生 alignment 提交
+    const aligned = await alignDraftWorkspace(ws, base, "proposal-review-align");
+    assert.ok(aligned);
+    assert.notEqual(aligned, base);
+    assert.equal(await readDraftHead(ws), aligned);
+    assert.match(shadowGit(ws, ["log", "-1", "--format=%B"]), /draft: proposal-review-align/);
+});
+
+test("补丁摘要：文件路径+行范围/新建行数/删除 + 描述截断头", () => {
+    const patch = [
+        "diff --git a/src/a.ts b/src/a.ts",
+        "--- a/src/a.ts",
+        "+++ b/src/a.ts",
+        "@@ -1 +1,2 @@",
+        "-line1",
+        "+line1",
+        "+changed",
+        "diff --git a/src/new.ts b/src/new.ts",
+        "new file mode 100644",
+        "--- /dev/null",
+        "+++ b/src/new.ts",
+        "@@ -0,0 +1,2 @@",
+        "+n1",
+        "+n2",
+        "diff --git a/src/old.ts b/src/old.ts",
+        "deleted file mode 100644",
+        "--- a/src/old.ts",
+        "+++ /dev/null",
+        "@@ -1 +0,0 @@",
+        "-bye",
+    ].join("\n");
+    const files = summarizePatch(patch);
+    assert.equal(files.length, 3);
+    assert.equal(files[0].kind, "modified");
+    assert.deepEqual(files[0].ranges, ["1-2"]);
+    assert.equal(files[1].kind, "added");
+    assert.equal(files[1].lineCount, 2);
+    assert.equal(files[2].kind, "deleted");
+    assert.deepEqual(formatPatchSummaryLines(patch), [
+        "src/a.ts:1-2",
+        "src/new.ts（新建，2 行）",
+        "src/old.ts（删除）",
+    ]);
+    assert.equal(truncateDescription("  第一行\n第二行  "), "第一行 第二行");
+    assert.equal(truncateDescription("a".repeat(100), 10), "aaaaaaaaaa…");
+
+    const display = parsePatchForDisplay(patch + "\n\\ No newline at end of file");
+    assert.equal(display.length, 3);
+    assert.ok(!display.flatMap((f) => f.lines).some((l) => l.startsWith("@@") || l.startsWith("index ")));
+    assert.ok(!display.flatMap((f) => f.lines).some((l) => l.includes("No newline")));
+    assert.deepEqual(display[0].lines, ["-line1", "+line1", "+changed"]);
 });

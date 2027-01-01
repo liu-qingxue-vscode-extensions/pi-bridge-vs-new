@@ -30,6 +30,7 @@ import { PiClient } from "./pi/client.js";
 import { vsSettings } from "./vs-settings.js";
 import { AgentRuntime } from "./runtime/agent-runtime.js";
 import { ProposalComments } from "./view/proposal-comments.js";
+import { ProposalTakeReview } from "./view/proposal-take-review.js";
 import { TourPlayer } from "./view/tour/player.js";
 import { PiStateTracker } from "./view/chat/pi-state.js";
 import { InputEditService } from "./view/input-edit.js";
@@ -306,8 +307,14 @@ export function activate(context: vscode.ExtensionContext) {
                 vsSettings.get("pi-bridge.proposal.requestOnDecision") === true,
             ),
     });
+    const takeReview = new ProposalTakeReview({
+        controller: proposal.getCommentController(),
+        onDiscuss: (text) => chatHost.sendPrompt(text),
+        onReviewResult: (result, requestModel) => chatHost.sendProposalReviewResult(result, requestModel),
+    });
     sessions.setSessionDisplayedHandler((sessionPath) => {
         void proposal.onSessionDisplayed(sessionPath);
+        void takeReview.onSessionDisplayed(sessionPath);
         void draftRepo.ensureForSessionOpen();
     });
 
@@ -325,6 +332,7 @@ export function activate(context: vscode.ExtensionContext) {
         interaction,
         sessions,
         proposal,
+        takeReview,
         tourPlayer,
         toursPanel,
         toursActions,
@@ -338,6 +346,7 @@ export function activate(context: vscode.ExtensionContext) {
         sessions,
         runtime,
         proposal,
+        takeReview,
         tourPlayer,
         vsSettings.getDispose(),
         ...wireCommands({
@@ -345,6 +354,7 @@ export function activate(context: vscode.ExtensionContext) {
             chatHost,
             debug,
             proposal,
+            takeReview,
             tourPlayer,
             panelSwitch,
             skillsActions,

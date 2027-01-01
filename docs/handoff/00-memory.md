@@ -84,6 +84,20 @@
   - 通用包装渲染器 `renderers/wrapper.ts`（vs_pause + vs_proposal_wrap 共用）；标题 `<外层>[ <内层> ]`
   - 测试 367 项全通过；见 `docs/handoff/21-proposal-tools.md`
 
+- **0.0.77（提案监控审核期 + UI）**：
+  - `vs_proposal_end`：结束瞬间回退工作区到基线、保留 proposal ref、写 end 条目；`pause?: boolean` 停止本轮
+  - 新增 `ProposalTakeReview`：逐帧线性审核，通过立即 apply patch 并自动跳下一帧；拒绝当前及后续；预检/应用失败走 workspace_conflict；审核中 AI 修改工作区走 ai_modified；结束清理被拒 ref + alignment 提交 + 发 `vs-proposal-review-result`（受 requestOnDecision 控制 triggerTurn）
+  - 全局单例：单提案与大提案互顶都会自动拒绝未决策帧并通知；单提案 decision 支持 reason
+  - 会话切换不中断审核：审核进度写 `.pi/pi-bridge-vs/reviews/<takeId>.json`，切走只隐藏 UI，切回/重开按会话 `vs-proposal-take` end + 结果消息恢复当前帧
+  - Comment UI 复用：请求设置按钮后新增“插入上下文”按钮（复制精简上下文到剪贴板：路径+行范围/新建行数+描述截断头）
+  - 测试 372 项（371 通过，1 项本地模型不可达跳过）
+
+- **0.0.78（重置命令 + 元信息回溯 + 包装描述渲染 + 上下文注入讨论）**：
+  - pi 命令 `/reset-draft-repo` 完全重置草稿仓库并打断当前审核（`vs-proposal-reset` 条目）
+  - 草稿提交补 `Pi-Session` / `Pi-Parent-Tool-Call`，配合 `Pi-Tool-Call` 可回溯到 pi 会话工具调用
+  - 包装渲染器底部显示 `proposalDescription`（小号灰斜体）
+  - 插入上下文改为附加到下一次评论讨论提问（VS Code 评论 API 无预填回复框能力）
+
 ## 最近结构与关键文件
 
 - 翻译：

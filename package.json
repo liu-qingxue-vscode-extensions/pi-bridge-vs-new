@@ -92,6 +92,11 @@
         "title": "发送评论"
       },
       {
+        "command": "pi-bridge.proposalInjectContext",
+        "title": "提案：插入上下文",
+        "category": "pi-bridge"
+      },
+      {
         "command": "pi-bridge.tourList",
         "title": "播放讲解剧本",
         "category": "pi-bridge"

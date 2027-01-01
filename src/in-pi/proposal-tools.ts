@@ -19,10 +19,14 @@ import {
 } from "../bridge/proposal-take.js";
 import {
     captureDraftSnapshot,
+    createDraftProposalRef,
     createDraftRepo,
+    deleteDraftProposalRef,
     draftRepoExists,
     isGitRepository,
     readDraftHead,
+    restoreDraftSnapshot,
+    setDraftHead,
 } from "../bridge/draft/repo.js";
 import {
     IN_PI_PROPOSAL_END_META,
@@ -47,6 +51,8 @@ export interface ProposalToolRuntime {
     /** 根据 tool_result 事件（parentToolCallId 可追溯到包装调用）取提案描述 */
     descriptionForResult: (event: { parentToolCallId?: string; toolCallId: string }) => string | null;
     isProposalActive: () => boolean;
+    /** 草稿仓库重置等破坏性动作：清空内存中的提案监控状态 */
+    resetState: () => void;
 }
 
 function workspaceRoot(ctx: ExtensionToolContext | undefined): string {
@@ -252,7 +258,7 @@ export function createProposalTools(pi: ExtensionAPI): ProposalToolRuntime {
         promptGuidelines: [
             `结束提案监控时直接调用 ${PROPOSAL_END_TOOL_NAME}；不要用 ${PROPOSAL_WRAP_TOOL_NAME} 包装它。`,
             `可选参数 pause：true 时结束后停下本轮，不再请求下一轮模型；默认 false 继续。`,
-            `当前阶段结束只标记片段，不撤销已修改的工作区文件；后续操作继续正常进行。`,
+            `结束瞬间会回退工作区并进入逐帧审核，全部审核结束后才返回结果；审核期间 AI 修改工作区会导致未决策帧全部未通过。`,
         ],
         parameters: Type.Object({
             pause: Type.Optional(
@@ -265,40 +271,57 @@ export function createProposalTools(pi: ExtensionAPI): ProposalToolRuntime {
             const pause = params && typeof params === "object" && Object.getOwnPropertyDescriptor(params, "pause")?.value === true;
             if (!active) return errResult("当前不在提案监控模式中，无法结束");
             const current = active;
-            active = null;
+            if (!current.startCommit) return errResult("结束提案监控失败：缺少起始基线提交");
             try {
                 await captureDraftSnapshot(current.workspaceRoot, { toolName: PROPOSAL_END_TOOL_NAME });
-            } catch {
-                // 结束动作优先，不因捕获失败卡住
+                const endCommit = await readDraftHead(current.workspaceRoot);
+                if (!endCommit) return errResult("结束提案监控失败：读不到草稿提交");
+                if (endCommit !== current.startCommit) {
+                    await createDraftProposalRef(current.workspaceRoot, current.takeId, endCommit);
+                    const restored = await restoreDraftSnapshot(current.workspaceRoot, endCommit, current.startCommit);
+                    if (!restored.ok) {
+                        await deleteDraftProposalRef(current.workspaceRoot, current.takeId).catch(() => {});
+                        return errResult(`结束提案监控失败：无法回退工作区（${restored.error ?? "未知错误"}）`);
+                    }
+                    await setDraftHead(current.workspaceRoot, current.startCommit);
+                }
+                active = null;
+                const entry: ProposalTakeEntry = {
+                    version: 1,
+                    takeId: current.takeId,
+                    phase: "end",
+                    at: Date.now(),
+                    workspaceRoot: current.workspaceRoot,
+                    startCommit: current.startCommit,
+                    endCommit,
+                };
+                pi.appendEntry(PROPOSAL_TAKE_ENTRY_CUSTOM_TYPE, entry);
+                return {
+                    content: [
+                        {
+                            type: "text",
+                            text:
+                                `提案监控模式已结束（${current.takeId}）。` +
+                                "工作区已回退到基线，等待用户在 VS Code 中逐帧审核；审核结论会在全部审核结束后返回。",
+                        },
+                    ],
+                    details: { takeId: current.takeId, startCommit: current.startCommit, endCommit },
+                    ...(pause ? { terminate: true } : {}),
+                };
+            } catch (err) {
+                const msg = err instanceof Error ? err.message : String(err);
+                console.error("pi-bridge-vs: end proposal failed:", err);
+                return errResult(`结束提案监控失败：${msg}`);
             }
-            const endCommit = await readDraftHead(current.workspaceRoot);
-            const entry: ProposalTakeEntry = {
-                version: 1,
-                takeId: current.takeId,
-                phase: "end",
-                at: Date.now(),
-                workspaceRoot: current.workspaceRoot,
-                startCommit: current.startCommit,
-                endCommit,
-            };
-            pi.appendEntry(PROPOSAL_TAKE_ENTRY_CUSTOM_TYPE, entry);
-            return {
-                content: [
-                    {
-                        type: "text",
-                        text:
-                            `提案监控模式已结束（${current.takeId}）；录制记录保留，后续操作继续正常进行。` +
-                            "当前阶段仅标记片段，未撤销工作区修改，也未进入审核。",
-                    },
-                ],
-                details: { takeId: current.takeId, startCommit: current.startCommit, endCommit },
-                ...(pause ? { terminate: true } : {}),
-            };
         },
     });
 
     return {
         descriptionForResult: (event) => lookupDescription(event.parentToolCallId),
         isProposalActive: () => active !== null,
+        resetState: () => {
+            active = null;
+            wrapperDescriptions.clear();
+        },
     };
 }

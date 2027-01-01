@@ -12,6 +12,7 @@ import type { ChatStatus } from "../view/chat/status.js";
 import type { InteractionHost } from "../view/interaction/host.js";
 import type { SessionController } from "../view/session/controller.js";
 import type { ProposalComments } from "../view/proposal-comments.js";
+import type { ProposalTakeReview } from "../view/proposal-take-review.js";
 import type { TourPlayer } from "../view/tour/player.js";
 import type { ToursPanel } from "../view/tours/index.js";
 import type { ToursActions } from "../view/tours/actions.js";
@@ -19,6 +20,11 @@ import type { DebugPanel } from "../view/debug/index.js";
 import type { PiStateTracker } from "../view/chat/pi-state.js";
 import { createNoticePatch, customMessagePatch, extractText, toChatPatch } from "../bridge/format-backend.js";
 import { PROPOSAL_ENTRY_CUSTOM_TYPE, parseProposalPayload } from "../bridge/proposal.js";
+import {
+    PROPOSAL_RESET_ENTRY_CUSTOM_TYPE,
+    PROPOSAL_TAKE_ENTRY_CUSTOM_TYPE,
+    parseProposalTakeEntry,
+} from "../bridge/proposal-take.js";
 import { TOUR_PLAY_ENTRY_CUSTOM_TYPE, parseTourPlayEntry } from "../bridge/tour/index.js";
 import { pushCmdSummaries } from "../bridge/cmd-summary.js";
 import { interactionNotice, notifyAgentDone } from "../pi/notify.js";
@@ -41,6 +47,7 @@ export interface PiEventWiringDeps {
     interaction: InteractionHost;
     sessions: SessionController;
     proposal: ProposalComments;
+    takeReview: ProposalTakeReview;
     tourPlayer: TourPlayer;
     toursPanel: ToursPanel;
     toursActions: ToursActions;
@@ -59,6 +66,7 @@ export function wirePiEvents(deps: PiEventWiringDeps): void {
         interaction,
         sessions,
         proposal,
+        takeReview,
         tourPlayer,
         toursPanel,
         toursActions,
@@ -124,11 +132,34 @@ export function wirePiEvents(deps: PiEventWiringDeps): void {
                     log.warn("in-pi 注入已关闭，忽略收到的提案条目");
                 } else {
                     void (async () => {
+                        await takeReview.supersede("被新的单提案顶掉");
                         const sessionFile = await sessions.resolveActiveSessionFile();
                         await proposal.show(payload, sessionFile);
                     })();
                 }
             } else log.warn("收到 vs-proposal 自定义条目但数据不合法，已忽略");
+        }
+        // in-pi 提案监控 start/end 条目
+        if (
+            event.type === "entry_appended" &&
+            event.entry.type === "custom" &&
+            event.entry.customType === PROPOSAL_TAKE_ENTRY_CUSTOM_TYPE
+        ) {
+            const data = Object.getOwnPropertyDescriptor(event.entry, "data")?.value;
+            const take = parseProposalTakeEntry(data);
+            if (!take) {
+                log.warn("收到 vs-proposal-take 自定义条目但数据不合法，已忽略");
+            } else if (!chatHost.requireInPi()) {
+                log.warn("in-pi 注入已关闭，忽略收到的提案监控条目");
+            } else if (take.phase === "start") {
+                if (takeReview.isActive()) void takeReview.supersede("被新的提案监控顶掉");
+            } else {
+                void (async () => {
+                    const sessionFile = await sessions.resolveActiveSessionFile();
+                    await proposal.supersede("被新的提案监控大提案顶掉");
+                    await takeReview.showTake(data, sessionFile);
+                })().catch((err) => log.error(`处理提案监控结束条目失败: ${err instanceof Error ? err.message : String(err)}`));
+            }
         }
         // in-pi 扩展发来的剧本播放请求
         if (
@@ -149,10 +180,19 @@ export function wirePiEvents(deps: PiEventWiringDeps): void {
                 });
             }
         }
+        // 草稿仓库被 pi 命令重置：打断当前审核
+        if (
+            event.type === "entry_appended" &&
+            event.entry.type === "custom" &&
+            event.entry.customType === PROPOSAL_RESET_ENTRY_CUSTOM_TYPE
+        ) {
+            void takeReview.abortByReset();
+        }
         // AI 完成一轮工作 → 提醒(off / vscode / system; 用户手动中断的不提醒)
         if (event.type === "agent_settled") {
             if (!event.aborted) {
                 proposal.answerPendingDiscussion(lastAssistantText);
+                takeReview.answerPendingDiscussion(lastAssistantText);
                 const title = "pi 已完成工作";
                 const body = cwd ? `工作目录 ${compactHome(cwd)}` : "任务已结束";
                 notifyAgentDone(vsSettings.get("pi-bridge.notice.onAgentDone"), title, body, {
@@ -160,8 +200,14 @@ export function wirePiEvents(deps: PiEventWiringDeps): void {
                 });
             } else {
                 proposal.abortPendingDiscussion();
+                takeReview.abortPendingDiscussion();
             }
             lastAssistantText = "";
+        }
+        // 审核期间 AI 工具执行结束：检查是否产生新草稿提交（AI 修改工作区 → 审核中止）
+        if (event.type === "tool_execution_end" && takeReview.isActive()) {
+            const name = typeof event.toolName === "string" && event.toolName ? event.toolName : "tool";
+            void takeReview.onToolExecutionEnd(name);
         }
         // bash 开跑 → 解析主体命令推给前端填摘要行(宿主侧做: 解析器不进前端包)
         if (event.type === "tool_execution_start" && event.toolName === "bash" && event.toolCallId) {

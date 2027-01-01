@@ -17,7 +17,10 @@ import {
     parseProposalDecisionRequest,
     type ProposalPayload,
 } from "../../src/bridge/proposal.js";
-import { pendingProposalFromSessionText } from "../../src/bridge/proposal-session.js";
+import {
+    pendingProposalFromSessionText,
+    pendingTakeFromSessionText,
+} from "../../src/bridge/proposal-session.js";
 
 function draftOf(raw: string, overrides: Partial<Parameters<typeof makeProposalDraft>[0]> = {}): ProposalPayload {
     const r = makeProposalDraft({
@@ -313,4 +316,51 @@ test("提案决定请求：解析/格式化与非法输入校验", () => {
     assert.match(rejected, /用户已拒绝提案（a\.ts:2）/);
     assert.match(rejected, /文件未修改/);
     assert.doesNotMatch(rejected, /改两行/);
+});
+
+test("会话 JSONL 恢复：提案监控 end 条目未出审核结果时保持待恢复，结果消息到达后清除", () => {
+    const start = {
+        version: 1,
+        takeId: "take-1",
+        phase: "start",
+        at: 1,
+        workspaceRoot: "/w",
+        startCommit: "s",
+    };
+    const end = {
+        version: 1,
+        takeId: "take-1",
+        phase: "end",
+        at: 2,
+        workspaceRoot: "/w",
+        startCommit: "s",
+        endCommit: "e",
+    };
+    const takeLine = (id: string, parentId: string | null, data: unknown) =>
+        JSON.stringify({ type: "custom", id, parentId, customType: "vs-proposal-take", data });
+    const resultLine = (id: string, parentId: string) =>
+        JSON.stringify({
+            type: "custom_message",
+            id,
+            parentId,
+            customType: "vs-proposal-review-result",
+            details: {
+                takeId: "take-1",
+                status: "approved",
+                reason: "all_approved",
+                totalFrames: 1,
+                approvedFrames: 1,
+                rejectedFrames: 0,
+                rejectedFrom: null,
+                lastDecidedCommit: "e",
+                alignmentCommit: null,
+                detail: null,
+                at: 3,
+            },
+        });
+    const raw1 = [takeLine("a", null, start), takeLine("b", "a", end)].join("\n");
+    assert.equal(pendingTakeFromSessionText(raw1)?.takeId, "take-1");
+    assert.equal(pendingTakeFromSessionText(raw1)?.endCommit, "e");
+    const raw2 = [raw1, resultLine("c", "b")].join("\n");
+    assert.equal(pendingTakeFromSessionText(raw2), null);
 });

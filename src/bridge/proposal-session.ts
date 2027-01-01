@@ -14,6 +14,13 @@ import {
     parseProposalPayload,
     type ProposalPayload,
 } from "./proposal.js";
+import {
+    PROPOSAL_REVIEW_CUSTOM_TYPE,
+    PROPOSAL_TAKE_ENTRY_CUSTOM_TYPE,
+    parseProposalReviewResult,
+    parseProposalTakeEntry,
+    type ProposalTakeEntry,
+} from "./proposal-take.js";
 
 interface RawNode {
     rec: Record<string, unknown>;
@@ -105,4 +112,35 @@ export function readPendingProposal(sessionPath: string): ProposalPayload | null
         return null;
     }
     return pendingProposalFromSessionText(raw);
+}
+
+/** 从会话 JSONL 提取当前活跃路径上最新未出审核结果的提案监控结束条目 */
+export function pendingTakeFromSessionText(raw: string): ProposalTakeEntry | null {
+    let latestEnd: ProposalTakeEntry | null = null;
+    const resolved = new Set<string>();
+    for (const rec of activeRecords(raw)) {
+        if (prop(rec, "type") === "custom" && prop(rec, "customType") === PROPOSAL_TAKE_ENTRY_CUSTOM_TYPE) {
+            const entry = parseProposalTakeEntry(prop(rec, "data"));
+            if (entry?.phase === "end") latestEnd = entry;
+            continue;
+        }
+        if (
+            prop(rec, "type") === "custom_message" &&
+            prop(rec, "customType") === PROPOSAL_REVIEW_CUSTOM_TYPE
+        ) {
+            const result = parseProposalReviewResult(prop(rec, "details"));
+            if (result) resolved.add(result.takeId);
+        }
+    }
+    return latestEnd && !resolved.has(latestEnd.takeId) ? latestEnd : null;
+}
+
+export function readPendingTake(sessionPath: string): ProposalTakeEntry | null {
+    let raw: string;
+    try {
+        raw = readFileSync(sessionPath, "utf8");
+    } catch {
+        return null;
+    }
+    return pendingTakeFromSessionText(raw);
 }

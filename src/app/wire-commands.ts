@@ -6,6 +6,7 @@ import type { Chat } from "../view/chat/index.js";
 import type { ChatHost } from "../view/chat/host.js";
 import type { DebugPanel } from "../view/debug/index.js";
 import type { ProposalComments } from "../view/proposal-comments.js";
+import type { ProposalTakeReview } from "../view/proposal-take-review.js";
 import type { TourPlayer } from "../view/tour/player.js";
 import type { PanelSwitch } from "../view/panel-switch.js";
 import type { SkillsActions } from "../view/skills/actions.js";
@@ -25,6 +26,7 @@ export interface CommandWiringDeps {
     chatHost: ChatHost;
     debug: DebugPanel;
     proposal: ProposalComments;
+    takeReview: ProposalTakeReview;
     tourPlayer: TourPlayer;
     panelSwitch: PanelSwitch;
     skillsActions: SkillsActions;
@@ -33,7 +35,7 @@ export interface CommandWiringDeps {
 }
 
 export function wireCommands(deps: CommandWiringDeps): vscode.Disposable[] {
-    const { chat, chatHost, debug, proposal, tourPlayer, panelSwitch, skillsActions, toursActions, inputEdit } = deps;
+    const { chat, chatHost, debug, proposal, takeReview, tourPlayer, panelSwitch, skillsActions, toursActions, inputEdit } = deps;
     return [
         vscode.commands.registerCommand("pi-bridge.tourList", () => void tourPlayer.pickAndPlay()),
         vscode.commands.registerCommand("pi-bridge.tourNext", () => tourPlayer.next()),
@@ -41,25 +43,44 @@ export function wireCommands(deps: CommandWiringDeps): vscode.Disposable[] {
         vscode.commands.registerCommand("pi-bridge.tourStop", () => tourPlayer.stop()),
         vscode.commands.registerCommand("pi-bridge.proposalAccept", (arg: unknown) => {
             if (!chatHost.requireInPi()) return;
+            if (takeReview.isActive()) {
+                void takeReview.accept();
+                return;
+            }
             const id = commandProposalId(arg) ?? proposal.getCurrentProposalId();
             if (id) void proposal.accept(id);
         }),
         vscode.commands.registerCommand("pi-bridge.proposalReject", (arg: unknown) => {
             if (!chatHost.requireInPi()) return;
+            if (takeReview.isActive()) {
+                void takeReview.reject();
+                return;
+            }
             const id = commandProposalId(arg) ?? proposal.getCurrentProposalId();
             if (id) void proposal.reject(id);
         }),
         vscode.commands.registerCommand("pi-bridge.proposalToggleView", () => {
             if (!chatHost.requireInPi()) return;
-            proposal.toggleView();
+            if (takeReview.isActive()) takeReview.toggleView();
+            else proposal.toggleView();
         }),
         vscode.commands.registerCommand("pi-bridge.proposalToggleRequest", () => {
             if (!chatHost.requireInPi()) return;
-            void proposal.toggleRequestOnDecision();
+            if (takeReview.isActive()) void takeReview.toggleRequestOnDecision();
+            else void proposal.toggleRequestOnDecision();
+        }),
+        vscode.commands.registerCommand("pi-bridge.proposalInjectContext", async () => {
+            if (!chatHost.requireInPi()) return;
+            const text = takeReview.isActive() ? takeReview.getInjectContext() : proposal.getInjectContext();
+            if (!text) return;
+            await vscode.env.clipboard.writeText(text);
+            void vscode.window.showInformationMessage("提案上下文已复制到剪贴板");
         }),
         vscode.commands.registerCommand("pi-bridge.proposalReply", (reply: vscode.CommentReply) => {
             if (!chatHost.requireInPi()) return;
-            if (reply?.thread) proposal.handleReply(reply.thread, reply.text ?? "");
+            if (!reply?.thread) return;
+            if (takeReview.isActive()) takeReview.handleReply(reply.thread, reply.text ?? "");
+            else proposal.handleReply(reply.thread, reply.text ?? "");
         }),
         vscode.commands.registerCommand("pi-bridge.focusInput", () => {
             chat.focusInput();

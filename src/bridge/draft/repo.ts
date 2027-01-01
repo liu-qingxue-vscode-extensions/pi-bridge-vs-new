@@ -10,7 +10,8 @@
  */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import {
     draftRepoDir,
@@ -49,6 +50,10 @@ export interface CreateDraftResult {
 export interface DraftCaptureContext {
     toolName?: string;
     toolCallId?: string;
+    /** 嵌套调用的父工具调用 id（如包装器调用 id） */
+    parentToolCallId?: string | null;
+    /** 所属 pi 会话 id（用于从草稿提交回溯会话工具调用） */
+    sessionId?: string | null;
     isError?: boolean;
     /** 包装工具传入的提案描述；没有则为 null */
     proposalDescription?: string | null;
@@ -296,6 +301,12 @@ function buildCommitMessage(ctx: DraftCaptureContext): string {
     if (typeof ctx.toolCallId === "string" && ctx.toolCallId.trim()) {
         lines.push(`Pi-Tool-Call: ${ctx.toolCallId.trim()}`);
     }
+    if (typeof ctx.parentToolCallId === "string" && ctx.parentToolCallId.trim()) {
+        lines.push(`Pi-Parent-Tool-Call: ${ctx.parentToolCallId.trim()}`);
+    }
+    if (typeof ctx.sessionId === "string" && ctx.sessionId.trim()) {
+        lines.push(`Pi-Session: ${ctx.sessionId.trim()}`);
+    }
     if (ctx.isError === true) lines.push("Pi-Tool-Error: true");
     const description =
         typeof ctx.proposalDescription === "string" && ctx.proposalDescription.trim()
@@ -376,4 +387,205 @@ async function captureOnce(root: string, ctx: DraftCaptureContext): Promise<Draf
             error: err instanceof Error ? err.message : String(err),
         };
     }
+}
+
+export interface DraftCommitMeta {
+    hash: string;
+    toolName: string;
+    toolCallId: string | null;
+    parentToolCallId: string | null;
+    sessionId: string | null;
+    isError: boolean;
+    proposalDescription: string | null;
+}
+
+function parseDraftCommitMessage(message: string): Omit<DraftCommitMeta, "hash"> {
+    let toolName = "unknown";
+    let toolCallId: string | null = null;
+    let parentToolCallId: string | null = null;
+    let sessionId: string | null = null;
+    let isError = false;
+    let proposalDescription: string | null = null;
+    for (const line of message.split(/\r?\n/)) {
+        const idx = line.indexOf(":");
+        if (idx < 0) continue;
+        const key = line.slice(0, idx).trim();
+        const value = line.slice(idx + 1).trim();
+        if (key === "Pi-Tool") toolName = value || "unknown";
+        else if (key === "Pi-Tool-Call") toolCallId = value || null;
+        else if (key === "Pi-Parent-Tool-Call") parentToolCallId = value || null;
+        else if (key === "Pi-Session") sessionId = value || null;
+        else if (key === "Pi-Tool-Error" && value === "true") isError = true;
+        else if (key === "Pi-Proposal-Description") {
+            if (value === "null") proposalDescription = null;
+            else {
+                try {
+                    const parsed = JSON.parse(value);
+                    proposalDescription = typeof parsed === "string" ? parsed : null;
+                } catch {
+                    proposalDescription = value || null;
+                }
+            }
+        }
+    }
+    return { toolName, toolCallId, parentToolCallId, sessionId, isError, proposalDescription };
+}
+
+/** 列出 start..end 之间（不含 start、含 end）的一串第一父提交，按时间正序 */
+export async function listDraftCommits(
+    workspaceRoot: string,
+    startCommit: string,
+    endCommit: string,
+): Promise<DraftCommitMeta[]> {
+    const root = path.resolve(workspaceRoot);
+    if (!draftRepoExists(root)) return [];
+    const repo = draftRepoDir(root);
+    const revs = await gitShadow(repo, root, [
+        "rev-list",
+        "--reverse",
+        "--first-parent",
+        `${startCommit}..${endCommit}`,
+    ]);
+    if (revs.code !== 0) {
+        throw new Error(`读取草稿提交链失败: ${(revs.stderr || revs.stdout || "").trim()}`);
+    }
+    const out: DraftCommitMeta[] = [];
+    for (const hash of revs.stdout.split(/\r?\n/).map((x) => x.trim()).filter(Boolean)) {
+        const msg = await gitShadow(repo, root, ["show", "-s", "--format=%B", hash]);
+        if (msg.code !== 0) continue;
+        out.push({ hash, ...parseDraftCommitMessage(msg.stdout) });
+    }
+    return out;
+}
+
+/** 两个草稿提交之间的完整 patch（二进制安全，按最终工作区相对路径） */
+export async function draftCommitPatch(
+    workspaceRoot: string,
+    fromCommit: string,
+    toCommit: string,
+): Promise<string> {
+    const root = path.resolve(workspaceRoot);
+    const repo = draftRepoDir(root);
+    const res = await gitShadow(repo, root, [
+        "diff",
+        "--binary",
+        "--full-index",
+        "--find-renames",
+        "--no-color",
+        fromCommit,
+        toCommit,
+        "--",
+    ]);
+    if (res.code !== 0) {
+        throw new Error(`生成帧 patch 失败: ${(res.stderr || res.stdout || "").trim()}`);
+    }
+    return res.stdout;
+}
+
+/** 两个草稿提交之间变化的工作区相对路径 */
+export async function draftChangedFiles(
+    workspaceRoot: string,
+    fromCommit: string,
+    toCommit: string,
+): Promise<string[]> {
+    const root = path.resolve(workspaceRoot);
+    const repo = draftRepoDir(root);
+    const res = await gitShadow(repo, root, ["diff", "--name-only", "-z", fromCommit, toCommit, "--"]);
+    if (res.code !== 0) return [];
+    return res.stdout.split("\0").filter((x) => x.length > 0);
+}
+
+async function runGitApply(workspaceRoot: string, patch: string, check: boolean): Promise<{ ok: boolean; error?: string }> {
+    if (!patch.trim()) return { ok: true };
+    const dir = mkdtempSync(path.join(tmpdir(), "pi-draft-patch-"));
+    const file = path.join(dir, "frame.patch");
+    writeFileSync(file, patch, "utf8");
+    try {
+        const args = ["apply", "--binary", "--whitespace=nowarn"];
+        if (check) args.push("--check");
+        args.push(file);
+        const res = await gitRun(path.resolve(workspaceRoot), args);
+        if (res.code === 0) return { ok: true };
+        return { ok: false, error: (res.stderr || res.stdout || "git apply 失败").trim() };
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+}
+
+export function checkDraftPatch(workspaceRoot: string, patch: string): Promise<{ ok: boolean; error?: string }> {
+    return runGitApply(workspaceRoot, patch, true);
+}
+
+export function applyDraftPatch(workspaceRoot: string, patch: string): Promise<{ ok: boolean; error?: string }> {
+    return runGitApply(workspaceRoot, patch, false);
+}
+
+/** 把草稿历史某个提交设为草稿仓库当前 HEAD */
+export async function setDraftHead(workspaceRoot: string, commit: string): Promise<void> {
+    const root = path.resolve(workspaceRoot);
+    if (!draftRepoExists(root)) throw new Error("草稿仓库不存在");
+    const repo = draftRepoDir(root);
+    const sym = await gitShadow(repo, root, ["symbolic-ref", "HEAD"]);
+    const ref = sym.code === 0 ? sym.stdout.trim() : "";
+    const target = ref || "HEAD";
+    const res = await gitShadow(repo, root, ["update-ref", target, commit]);
+    if (res.code !== 0) {
+        throw new Error(`更新草稿 HEAD 失败: ${(res.stderr || res.stdout || "").trim()}`);
+    }
+}
+
+function proposalRefName(takeId: string): string {
+    const safe = takeId.trim();
+    if (!/^[A-Za-z0-9._-]+$/.test(safe)) throw new Error(`非法 takeId: ${takeId}`);
+    return `refs/pi-proposals/${safe}`;
+}
+
+export async function createDraftProposalRef(workspaceRoot: string, takeId: string, commit: string): Promise<void> {
+    const root = path.resolve(workspaceRoot);
+    const res = await gitShadow(draftRepoDir(root), root, ["update-ref", proposalRefName(takeId), commit]);
+    if (res.code !== 0) throw new Error(`创建提案引用失败: ${(res.stderr || res.stdout || "").trim()}`);
+}
+
+export async function deleteDraftProposalRef(workspaceRoot: string, takeId: string): Promise<void> {
+    const root = path.resolve(workspaceRoot);
+    if (!draftRepoExists(root)) return;
+    await gitShadow(draftRepoDir(root), root, ["update-ref", "-d", proposalRefName(takeId)]);
+}
+
+/** 以某个提交为基线捕获当前工作区（有差异才产生对齐提交）；返回最终 HEAD */
+export async function alignDraftWorkspace(
+    workspaceRoot: string,
+    baseCommit: string,
+    toolName = "proposal-review-align",
+): Promise<string | null> {
+    await setDraftHead(workspaceRoot, baseCommit);
+    const res = await captureDraftSnapshot(workspaceRoot, { toolName });
+    if (!res.ok || !res.changed) return readDraftHead(workspaceRoot);
+    return res.commit ?? (await readDraftHead(workspaceRoot));
+}
+
+/** 把工作区从 fromCommit 的快照状态恢复到 toCommit 的状态（只动差异文件） */
+export async function restoreDraftSnapshot(
+    workspaceRoot: string,
+    fromCommit: string,
+    toCommit: string,
+): Promise<{ ok: boolean; error?: string }> {
+    try {
+        const patch = await draftCommitPatch(workspaceRoot, fromCommit, toCommit);
+        return await runGitApply(workspaceRoot, patch, false);
+    } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+}
+
+/** 完全重置草稿仓库：删除旧仓库/审核进度/元数据，并按当前工作区重建初始快照 */
+export async function resetDraftRepo(workspaceRoot: string): Promise<CreateDraftResult> {
+    const root = path.resolve(workspaceRoot);
+    if (!(await isGitRepository(root))) {
+        throw new Error("当前路径不是 Git 仓库，无法重置草稿仓库");
+    }
+    rmSync(draftRepoDir(root), { recursive: true, force: true });
+    rmSync(path.join(workspaceDataDir(root), "reviews"), { recursive: true, force: true });
+    rmSync(draftMetaPath(root), { force: true });
+    return createDraftRepo(root);
 }

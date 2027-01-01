@@ -1,11 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import registerInPi from "../../src/in-pi/index.js";
-import { createDraftRepo } from "../../src/bridge/draft/repo.js";
+import {
+    createDraftRepo,
+    listDraftCommits,
+    readDraftHead,
+} from "../../src/bridge/draft/repo.js";
+import {
+    formatProposalReviewResult,
+    parseProposalReviewRequest,
+} from "../../src/bridge/proposal-take.js";
 import {
     PROPOSAL_END_TOOL_NAME,
     PROPOSAL_TAKE_ENTRY_CUSTOM_TYPE,
@@ -209,6 +217,23 @@ test("提案包装器：执行内层工具、透传结果并把 proposalDescript
     assert.notEqual(ended.isError, true);
     assert.notEqual((ended as { terminate?: boolean }).terminate, true);
     assert.equal(entries.length, 2);
+    // end 已把工作区回退到基线，并保留帧链
+    assert.equal(readFileSync(join(ws, "src", "a.ts"), "utf8"), "line1\n");
+    const startEntry = entries[0].data as { takeId: string; startCommit: string };
+    const endEntry = entries[1].data as { takeId: string; startCommit: string; endCommit: string };
+    assert.equal(startEntry.takeId, endEntry.takeId);
+    assert.notEqual(startEntry.startCommit, endEntry.endCommit);
+    const frames = await listDraftCommits(ws, startEntry.startCommit, endEntry.endCommit);
+    assert.equal(frames.length, 1);
+    assert.equal(frames[0].toolName, "edit");
+    assert.equal(frames[0].toolCallId, "wrap-1/1");
+    assert.equal(frames[0].parentToolCallId, "wrap-1");
+    assert.equal(frames[0].sessionId, "sess-test");
+    assert.equal(frames[0].proposalDescription, "这一步的意图");
+    const frameMsg = shadowGit(ws, ["show", "-s", "--format=%B", frames[0].hash]);
+    assert.match(frameMsg, /Pi-Parent-Tool-Call: wrap-1/);
+    assert.match(frameMsg, /Pi-Session: sess-test/);
+    assert.equal(await readDraftHead(ws), startEntry.startCommit);
 
     // 禁止包装自身 / vs_pause / 模式开始 / 模式结束，避免嵌套
     const selfWrap = await wrap.execute("w2", { tool: PROPOSAL_WRAP_TOOL_NAME }, undefined, undefined, ctx);
@@ -251,5 +276,38 @@ test("提案工具：start 自动初始化录制记录；非 Git 仓库报错；
 });
 
 function baseCtx(ws: string) {
-    return { cwd: ws, hasUI: false };
+    return {
+        cwd: ws,
+        hasUI: false,
+        sessionManager: { getSessionId: () => "sess-test" },
+    };
 }
+
+test("审核结果消息：解析与格式化覆盖通过/拒绝/冲突/AI 修改/被顶掉", () => {
+    const base = {
+        takeId: "take-1",
+        totalFrames: 3,
+        approvedFrames: 0,
+        rejectedFrames: 3,
+        rejectedFrom: 1,
+        lastDecidedCommit: "aaaa",
+        alignmentCommit: "bbbb",
+        detail: null,
+        at: 123,
+    };
+    const approved = formatProposalReviewResult({ ...base, status: "approved", reason: "all_approved", approvedFrames: 3, rejectedFrames: 0, rejectedFrom: null });
+    assert.match(approved, /全部通过/);
+    const rejected = formatProposalReviewResult({ ...base, status: "rejected", reason: "user_rejected", approvedFrames: 1, rejectedFrames: 2, rejectedFrom: 2 });
+    assert.match(rejected, /第 2 个小提案被用户拒绝/);
+    const conflict = formatProposalReviewResult({ ...base, status: "aborted", reason: "workspace_conflict", detail: "a.ts oldText 不匹配" });
+    assert.match(conflict, /无法应用/);
+    assert.match(conflict, /a\.ts/);
+    const ai = formatProposalReviewResult({ ...base, status: "aborted", reason: "ai_modified", detail: "edit 修改工作区" });
+    assert.match(ai, /AI 工具修改/);
+    const superseded = formatProposalReviewResult({ ...base, status: "aborted", reason: "superseded" });
+    assert.match(superseded, /被新的提案顶掉/);
+    const req = { result: { ...base, status: "approved" as const, reason: "all_approved" as const }, requestModel: true };
+    assert.deepEqual(parseProposalReviewRequest(req), req);
+    assert.equal(parseProposalReviewRequest("bad json"), null);
+    assert.equal(parseProposalReviewRequest({ ...req, requestModel: "yes" }), null);
+});

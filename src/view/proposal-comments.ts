@@ -20,6 +20,7 @@ import {
     type ProposalDecision,
     type ProposalPayload,
 } from "../bridge/proposal.js";
+import { truncateDescription } from "../bridge/draft/patch-summary.js";
 
 const CONTROLLER_ID = "pi-bridge-proposal";
 const log = createVSLogger("view/proposal");
@@ -92,6 +93,49 @@ export class ProposalComments implements vscode.Disposable {
         return this.current?.proposalId;
     }
 
+    /** 与其他提案 UI 共用同一个 CommentController（菜单 when 条件按它匹配） */
+    getCommentController(): vscode.CommentController {
+        return this.controller;
+    }
+
+    isActive(): boolean {
+        return this.current !== null;
+    }
+
+    /** 被新提案/大提案顶掉：自动按拒绝处理并通知 */
+    async supersede(reason: string): Promise<void> {
+        if (!this.current) return;
+        log.info(`单提案被顶掉，自动拒绝: ${this.current.proposalId} (${reason})`);
+        void vscode.window.showWarningMessage(`之前的单提案被顶掉了，已自动按拒绝处理：${reason}`);
+        await this.autoRejectCurrent(reason);
+    }
+
+    private async autoRejectCurrent(reason: string): Promise<void> {
+        const p = this.current;
+        if (!p) return;
+        if (p.mode === "create") await this.removeCreatedFile(p);
+        this.decided.add(p.proposalId);
+        this.emitDecision(p, "rejected", reason);
+        this.finish();
+    }
+
+    /** 讨论用精简上下文（复制到剪贴板，用户可自行删减后再粘贴） */
+    getInjectContext(): string | null {
+        const p = this.current;
+        if (!p) return null;
+        const lines: string[] = [];
+        if (p.mode === "create") {
+            const count = p.newText === "" ? 0 : p.newText.replace(/\n$/, "").split("\n").length;
+            lines.push(`${p.file}（新建，${count} 行）`);
+        } else {
+            const range = p.startLine === p.endLine ? `${p.startLine}` : `${p.startLine}-${p.endLine}`;
+            lines.push(`${p.file}:${range}（修改）`);
+        }
+        const desc = truncateDescription(p.explanation);
+        if (desc) lines.push(`描述: ${desc}`);
+        return lines.join("\n");
+    }
+
     /** 显示某会话的待审提案（会话加载/切换时从会话 JSONL 恢复） */
     async onSessionDisplayed(sessionFile: string | null): Promise<void> {
         if (sessionFile === this.boundSession) return;
@@ -115,12 +159,16 @@ export class ProposalComments implements vscode.Disposable {
         opts?: { restore?: boolean },
     ): Promise<void> {
         const seq = ++this.showSeq;
-        const sameSession = sessionFile === this.boundSession;
-        // 同会话内被新提案替换掉的旧「新建文件」提案：如果目标不是同一文件，清理掉它创建的文件
-        const old = this.current;
-        if (old && old.mode === "create" && sameSession && !(p.mode === "edit" && p.file === old.file)) {
-            await this.removeCreatedFile(old);
+        // 全局单例：新单提案顶掉旧单提案（自动拒绝并通知）
+        if (this.current) {
+            const old = this.current;
+            log.info(`新单提案 ${p.proposalId} 顶掉旧单提案 ${old.proposalId}`);
+            void vscode.window.showWarningMessage(
+                `之前的单提案（${old.proposalId}）被新提案顶掉，已自动按拒绝处理。`,
+            );
+            await this.autoRejectCurrent(`被新的单提案 ${p.proposalId} 顶掉`);
         }
+        const sameSession = sessionFile === this.boundSession;
         this.disposeThread();
         this.current = p;
         this.boundSession = sessionFile;
@@ -354,7 +402,7 @@ export class ProposalComments implements vscode.Disposable {
 
     // ── 内部 ──
 
-    private emitDecision(p: ProposalPayload, decision: "accepted" | "rejected"): void {
+    private emitDecision(p: ProposalPayload, decision: "accepted" | "rejected", reason?: string): void {
         const d: ProposalDecision = {
             proposalId: p.proposalId,
             mode: p.mode,
@@ -363,6 +411,7 @@ export class ProposalComments implements vscode.Disposable {
             startLine: p.startLine,
             endLine: p.endLine,
             explanation: p.explanation,
+            ...(reason ? { reason } : {}),
             at: Date.now(),
         };
         try {
@@ -445,7 +494,11 @@ export class ProposalComments implements vscode.Disposable {
         const md = new vscode.MarkdownString();
         md.supportThemeIcons = true;
         md.isTrusted = {
-            enabledCommands: ["pi-bridge.proposalToggleView", "pi-bridge.proposalToggleRequest"],
+            enabledCommands: [
+                "pi-bridge.proposalToggleView",
+                "pi-bridge.proposalToggleRequest",
+                "pi-bridge.proposalInjectContext",
+            ],
         };
         if (!p) return md;
 
@@ -455,19 +508,20 @@ export class ProposalComments implements vscode.Disposable {
         const requestLabel = requestOn ? "决策后不自动发请求" : "决策后立即发请求";
         md.appendMarkdown(
             `[当前：${cur} · 点此切到${next}](command:pi-bridge.proposalToggleView)` +
-                `  ·  [${requestLabel}](command:pi-bridge.proposalToggleRequest)\n\n`,
+                ` | [${requestLabel}](command:pi-bridge.proposalToggleRequest)` +
+                ` | [插入上下文](command:pi-bridge.proposalInjectContext)\n\n`,
         );
 
-        if (p.mode === "create") {
-            md.appendMarkdown(`新建文件 \`${p.file}\`\n\n`);
-        } else {
-            const lineLabel = p.startLine === p.endLine ? `${p.startLine}` : `${p.startLine}-${p.endLine}`;
-            md.appendMarkdown(`\`${p.file}:${lineLabel}\`\n\n`);
-        }
         if (this.invalid) {
             md.appendMarkdown(`$(error) ${this.invalid}\n\n`);
         }
         if (this.view === "note") {
+            if (p.mode === "create") {
+                md.appendMarkdown(`新建文件 \`${p.file}\`\n\n`);
+            } else {
+                const lineLabel = p.startLine === p.endLine ? `${p.startLine}` : `${p.startLine}-${p.endLine}`;
+                md.appendMarkdown(`\`${p.file}:${lineLabel}\`\n\n`);
+            }
             md.appendMarkdown(`**${p.explanation || "(没有说明)"}**`);
         } else {
             const diff = buildDiff(p.oldText, p.newText);
@@ -475,8 +529,13 @@ export class ProposalComments implements vscode.Disposable {
                 ...diff.removed.map((l) => `- ${l}`),
                 ...diff.added.map((l) => `+ ${l}`),
             ];
-            if (diffLines.length) md.appendCodeblock(diffLines.join("\n"), "diff");
-            else md.appendMarkdown("（无文本变化）");
+            if (diffLines.length) {
+                md.appendCodeblock(diffLines.join("\n"), "diff");
+                // 底部留白，避免横向滚动条遮挡最后几行
+                md.appendMarkdown("\n\n&nbsp;\n\n&nbsp;\n\n&nbsp;\n\n");
+            } else {
+                md.appendMarkdown("（无文本变化）");
+            }
         }
         return md;
     }
