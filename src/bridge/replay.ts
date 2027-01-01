@@ -210,6 +210,7 @@ export function messagesToPatches(messages: ReplayMessage[], estimates?: ReplayE
                             : typeof msg.timestamp === "number"
                               ? new Date(msg.timestamp).toISOString()
                               : undefined,
+                    ...(msg.details !== undefined ? { customDetails: msg.details } : {}),
                 },
             });
             continue;

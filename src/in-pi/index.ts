@@ -31,6 +31,7 @@ import {
     PROPOSAL_DECISION_INTERNAL_PREFIX,
     PROPOSAL_ENTRY_CUSTOM_TYPE,
     formatProposalDecision,
+    buildProposalPatch,
     makeProposalDraft,
     parseProposalDecisionRequest,
     type ProposalPayload,
@@ -152,6 +153,9 @@ export default function (pi: ExtensionAPI): void {
         async execute(
             _toolCallId: string,
             params: ProposeArgs,
+            _signal: AbortSignal | undefined,
+            _onUpdate: unknown,
+            ctx: ExtensionToolContext,
         ): Promise<AgentToolResult<Record<string, unknown>>> {
             const file = typeof params?.file === "string" ? params.file.trim() : "";
             if (!file) {
@@ -266,6 +270,7 @@ export default function (pi: ExtensionAPI): void {
 
             const payload: ProposalPayload = draft.proposal;
             pi.appendEntry(PROPOSAL_ENTRY_CUSTOM_TYPE, payload);
+            proposalTools.markSingleProposal(proposalId, ctx);
             const target =
                 payload.mode === "create"
                     ? `${file}（新建文件）`
@@ -279,7 +284,13 @@ export default function (pi: ExtensionAPI): void {
                             `需要暂停等待用户时用 vs_pause 包装 vs_propose_single；用户之后讨论时正常回答即可。`,
                     },
                 ],
-                details: { proposalId, baseHash: payload.baseHash },
+                details: {
+                    proposalId,
+                    baseHash: payload.baseHash,
+                    mode: payload.mode,
+                    file: payload.file,
+                    patch: buildProposalPatch(payload),
+                },
             };
         },
     });
@@ -382,6 +393,7 @@ export default function (pi: ExtensionAPI): void {
             } else {
                 pi.sendMessage(message, { triggerTurn: false });
             }
+            proposalTools.resolveSingleDecision(req.decision.proposalId, ctx);
             return { action: "handled" };
         }
         if (event.text.startsWith(PROPOSAL_REVIEW_INTERNAL_PREFIX)) {
@@ -401,6 +413,7 @@ export default function (pi: ExtensionAPI): void {
             } else {
                 pi.sendMessage(message, { triggerTurn: false });
             }
+            proposalTools.resolveTakeReview(req.result.takeId, ctx);
             return { action: "handled" };
         }
     });

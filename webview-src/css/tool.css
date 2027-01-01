@@ -31,6 +31,37 @@ html { font-size: var(--pi-font-base); }
 .bubble.tool .head { color: var(--vscode-charts-orange); }
 /* B38:整个内容区一个背景(不再分调用/结果两半)*/
 .bubble.tool .tool-body { background: var(--vscode-textBlockQuote-background); }
+
+/* 提案工具块：未审核灰 / 通过绿 / 拒绝红 / 半通过黄（由自定义消息驱动 dataset） */
+.bubble.tool[data-proposal-outcome="pending"] {
+  --pi-proposal-bg: color-mix(in srgb, var(--vscode-editor-background, #1e1e1e) 86%, #9aa0a6 14%);
+  --pi-proposal-rail: #9aa0a6;
+  background: var(--pi-proposal-bg);
+  border-color: color-mix(in srgb, var(--vscode-panel-border, #555) 60%, #9aa0a6 40%);
+  border-left-color: #9aa0a6;
+}
+.bubble.tool[data-proposal-outcome="pending"] .tool-body { background: var(--pi-proposal-bg); }
+.bubble.tool[data-proposal-outcome="approved"] {
+  --pi-proposal-bg: color-mix(in srgb, var(--vscode-editor-background, #1e1e1e) 86%, var(--vscode-charts-green, #3fb950) 14%);
+  background: var(--pi-proposal-bg);
+  border-color: color-mix(in srgb, var(--vscode-panel-border, #555) 60%, var(--vscode-charts-green, #3fb950) 40%);
+  border-left-color: var(--vscode-charts-green, #3fb950);
+}
+.bubble.tool[data-proposal-outcome="approved"] .tool-body { background: var(--pi-proposal-bg); }
+.bubble.tool[data-proposal-outcome="rejected"] {
+  --pi-proposal-bg: color-mix(in srgb, var(--vscode-editor-background, #1e1e1e) 86%, var(--vscode-charts-red, #f85149) 14%);
+  background: var(--pi-proposal-bg);
+  border-color: color-mix(in srgb, var(--vscode-panel-border, #555) 60%, var(--vscode-charts-red, #f85149) 40%);
+  border-left-color: var(--vscode-charts-red, #f85149);
+}
+.bubble.tool[data-proposal-outcome="rejected"] .tool-body { background: var(--pi-proposal-bg); }
+.bubble.tool[data-proposal-outcome="partial"] {
+  --pi-proposal-bg: color-mix(in srgb, var(--vscode-editor-background, #1e1e1e) 86%, var(--vscode-charts-yellow, #d7a12c) 14%);
+  background: var(--pi-proposal-bg);
+  border-color: color-mix(in srgb, var(--vscode-panel-border, #555) 60%, var(--vscode-charts-yellow, #d7a12c) 40%);
+  border-left-color: var(--vscode-charts-yellow, #d7a12c);
+}
+.bubble.tool[data-proposal-outcome="partial"] .tool-body { background: var(--pi-proposal-bg); }
 /* B38:分区背景已删(统一在 .tool-body)*/
 /* B38:折叠由顶栏控 不再整体隐藏 */
 .bubble.tool .tool-result {
@@ -435,8 +466,9 @@ html { font-size: var(--pi-font-base); }
   word-break: break-word;
 }
 
-/* vs_pause 外层追加的结尾说明：小号、灰色、斜体 */
-.bubble.tool .wrapper-note {
+/* vs_pause 外层追加/提案工具返回文字：小号、灰色、斜体 */
+.bubble.tool .wrapper-note,
+.bubble.tool .proposal-note {
   margin-top: 4px;
   color: var(--vscode-descriptionForeground);
   font-size: 0.846rem;

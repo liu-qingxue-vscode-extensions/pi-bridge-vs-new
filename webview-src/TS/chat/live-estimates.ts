@@ -3,7 +3,7 @@
  *
  * 不在流式中间边收边算；等 message_end（整次回答定稿）再按模型价格算：
  *   · 思考/正文/工具调用参数 → 这次回答模型的输出价
- *   · 用户/紫色/蓝色系统/工具结果 → 下一次模型回答的模型输入价
+ *   · 用户/自定义(黄色)/蓝色系统/工具结果 → 下一次模型回答的模型输入价
  */
 import type { EstimateData } from "../../../pub-type/backend-chat-msg/estimate.js";
 import {

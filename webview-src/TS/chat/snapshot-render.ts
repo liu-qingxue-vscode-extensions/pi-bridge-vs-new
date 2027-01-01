@@ -23,6 +23,7 @@ import { createThinkingBubble } from "./thinking.js";
 import { createToolBubble, fillToolBubble } from "./tool/index.js";
 import { createCompactionBubbleSnapshot } from "./compact-bubble.js";
 import { createCustomBubble } from "./custom-bubble.js";
+import { clearProposalOutcomes } from "./proposal-outcome.js";
 import { createSystemBubble } from "./system-bubble.js";
 import { updateStatusBar } from "./topbar.js";
 import { setWrapEstimate } from "./estimate-display.js";
@@ -123,6 +124,7 @@ function renderRange(
                         customType: blk.customType ?? "custom",
                         text: blk.text ?? "",
                         time: blk.time,
+                        ...(blk.customDetails !== undefined ? { customDetails: blk.customDetails } : {}),
                     }),
                 );
                 setWrapEstimate(last, "custom", blockEstimate);
@@ -184,6 +186,7 @@ export function renderSnapshotBubbles(
     cmdCache: Map<string, string[]>,
 ): Promise<void> | null {
     const token = ++replayToken;
+    clearProposalOutcomes();
     beginCodeFitBatch();
     const t0 = performance.now();
     const splitIndex = findCompactedSplitIndex(bubbles);

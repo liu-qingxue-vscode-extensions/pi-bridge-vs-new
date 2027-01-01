@@ -393,6 +393,32 @@ export function formatProposalDecision(d: ProposalDecision): string {
     );
 }
 
+/**
+ * 生成单提案的 unified diff（供 edit 工具渲染器直接展示）
+ *   只展示被替换片段本身：全部旧行 - 后全部新行 +，不做上下文合并
+ */
+export function buildProposalPatch(p: ProposalPayload): string | null {
+    if (p.mode !== "edit") return null;
+    const oldCount = p.endLine - p.startLine + 1;
+    const oldLines =
+        p.oldText === ""
+            ? Array.from({ length: Math.max(1, oldCount) }, () => "")
+            : (() => {
+                  const norm = normalizeLf(p.oldText);
+                  const trimmed = norm.endsWith("\n") ? norm.slice(0, -1) : norm;
+                  return trimmed.split("\n");
+              })();
+    const newLines = replacementLines(p.newText);
+    const lines = [
+        `--- a/${p.file}`,
+        `+++ b/${p.file}`,
+        `@@ -${p.startLine},${oldLines.length} +${p.startLine},${newLines.length} @@`,
+        ...oldLines.map((l) => `-${l}`),
+        ...newLines.map((l) => `+${l}`),
+    ];
+    return lines.join("\n") + "\n";
+}
+
 /** 评论卡片里展示的简易 diff（渲染层自己加 - / + 前缀） */
 export function buildDiff(oldText: string, newText: string): {
     removed: string[];

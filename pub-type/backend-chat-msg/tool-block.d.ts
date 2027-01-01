@@ -70,6 +70,8 @@ export interface CompactionFields {
 export interface CustomBlockFields {
     /** 扩展定义的 customType(如 mode-guard-notice / dir-notice) */
     customType?: string;
+    /** 自定义消息 details（如提案决定/审核结果） */
+    customDetails?: unknown;
 }
 
 /**

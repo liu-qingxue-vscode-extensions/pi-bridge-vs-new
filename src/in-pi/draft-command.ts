@@ -5,7 +5,11 @@
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createDraftRepo, draftRepoExists, isGitRepository, resetDraftRepo } from "../bridge/draft/repo.js";
-import { PROPOSAL_RESET_ENTRY_CUSTOM_TYPE, type ProposalResetEntry } from "../bridge/proposal-take.js";
+import {
+    PROPOSAL_RESET_ENTRY_CUSTOM_TYPE,
+    type ProposalResetEntry,
+} from "../bridge/proposal-take.js";
+import { applyProposalStatus } from "../bridge/proposal-status.js";
 
 export const CREATE_DRAFT_REPO_COMMAND = "create-draft-repo";
 export const RESET_DRAFT_REPO_COMMAND = "reset-draft-repo";
@@ -67,6 +71,7 @@ export function registerDraftCommand(pi: ExtensionAPI, onReset?: () => void): vo
             try {
                 const result = await resetDraftRepo(root);
                 onReset?.();
+                applyProposalStatus(ctx, "idle");
                 const entry: ProposalResetEntry = {
                     version: 1,
                     at: Date.now(),

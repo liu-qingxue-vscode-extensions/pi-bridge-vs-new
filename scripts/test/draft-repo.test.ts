@@ -19,6 +19,7 @@ import {
     setDraftHead,
 } from "../../src/bridge/draft/repo.js";
 import { draftRepoDir, workspaceDataDir } from "../../src/bridge/workspace-data.js";
+import { PROPOSAL_STATUS_TEXT } from "../../src/bridge/proposal-status.js";
 import {
     formatPatchSummaryLines,
     parsePatchForDisplay,
@@ -317,6 +318,7 @@ test("in-pi reset-draft-repo 命令：会打断并按当前工作区完全重置
     assert.notEqual(dirtyHead, oldHead);
 
     const notices: string[] = [];
+    const statuses: { key: string; text: string | undefined }[] = [];
     let asked = 0;
     await resetCmd.handler("", {
         cwd: ws,
@@ -327,6 +329,7 @@ test("in-pi reset-draft-repo 命令：会打断并按当前工作区完全重置
                 return true;
             },
             notify: (msg: string) => notices.push(msg),
+            setStatus: (key: string, text: string | undefined) => statuses.push({ key, text }),
         },
     });
     assert.equal(asked, 1);
@@ -337,6 +340,7 @@ test("in-pi reset-draft-repo 命令：会打断并按当前工作区完全重置
     assert.equal(shadowGit(ws, ["show", "HEAD:src/a.ts"]), "changed-before-reset");
     assert.equal(entries.at(-1)?.customType, "vs-proposal-reset");
     assert.match(notices.join("\n"), /已重置/);
+    assert.deepEqual(statuses.at(-1), { key: "proposal", text: PROPOSAL_STATUS_TEXT.idle });
 
     // 取消确认不重置
     const before = await readDraftHead(ws);

@@ -233,11 +233,14 @@ export function wirePiEvents(deps: PiEventWiringDeps): void {
         } else if (event.type === "entry_appended" && event.entry.type === "custom_message") {
             const en = event.entry;
             if (en.display !== false && claimCustomRendered(en.customType, en.content)) {
+                const entryDetails =
+                    en && typeof en === "object" ? Object.getOwnPropertyDescriptor(en, "details")?.value : undefined;
                 const p = customMessagePatch({
                     customType: en.customType,
                     content: en.content,
                     display: en.display,
                     timestamp: en.timestamp,
+                    details: entryDetails,
                 });
                 if (p) chatState.apply(p);
             }

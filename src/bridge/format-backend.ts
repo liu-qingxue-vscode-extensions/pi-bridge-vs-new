@@ -78,6 +78,7 @@ export function toChatPatch(piEvent: PiAllEvent, post: (msg: BackendMessage) => 
                     content?: unknown;
                     display?: unknown;
                     timestamp?: unknown;
+                    details?: unknown;
                 };
                 const p = customMessagePatch({
                     customType: typeof m.customType === "string" ? m.customType : "custom",
@@ -87,6 +88,7 @@ export function toChatPatch(piEvent: PiAllEvent, post: (msg: BackendMessage) => 
                         typeof m.timestamp === "number" || typeof m.timestamp === "string"
                             ? m.timestamp
                             : undefined,
+                    details: m.details,
                 });
                 if (p) patchPost(p);
                 break;
@@ -447,6 +449,7 @@ export function customMessagePatch(input: {
     content: unknown;
     display: boolean;
     timestamp?: string | number;
+    details?: unknown;
 }): CustomChatPatch | null {
     if (input.display === false) return null;
     const text = extractText(input.content);
@@ -463,6 +466,7 @@ export function customMessagePatch(input: {
             customType: input.customType || "custom",
             text,
             time,
+            ...(input.details !== undefined ? { customDetails: input.details } : {}),
         },
     };
 }

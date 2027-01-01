@@ -526,9 +526,9 @@ body.vscode-light {
 
 /* ===== 自定义消息气泡(扩展注入, 如切换模式/目录范围提示) ===== */
 .bubble.custom {
-    background: color-mix(in srgb, var(--vscode-editor-background, #1e1e1e) 88%, #a371f7 12%);
-    border-color: color-mix(in srgb, var(--vscode-editor-background, #1e1e1e) 62%, #a371f7 38%);
-    border-left: 3px solid var(--vscode-charts-purple, #a371f7);
+    background: color-mix(in srgb, var(--vscode-editor-background, #1e1e1e) 88%, #d7a12c 12%);
+    border-color: color-mix(in srgb, var(--vscode-editor-background, #1e1e1e) 62%, #d7a12c 38%);
+    border-left: 3px solid var(--vscode-charts-yellow, #d7a12c);
 }
 
 /* ===== 系统上下文气泡（透明化展示初始系统提示 / 后续上下文更新）===== */
@@ -598,7 +598,7 @@ body.vscode-light {
 .custom-label {
     font-size: .82em;
     font-weight: 600;
-    color: var(--vscode-charts-purple, #a371f7);
+    color: var(--vscode-charts-yellow, #d7a12c);
     user-select: none;
 }
 .custom-body { margin-top: 4px; }

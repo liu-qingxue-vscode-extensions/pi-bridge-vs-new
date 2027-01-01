@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import {
     applyProposal,
     buildDiff,
+    buildProposalPatch,
     hashText,
     locateProposalText,
     makeProposalDraft,
@@ -363,4 +364,39 @@ test("会话 JSONL 恢复：提案监控 end 条目未出审核结果时保持�
     assert.equal(pendingTakeFromSessionText(raw1)?.endCommit, "e");
     const raw2 = [raw1, resultLine("c", "b")].join("\n");
     assert.equal(pendingTakeFromSessionText(raw2), null);
+});
+
+test("单提案 edit 可生成 edit 渲染器直接使用的 unified diff", () => {
+    const p = draftOf("line1\nline2\nline3\n", {
+        startLine: 2,
+        endLine: 2,
+        newText: "LINE2\nLINE2b",
+    });
+    const patch = buildProposalPatch(p);
+    assert.ok(patch);
+    assert.match(patch, /^--- a\/src\/a\.ts$/m);
+    assert.match(patch, /^\+\+\+ b\/src\/a\.ts$/m);
+    assert.match(patch, /^@@ -2,1 \+2,2 @@$/m);
+    assert.match(patch, /^-line2$/m);
+    assert.match(patch, /^\+LINE2$/m);
+    assert.match(patch, /^\+LINE2b$/m);
+
+    const del = draftOf("line1\nline2\nline3\n", { startLine: 2, endLine: 3, newText: "" });
+    const delPatch = buildProposalPatch(del);
+    assert.ok(delPatch);
+    assert.match(delPatch, /^@@ -2,2 \+2,0 @@$/m);
+    assert.match(delPatch, /^-line2$/m);
+    assert.match(delPatch, /^-line3$/m);
+    assert.doesNotMatch(delPatch, /^\+(?!\+)/m);
+
+    const create = makeProposalDraft({
+        proposalId: "p-c",
+        mode: "create",
+        file: "src/new.ts",
+        newText: "hello\n",
+        explanation: "new file",
+        at: 1,
+    });
+    assert.ok(create.ok);
+    assert.equal(buildProposalPatch(create.proposal), null, "新建文件由 write 渲染器展示，不生成 patch");
 });

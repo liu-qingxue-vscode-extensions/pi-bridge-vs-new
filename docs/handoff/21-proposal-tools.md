@@ -62,3 +62,17 @@
 - 新增文件帧：显示前先创建空占位文件（父目录自动建），评论线程挂在真实路径；通过时校验占位仍为空 → 删占位后 `git apply` 写入最终内容；拒绝/中止/会话切走时删除空占位；
 - 审核期用草稿仓库 `info/exclude` 临时排除占位文件，避免 AI 工具调用捕获时把空占位提交成真实修改；
 - 去掉打开不存在文件时回退到无关文件的逻辑，避免新建文件帧跳到错误文件。
+
+## 提案工具渲染与状态（收尾）
+
+- `vs_propose_single`：主体按 args 判定 create（无 oldText/startLine/endLine）复用 write 渲染器展示完整新文件内容；edit 复用 edit 渲染器展示 details.patch（in-pi 用 `buildProposalPatch` 生成 unified diff）；工具返回文字统一 `.proposal-note`（小号灰斜体）排在正文/diff 后；
+- `vs_proposal_start` / `vs_proposal_end`：隐藏参数区，返回文字用 `.proposal-note`；
+- 提案常驻状态（文字值）：`proposal` 状态项一直存在（`session_start` 初始化为 `\x1b[90m⚪ 无\x1b[0m`），按生命周期更新：
+  - `idle` 无（`⚪ 无` 灰）
+  - `single_review` 小提案提交后 → `📝 小提案审核中`（青）；对应 proposalId 的 decision 内部消息后回无
+  - `monitoring` start 后 → `🎬 监控中`（黄）
+  - `take_review` end 且有帧后 → `🔍 大提案审核中`（蓝）；对应 takeId 的 review-result 内部消息后回无（end 无帧直接回无）
+  - 单提案在监控中提交不覆盖监控状态；不匹配的旧 decision/review-result 不改变当前状态；reset-draft-repo 回无；session_shutdown 清除（进程结束）
+- 提案工具块颜色（前端渲染，与状态无关）：`vs_propose_single` 与 `vs_proposal_end` 工具气泡按提案结果着色——未审核灰、通过绿、拒绝红、半通过黄；由 `vs-proposal-decision` / `vs-proposal-review-result` 自定义消息的 `customDetails` 驱动（经 snapshot/replay 透传给 webview，`webview-src/TS/chat/proposal-outcome.ts` 维护 key→结果映射并刷新 DOM）；多文件/多帧统计规则：审核通过=绿，有通过帧但未全过=黄（含部分通过后中止），无通过=红；
+- 包装器修复：`proposalDescription` 与 wrapperText 在 `renderDetails` 之后重挂，避免被 edit 的 diff 清空；只清理 `.wrapper-note`，不误删内层 `.proposal-note`；
+- 自定义消息气泡（custom）配色由紫改黄（`.bubble.custom` / `.custom-label`）。

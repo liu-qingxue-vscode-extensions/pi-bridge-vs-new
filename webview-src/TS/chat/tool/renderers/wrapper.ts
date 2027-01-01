@@ -100,6 +100,17 @@ function appendWrapperNote(bubble: HTMLElement, text: string, kind: "description
     scrollToBottom();
 }
 
+/** 在结果区末尾重挂外层描述/追加文字（渲染详情后也要重挂，避免被 diff 清空） */
+function appendWrapperNotes(ctx: ToolRenderContext, state: WrapperState): void {
+    const host = ensureResultHost(ctx.bubble);
+    const body = host.querySelector(".result-body") as HTMLElement | null;
+    if (!body) return;
+    body.querySelectorAll(".wrapper-note").forEach((el) => el.remove());
+    const desc = state.proposalDescription ?? extractDescriptionFromArgs(state.innerArgs);
+    if (desc) appendWrapperNote(ctx.bubble, desc, "description");
+    if (state.wrapperText) appendWrapperNote(ctx.bubble, state.wrapperText, "text");
+}
+
 export function createWrapperRenderer(name: string): ToolRenderer {
     return {
     name,
@@ -181,12 +192,8 @@ export function createWrapperRenderer(name: string): ToolRenderer {
             const body = host.querySelector(".result-body") as HTMLElement | null;
             if (body) body.innerHTML = "";
         }
-        const host = ensureResultHost(ctx.bubble);
-        const body = host.querySelector(".result-body") as HTMLElement | null;
-        body?.querySelectorAll(".wrapper-note").forEach((el) => el.remove());
-        const desc = state.proposalDescription ?? extractDescriptionFromArgs(state.innerArgs);
-        if (desc) appendWrapperNote(ctx.bubble, desc, "description");
-        if (wrapperText) appendWrapperNote(ctx.bubble, wrapperText, "text");
+        state.wrapperText = wrapperText;
+        appendWrapperNotes(ctx, state);
     },
     renderDetails(ctx, details) {
         const state = stateOf(ctx);
@@ -194,9 +201,12 @@ export function createWrapperRenderer(name: string): ToolRenderer {
         if (!innerTool) return;
         const inner = getToolRenderer(innerTool);
         const detailsValue = state.innerDetails ?? extractDetails(details).innerDetails;
-        if (detailsValue === undefined || detailsValue === null) return;
-        const render = inner.renderDetails ?? getDefaultToolRenderer().renderDetails;
-        if (render) render(innerContext(ctx, state, innerTool), detailsValue);
+        if (detailsValue !== undefined && detailsValue !== null) {
+            const render = inner.renderDetails ?? getDefaultToolRenderer().renderDetails;
+            if (render) render(innerContext(ctx, state, innerTool), detailsValue);
+        }
+        // diff 渲染会清空 result-body，外层描述/追加文字必须在详情之后重挂
+        appendWrapperNotes(ctx, state);
     },
     };
 }

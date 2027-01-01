@@ -14,11 +14,13 @@ import { messagesEl } from "./dom.js";
 import { createHead, enableBlockToggle, makeActions, scrollToBottom } from "./bubbles.js";
 import { appendMarkdown, finishMarkdown } from "./markdown.js";
 import { toggleBlockOpen } from "./hover-expand.js";
+import { consumeProposalOutcomeCustom } from "./proposal-outcome.js";
 
 export interface CustomData {
     customType: string;
     text: string;
     time?: string;
+    customDetails?: unknown;
 }
 
 /** 建一个自定义消息气泡(实时 patch 与快照重放共用) */
@@ -53,6 +55,9 @@ export function createCustomBubble(data: CustomData): HTMLElement {
     finishMarkdown(body);
 
     messagesEl.appendChild(wrap);
+    if (data.customDetails !== undefined) {
+        consumeProposalOutcomeCustom(data.customType, data.customDetails);
+    }
     scrollToBottom();
     return wrap;
 }

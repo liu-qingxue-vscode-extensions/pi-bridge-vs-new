@@ -112,6 +112,10 @@ test("vs_propose_single 直接注册给模型：成功生成提案条目, 但不
         assert.equal(p?.oldText, "line2");
         assert.equal(p?.newText, "LINE2");
         assert.equal(p?.explanation, "改第二行");
+        const details = res.details as { mode?: string; file?: string; patch?: string | null };
+        assert.equal(details.mode, "edit");
+        assert.equal(details.file, "a.ts");
+        assert.match(details.patch ?? "", /@@ -2,1 \+2,1 @@/);
     } finally {
         process.chdir(oldCwd);
         fs.rmSync(tmp, { recursive: true, force: true });

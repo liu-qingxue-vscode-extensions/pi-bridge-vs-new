@@ -72,6 +72,8 @@ export type ChatPatch =
             text: string;
             /** 发生时间(ISO 串, 可空) */
             time?: string;
+            /** 自定义消息 details（如提案决定/审核结果，用于工具块着色） */
+            customDetails?: unknown;
         }
     }
     | {

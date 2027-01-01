@@ -291,6 +291,7 @@ export function readSessionFile(filePath: string, opts?: ReadOptions): SessionFi
                     content: rec.content,
                     display: typeof rec.display === "boolean" ? rec.display : true,
                     timestamp: typeof rec.timestamp === "string" ? rec.timestamp : undefined,
+                    ...(rec.details !== undefined ? { details: rec.details } : {}),
                     entryId: id,
                 },
             });

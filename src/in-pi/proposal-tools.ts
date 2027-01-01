@@ -18,6 +18,12 @@ import {
     type ProposalTakeEntry,
 } from "../bridge/proposal-take.js";
 import {
+    applyProposalStatus,
+    clearProposalStatus,
+    type ProposalStatusState,
+    type StatusUiContext,
+} from "../bridge/proposal-status.js";
+import {
     captureDraftSnapshot,
     createDraftProposalRef,
     createDraftRepo,
@@ -51,7 +57,13 @@ export interface ProposalToolRuntime {
     /** 根据 tool_result 事件（parentToolCallId 可追溯到包装调用）取提案描述 */
     descriptionForResult: (event: { parentToolCallId?: string; toolCallId: string }) => string | null;
     isProposalActive: () => boolean;
-    /** 草稿仓库重置等破坏性动作：清空内存中的提案监控状态 */
+    /** 单提案已提交，进入小提案审核状态（仅非监控状态下切状态） */
+    markSingleProposal: (proposalId: string, ctx?: StatusUiContext) => void;
+    /** 单提案已决策（接受/拒绝）→ 回无 */
+    resolveSingleDecision: (proposalId: string, ctx?: StatusUiContext) => void;
+    /** 大提案审核结果到达 → 回无 */
+    resolveTakeReview: (takeId: string, ctx?: StatusUiContext) => void;
+    /** 草稿仓库重置等破坏性动作：清空内存中的提案状态 */
     resetState: () => void;
 }
 
@@ -72,6 +84,17 @@ export function createProposalTools(pi: ExtensionAPI): ProposalToolRuntime {
     let active: ActiveTake | null = null;
     /** wrapper toolCallId → proposalDescription（null 表示显式无描述） */
     const wrapperDescriptions = new Map<string, string | null>();
+    /** 常驻提案状态：当前状态 + 对应提案/录制 id */
+    let statusState: { state: ProposalStatusState; id: string | null } = { state: "idle", id: null };
+
+    const setStatusState = (
+        ctx: StatusUiContext | undefined,
+        state: ProposalStatusState,
+        id: string | null = null,
+    ): void => {
+        statusState = { state, id };
+        applyProposalStatus(ctx, state);
+    };
 
     const lookupDescription = (parentId: string | undefined): string | null => {
         let id = typeof parentId === "string" ? parentId.trim() : "";
@@ -97,9 +120,16 @@ export function createProposalTools(pi: ExtensionAPI): ProposalToolRuntime {
         };
     });
 
-    pi.on("session_shutdown", () => {
+    pi.on("session_start", (_event, ctx) => {
+        // 常驻状态：会话一开始就上报“无”，后续随提案生命周期更新
+        setStatusState(ctx, "idle");
+    });
+
+    pi.on("session_shutdown", (_event, ctx) => {
         active = null;
         wrapperDescriptions.clear();
+        statusState = { state: "idle", id: null };
+        clearProposalStatus(ctx);
     });
 
     pi.registerTool({
@@ -130,6 +160,7 @@ export function createProposalTools(pi: ExtensionAPI): ProposalToolRuntime {
             const startCommit = await readDraftHead(root);
             const takeId = newTakeId();
             active = { takeId, workspaceRoot: root, startCommit };
+            setStatusState(ctx, "monitoring", takeId);
             const entry: ProposalTakeEntry = {
                 version: 1,
                 takeId,
@@ -268,7 +299,7 @@ export function createProposalTools(pi: ExtensionAPI): ProposalToolRuntime {
                 }),
             ),
         }),
-        async execute(_toolCallId, params, _signal, _onUpdate, _ctx) {
+        async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
             const pause = params && typeof params === "object" && Object.getOwnPropertyDescriptor(params, "pause")?.value === true;
             if (!active) return errResult("当前不在提案监控模式中，无法结束");
             const current = active;
@@ -287,6 +318,8 @@ export function createProposalTools(pi: ExtensionAPI): ProposalToolRuntime {
                     await setDraftHead(current.workspaceRoot, current.startCommit);
                 }
                 active = null;
+                const hasFrames = endCommit !== current.startCommit;
+                setStatusState(ctx, hasFrames ? "take_review" : "idle", hasFrames ? current.takeId : null);
                 const entry: ProposalTakeEntry = {
                     version: 1,
                     takeId: current.takeId,
@@ -320,9 +353,22 @@ export function createProposalTools(pi: ExtensionAPI): ProposalToolRuntime {
     return {
         descriptionForResult: (event) => lookupDescription(event.parentToolCallId),
         isProposalActive: () => active !== null,
+        markSingleProposal: (proposalId, ctx) => {
+            if (statusState.state === "monitoring") return; // 监控中仍显示监控状态
+            setStatusState(ctx, "single_review", proposalId);
+        },
+        resolveSingleDecision: (proposalId, ctx) => {
+            if (statusState.state !== "single_review" || statusState.id !== proposalId) return;
+            setStatusState(ctx, "idle");
+        },
+        resolveTakeReview: (takeId, ctx) => {
+            if (statusState.state !== "take_review" || statusState.id !== takeId) return;
+            setStatusState(ctx, "idle");
+        },
         resetState: () => {
             active = null;
             wrapperDescriptions.clear();
+            statusState = { state: "idle", id: null };
         },
     };
 }

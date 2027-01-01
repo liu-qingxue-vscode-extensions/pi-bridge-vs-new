@@ -19,6 +19,9 @@ import {
     PROPOSAL_TAKE_ENTRY_CUSTOM_TYPE,
     PROPOSAL_WRAP_TOOL_NAME,
 } from "../../src/bridge/proposal-take.js";
+import { PROPOSAL_STATUS_TEXT } from "../../src/bridge/proposal-status.js";
+import { PROPOSAL_DECISION_INTERNAL_PREFIX } from "../../src/bridge/proposal.js";
+import { PROPOSAL_REVIEW_INTERNAL_PREFIX } from "../../src/bridge/proposal-take.js";
 import { draftRepoDir } from "../../src/bridge/workspace-data.js";
 
 const tempDirs: string[] = [];
@@ -112,7 +115,18 @@ test("提案三工具：start 进入模式并拦截直接工具调用，end 单�
     assert.match(wrapRules, /不能是 JSON 字符串/);
     assert.match(wrapRules, /edits: \[\{ oldText, newText \}\]/);
 
-    const ctx = { cwd: ws, hasUI: false };
+    const statuses: { key: string; text: string | undefined }[] = [];
+    const ctx = {
+        cwd: ws,
+        hasUI: false,
+        ui: {
+            setStatus: (key: string, text: string | undefined) => {
+                statuses.push({ key, text });
+            },
+        },
+    };
+    await fire(handlers, "session_start", {}, ctx);
+    assert.deepEqual(statuses.at(-1), { key: "proposal", text: PROPOSAL_STATUS_TEXT.idle });
     // 不在模式时直接调用普通工具不会被拦
     let guard = handlers.get("tool_call") ?? [];
     assert.equal(guard[0]({ toolName: "edit", toolCallId: "c0", input: {} }, ctx), undefined);
@@ -122,6 +136,9 @@ test("提案三工具：start 进入模式并拦截直接工具调用，end 单�
     assert.equal(entries.length, 1);
     assert.equal(entries[0].customType, PROPOSAL_TAKE_ENTRY_CUSTOM_TYPE);
     assert.equal((entries[0].data as { phase?: string }).phase, "start");
+    assert.deepEqual(statuses.at(-1), { key: "proposal", text: PROPOSAL_STATUS_TEXT.monitoring });
+    assert.match(PROPOSAL_STATUS_TEXT.monitoring, /\x1b\[33m/);
+    assert.match(PROPOSAL_STATUS_TEXT.monitoring, /🎬 监控中/);
 
     // 模式中：普通工具直接调用被拦；包装器 / 嵌套调用 / end 放行
     guard = handlers.get("tool_call") ?? [];
@@ -144,6 +161,7 @@ test("提案三工具：start 进入模式并拦截直接工具调用，end 单�
     assert.equal(endEntry.phase, "end");
     assert.ok(endEntry.startCommit);
     assert.ok(endEntry.endCommit);
+    assert.deepEqual(statuses.at(-1), { key: "proposal", text: PROPOSAL_STATUS_TEXT.idle });
     // 结束后恢复正常
     guard = handlers.get("tool_call") ?? [];
     assert.equal(guard[0]({ toolName: "edit", toolCallId: "c2", input: {} }, ctx), undefined);
@@ -310,4 +328,120 @@ test("审核结果消息：解析与格式化覆盖通过/拒绝/冲突/AI 修�
     assert.deepEqual(parseProposalReviewRequest(req), req);
     assert.equal(parseProposalReviewRequest("bad json"), null);
     assert.equal(parseProposalReviewRequest({ ...req, requestModel: "yes" }), null);
+});
+
+test("常驻提案状态：小提案提交→审核中，决定→无（非匹配 id 不影响）", async () => {
+    const ws = setupRepo();
+    const { tools, handlers } = setupPi();
+    const statuses: { key: string; text: string | undefined }[] = [];
+    const ctx = {
+        cwd: ws,
+        hasUI: false,
+        isIdle: () => true,
+        ui: { setStatus: (key: string, text: string | undefined) => statuses.push({ key, text }) },
+    };
+    await fire(handlers, "session_start", {}, ctx);
+    assert.equal(statuses.at(-1)?.text, PROPOSAL_STATUS_TEXT.idle);
+    const tool = tools.get("vs_propose_single");
+    assert.ok(tool);
+    const res = await tool.execute(
+        "p1",
+        { file: "src/a.ts", oldText: "line1", newText: "line1b", explanation: "why" },
+        undefined,
+        undefined,
+        ctx,
+    );
+    assert.notEqual(res.isError, true);
+    assert.equal(statuses.at(-1)?.text, PROPOSAL_STATUS_TEXT.single_review);
+    const proposalId = Object.getOwnPropertyDescriptor(res.details, "proposalId")?.value;
+    assert.equal(typeof proposalId, "string");
+    const decision = {
+        proposalId,
+        mode: "edit",
+        decision: "rejected",
+        file: "src/a.ts",
+        startLine: 1,
+        endLine: 1,
+        explanation: "why",
+        at: Date.now(),
+    };
+    // 不匹配的旧 decision 不应把当前状态清掉
+    await fire(
+        handlers,
+        "input",
+        {
+            text:
+                PROPOSAL_DECISION_INTERNAL_PREFIX +
+                JSON.stringify({ decision: { ...decision, proposalId: "other" }, requestModel: false }),
+        },
+        ctx,
+    );
+    assert.equal(statuses.at(-1)?.text, PROPOSAL_STATUS_TEXT.single_review);
+    await fire(
+        handlers,
+        "input",
+        { text: PROPOSAL_DECISION_INTERNAL_PREFIX + JSON.stringify({ decision, requestModel: false }) },
+        ctx,
+    );
+    assert.equal(statuses.at(-1)?.text, PROPOSAL_STATUS_TEXT.idle);
+});
+
+test("常驻提案状态：大提案 end 后进入审核中，审核结果→无", async () => {
+    const ws = setupRepo();
+    await createDraftRepo(ws);
+    const { tools, handlers } = setupPi();
+    const statuses: { key: string; text: string | undefined }[] = [];
+    const ctx = {
+        cwd: ws,
+        hasUI: false,
+        isIdle: () => true,
+        ui: { setStatus: (key: string, text: string | undefined) => statuses.push({ key, text }) },
+    };
+    await fire(handlers, "session_start", {}, ctx);
+    const start = tools.get("vs_proposal_start");
+    const wrap = tools.get(PROPOSAL_WRAP_TOOL_NAME);
+    const end = tools.get(PROPOSAL_END_TOOL_NAME);
+    assert.ok(start && wrap && end);
+    await start.execute("s1", {}, undefined, undefined, ctx);
+    assert.equal(statuses.at(-1)?.text, PROPOSAL_STATUS_TEXT.monitoring);
+    const wrapCtx = {
+        ...ctx,
+        executeTool: async (target: string, args: unknown) => {
+            writeFileSync(join(ws, "src", "a.ts"), "line1\nline2\n", "utf8");
+            await fire(
+                handlers,
+                "tool_result",
+                { toolName: target, toolCallId: "w1/1", parentToolCallId: "w1", isError: false, input: args, content: [] },
+                { cwd: ws, hasUI: false },
+            );
+            await new Promise((r) => setTimeout(r, 30));
+            return { result: { content: [{ type: "text", text: "ok" }], details: {} }, isError: false };
+        },
+    };
+    await wrap.execute("w1", { tool: "edit", args: { file: "src/a.ts" } }, undefined, undefined, wrapCtx);
+    const ended = await end.execute("e1", {}, undefined, undefined, ctx);
+    assert.notEqual(ended.isError, true);
+    assert.equal(statuses.at(-1)?.text, PROPOSAL_STATUS_TEXT.take_review);
+    const takeId = Object.getOwnPropertyDescriptor(ended.details, "takeId")?.value;
+    assert.equal(typeof takeId, "string");
+    const result = {
+        takeId,
+        status: "rejected",
+        reason: "user_rejected",
+        totalFrames: 1,
+        approvedFrames: 0,
+        rejectedFrames: 1,
+        rejectedFrom: 1,
+        lastDecidedCommit: "x",
+        alignmentCommit: null,
+        detail: null,
+        at: Date.now(),
+    };
+    await fire(
+        handlers,
+        "input",
+        { text: PROPOSAL_REVIEW_INTERNAL_PREFIX + JSON.stringify({ result, requestModel: false }) },
+        ctx,
+    );
+    assert.equal(statuses.at(-1)?.text, PROPOSAL_STATUS_TEXT.idle);
 });

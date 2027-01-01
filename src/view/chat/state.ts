@@ -305,6 +305,7 @@ export class ChatState {
                         customType: cd.customType,
                         text: cd.text,
                         time: cd.time,
+                        ...(cd.customDetails !== undefined ? { customDetails: cd.customDetails } : {}),
                         ...(patch.estimate !== undefined ? { estimate: patch.estimate } : {}),
                     }],
                     done: true,
